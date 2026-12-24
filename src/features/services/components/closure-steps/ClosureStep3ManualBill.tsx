@@ -71,56 +71,25 @@ export function ClosureStep3ManualBill({
 }: ClosureStep3ManualBillProps) {
   return (
     <div className="space-y-5 animate-in fade-in duration-200">
-      {/* Manual Bill vs Digital Invoice Toggle */}
+      {/* System Auto-Generated Invoice Info */}
       <div className="p-4 rounded-xl border bg-card space-y-4">
         <div className="flex items-center justify-between pb-2 border-b">
-          <span className="font-bold text-xs text-foreground">1. Bill Type Issued on Site</span>
-          <div className="inline-flex rounded-lg border p-0.5 bg-muted">
-            <button
-              type="button"
-              onClick={() => setBillType("manual")}
-              className={`px-3 py-1 rounded text-xs font-semibold cursor-pointer ${
-                billType === "manual"
-                  ? "bg-background text-foreground shadow-xs"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              Manual Paper Bill (Technician Book)
-            </button>
-            <button
-              type="button"
-              onClick={() => setBillType("system")}
-              className={`px-3 py-1 rounded text-xs font-semibold cursor-pointer ${
-                billType === "system"
-                  ? "bg-background text-foreground shadow-xs"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              Generate System Digital Invoice
-            </button>
-          </div>
+          <span className="font-bold text-xs text-foreground">1. Service Invoice</span>
+          <Badge variant="outline" className="text-[10px] font-semibold bg-primary/10 text-primary border-primary/20">
+            Auto-Generated System Invoice
+          </Badge>
         </div>
 
-        {/* Manual Bill Number & Date Input */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-1">
-            <Label className="text-xs font-semibold">
-              {billType === "manual" ? "Manual Bill / Receipt #" : "System Invoice Prefix"} *
-            </Label>
+            <Label className="text-xs font-semibold">Invoice Number</Label>
             <Input
-              value={manualBillNo}
-              onChange={(e) => setManualBillNo(e.target.value)}
-              placeholder={
-                billType === "system"
-                  ? "Auto-generated sequence (e.g. MB-10001)"
-                  : "Enter paper receipt # or leave blank for next sequence (e.g. MB-10001)"
-              }
-              className="h-9 font-mono font-bold"
+              value={manualBillNo || "Auto-generated on submit"}
+              disabled
+              className="h-9 font-mono text-muted-foreground bg-muted/50"
             />
             <p className="text-[10px] text-muted-foreground">
-              {billType === "manual"
-                ? "Enter physical receipt # from technician's bill book, or leave blank to auto-allocate sequence."
-                : "The organization's transactional sequence will generate an invoice number."}
+              The organization sequence automatically allocates the next invoice number (same as Staff Portal Close).
             </p>
           </div>
 
@@ -304,6 +273,10 @@ export function ClosureStep3ManualBill({
             )}
           </>
         )}
+      </div>
+
+      <div className="rounded-lg border border-primary/20 bg-primary/5 px-3 py-2 text-[11px] text-primary">
+        After submitting, this service moves to <strong>Pending Approval</strong>. Technician cash handover, shortfall reconciliation, and mandatory <strong>Next Service Date</strong> are finalized in <strong>Verify &amp; Approve</strong>.
       </div>
     </div>
   );

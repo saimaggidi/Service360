@@ -9,7 +9,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Loader2, ShieldCheck, BadgeCheck } from "lucide-react";
+import { Loader2, ShieldCheck, BadgeCheck, ScanBarcode, Camera, X, CheckCircle2 } from "lucide-react";
 import type { CustomerServiceRequest } from "@/types/customer-service-request.types";
 import type { CustomerProduct } from "@/types/customer-product.types";
 import type { CustomerAmcContractItem } from "@/types/amc-contract.types";
@@ -30,6 +30,13 @@ export interface ClosureStep1VerificationProps {
   setGuestEquipmentName: (v: string) => void;
   activeAmcContract: CustomerAmcContractItem | null;
   checkingCoverage: boolean;
+  verifiedSerialCode: string;
+  setVerifiedSerialCode: (v: string) => void;
+  barcodeVerified: boolean;
+  setBarcodeVerified: (v: boolean) => void;
+  completedPhotoPreviews: string[];
+  onAddCompletedPhotos: (files: FileList | null) => void;
+  onRemoveCompletedPhoto: (index: number) => void;
 }
 
 export function ClosureStep1Verification({
@@ -47,6 +54,13 @@ export function ClosureStep1Verification({
   setGuestEquipmentName,
   activeAmcContract,
   checkingCoverage,
+  verifiedSerialCode,
+  setVerifiedSerialCode,
+  barcodeVerified,
+  setBarcodeVerified,
+  completedPhotoPreviews,
+  onAddCompletedPhotos,
+  onRemoveCompletedPhoto,
 }: ClosureStep1VerificationProps) {
   return (
     <div className="space-y-5 animate-in fade-in duration-200">
@@ -204,6 +218,94 @@ export function ClosureStep1Verification({
               This is a <strong>Paid Service call</strong>. Standard diagnostic fees, labour charges, and all
               installed spare parts are billable to the customer.
             </p>
+          )}
+        </div>
+      </div>
+
+      {/* Serial / Barcode Verification & Completed Work Photo */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="p-4 rounded-xl border bg-card space-y-2.5">
+          <div className="flex items-center justify-between">
+            <Label className="text-xs font-bold text-foreground flex items-center gap-1.5">
+              <ScanBarcode className="h-3.5 w-3.5 text-primary" />
+              Serial / Barcode Verification
+            </Label>
+            {barcodeVerified && (
+              <Badge className="bg-emerald-600 hover:bg-emerald-600 text-white text-[10px] gap-1">
+                <CheckCircle2 className="h-3 w-3" /> Verified
+              </Badge>
+            )}
+          </div>
+          {serviceRequest.serialNumber && (
+            <p className="text-[11px] text-muted-foreground">
+              Expected S/N: <span className="font-mono font-semibold text-foreground">{serviceRequest.serialNumber}</span>
+            </p>
+          )}
+          <div className="flex items-center gap-2">
+            <Input
+              value={verifiedSerialCode}
+              onChange={(e) => {
+                const val = e.target.value;
+                setVerifiedSerialCode(val);
+                if (serviceRequest.serialNumber && val.trim().toLowerCase() === serviceRequest.serialNumber.trim().toLowerCase()) {
+                  setBarcodeVerified(true);
+                }
+              }}
+              placeholder="Scan or enter product serial / barcode…"
+              className="h-9 text-xs font-mono"
+            />
+          </div>
+          <label className="flex items-center gap-2 text-[11px] text-muted-foreground cursor-pointer">
+            <input
+              type="checkbox"
+              checked={barcodeVerified}
+              onChange={(e) => setBarcodeVerified(e.target.checked)}
+              className="h-3.5 w-3.5 rounded border-border"
+            />
+            <span>Mark serial / barcode as verified</span>
+          </label>
+        </div>
+
+        <div className="p-4 rounded-xl border bg-card space-y-2.5">
+          <div className="flex items-center justify-between">
+            <Label className="text-xs font-bold text-foreground flex items-center gap-1.5">
+              <Camera className="h-3.5 w-3.5 text-primary" />
+              Completed Work Image
+            </Label>
+            <span className="text-[10px] font-medium text-muted-foreground">
+              {serviceRequest.serviceCategory === "Installation" ? "Recommended" : "Optional"}
+            </span>
+          </div>
+          <label className="flex items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-muted/20 px-3 py-2.5 text-xs font-medium text-muted-foreground hover:bg-muted/40 cursor-pointer transition-colors">
+            <Camera className="h-4 w-4 text-primary" />
+            <span>Upload completed work photo(s)</span>
+            <input
+              type="file"
+              accept="image/*"
+              multiple
+              className="sr-only"
+              onChange={(e) => {
+                onAddCompletedPhotos(e.target.files);
+                e.target.value = "";
+              }}
+            />
+          </label>
+          {completedPhotoPreviews.length > 0 && (
+            <div className="flex flex-wrap gap-2 pt-1">
+              {completedPhotoPreviews.map((url, idx) => (
+                <div key={`${url}-${idx}`} className="relative h-14 w-14 rounded-md overflow-hidden border bg-muted">
+                  <img src={url} alt={`Completed work ${idx + 1}`} className="h-full w-full object-cover" />
+                  <button
+                    type="button"
+                    onClick={() => onRemoveCompletedPhoto(idx)}
+                    className="absolute top-0.5 right-0.5 grid h-4 w-4 place-items-center rounded-full bg-black/70 text-white hover:bg-black cursor-pointer"
+                    aria-label="Remove photo"
+                  >
+                    <X className="h-2.5 w-2.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
           )}
         </div>
       </div>

@@ -75,8 +75,12 @@ export function ServiceCompletionClosureModal({
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | 4>(1);
 
   // Step 1: Verification & Asset Detection
-  const [workVerified, setWorkVerified] = useState<boolean>(true);
+  const [workVerified, setWorkVerified] = useState<boolean>(false);
   const [verificationRemarks, setVerificationRemarks] = useState<string>("");
+  const [verifiedSerialCode, setVerifiedSerialCode] = useState<string>("");
+  const [barcodeVerified, setBarcodeVerified] = useState<boolean>(false);
+  const [completedPhotos, setCompletedPhotos] = useState<File[]>([]);
+  const [completedPhotoPreviews, setCompletedPhotoPreviews] = useState<string[]>([]);
   const [registeredProducts, setRegisteredProducts] = useState<CustomerProduct[]>([]);
   const [loadingProducts, setLoadingProducts] = useState<boolean>(false);
   const [selectedProductId, setSelectedProductId] = useState<string>("");
@@ -100,8 +104,8 @@ export function ServiceCompletionClosureModal({
   const [conveyanceFee, setConveyanceFee] = useState<number>(0);
   const [discountAmount, setDiscountAmount] = useState<number>(0);
 
-  // Step 3: Manual Bill & Customer Payment
-  const [billType, setBillType] = useState<"manual" | "system">("manual");
+  // Step 3: Invoice & Customer Payment
+  const [billType, setBillType] = useState<"manual" | "system">("system");
   const [manualBillNo, setManualBillNo] = useState<string>("");
   const [manualBillDate, setManualBillDate] = useState<string>(() =>
     new Date(Date.now() + 19800 * 1000).toISOString().split("T")[0]
@@ -148,7 +152,11 @@ export function ServiceCompletionClosureModal({
     let cancelled = false;
     if (open && serviceRequest) {
       setCurrentStep(1);
-      setWorkVerified(true);
+      setWorkVerified(false);
+      setVerifiedSerialCode(serviceRequest.serialNumber || "");
+      setBarcodeVerified(false);
+      setCompletedPhotos([]);
+      setCompletedPhotoPreviews([]);
       setVerificationRemarks(serviceRequest.complaintRemarks || "");
       setSelectedProductId(serviceRequest.customerProductId || "");
       setGuestEquipmentName("");
@@ -786,6 +794,37 @@ export function ServiceCompletionClosureModal({
 
     setIsSubmitting(true);
     try {
+      const targetSrId = serviceRequest.serviceRequestId || (serviceRequest as { id?: string }).id || "";
+      if (completedPhotos.length > 0 && isMediaUuid(targetSrId)) {
+        const uploadedCompleteIds: string[] = [];
+        for (const photo of completedPhotos) {
+          try {
+            const uploaded = await uploadSingleMediaDocument("service_request_complete", photo, {
+              category: "Completed Work Photo",
+              entityId: targetSrId,
+            });
+            if (uploaded.mediaId) {
+              uploadedCompleteIds.push(uploaded.mediaId);
+            }
+          } catch (photoErr: unknown) {
+            console.warn("Completed work photo upload failed:", photoErr);
+            toast.error(
+              photoErr instanceof Error
+                ? `Photo upload failed: ${photoErr.message}`
+                : "Completed work photo upload failed",
+            );
+          }
+        }
+        if (uploadedCompleteIds.length > 0) {
+          await attachMediaIdsSafe(
+            "service_request_complete",
+            targetSrId,
+            uploadedCompleteIds,
+            "completed work photos",
+          );
+        }
+      }
+
       let uploadedBillScanUrl: string | null = isEditMode ? serviceRequest.billScanUrl || null : null;
       if (billFile) {
         try {
@@ -816,8 +855,13 @@ export function ServiceCompletionClosureModal({
         }
       }
 
-      const closurePayload: CompleteAndCloseServiceRequestPayload = {
+      const closurePayload: CompleteAndCloseServiceRequestPayload & {
+        barcodeVerified?: boolean;
+        verifiedSerialCode?: string | null;
+      } = {
         workVerified,
+        barcodeVerified,
+        verifiedSerialCode: verifiedSerialCode.trim() || null,
         verificationRemarks: verificationRemarks.trim() || null,
         customerProductId: selectedProductId || serviceRequest.customerProductId || null,
         guestEquipmentName: isGuestCustomer ? guestEquipmentName.trim() || null : null,
@@ -846,12 +890,12 @@ export function ServiceCompletionClosureModal({
         paymentTransactionRef: isFullCoverage ? null : transactionRef.trim() || null,
         expectedClearanceDate: !isFullCoverage && customerDueAmount > 0 ? expectedClearanceDate : null,
         customerDueNotes: !isFullCoverage ? customerDueNotes.trim() || null : null,
-        cashHandedOver: shortfallData.isCashMode ? (isFullCoverage ? 0 : cashHandedOver) : 0,
+        cashHandedOver: isEditMode && shortfallData.isCashMode ? (isFullCoverage ? 0 : cashHandedOver) : 0,
         handoverCashAmount:
-          shortfallData.isCashMode && !isFullCoverage && useHandoverCash ? handoverCashAmount : 0,
+          isEditMode && shortfallData.isCashMode && !isFullCoverage && useHandoverCash ? handoverCashAmount : 0,
         handoverUpiAmount:
-          shortfallData.isCashMode && !isFullCoverage && useHandoverUpi ? handoverUpiAmount : 0,
-        officeVerifiedCash: shortfallData.isCashMode ? (isFullCoverage ? 0 : officeVerifiedCash) : 0,
+          isEditMode && shortfallData.isCashMode && !isFullCoverage && useHandoverUpi ? handoverUpiAmount : 0,
+        officeVerifiedCash: isEditMode && shortfallData.isCashMode ? (isFullCoverage ? 0 : officeVerifiedCash) : 0,
         shortfallReason: shortfallData.hasCashShortfall ? shortfallReason : null,
         settlementRemarks: shortfallData.hasCashShortfall ? settlementRemarks.trim() : null,
         verifiedBy: officeStaffName.trim() || "Office Admin",
@@ -918,23 +962,22 @@ export function ServiceCompletionClosureModal({
                   : "Service Completion & Office Closure"}
               </DialogTitle>
               <DialogDescription className="text-xs text-muted-foreground">
-                Reconcile manual bill, spare parts inventory, customer payment and technician cash handover.
+                Verify work, parts, billing and payment. Handover &amp; Next Service Date happen in Approval.
               </DialogDescription>
             </div>
 
             {/* Stepper Tabs */}
-            <div className="flex items-center gap-1.5 bg-background border p-1 rounded-lg self-start sm:self-auto shadow-xs">
+            <div className="flex items-center gap-1.5 bg-background border p-1 rounded-lg self-start sm:self-auto shadow-xs shrink-0">
               {[
                 { step: 1, label: "Verification" },
                 { step: 2, label: "Parts & Billing" },
-                { step: 3, label: "Manual Bill" },
-                { step: 4, label: "Handover & Close" },
+                { step: 3, label: "Bill & Payment" },
               ].map((s) => (
                 <button
                   key={s.step}
                   type="button"
                   onClick={() => setCurrentStep(s.step as 1 | 2 | 3 | 4)}
-                  className={`px-2.5 py-1 rounded text-xs font-bold transition-all flex items-center gap-1 cursor-pointer ${
+                  className={`px-2.5 py-1 rounded text-xs font-bold whitespace-nowrap shrink-0 transition-all flex items-center gap-1 cursor-pointer ${
                     currentStep === s.step
                       ? "bg-primary text-primary-foreground shadow-xs"
                       : currentStep > s.step
@@ -978,6 +1021,24 @@ export function ServiceCompletionClosureModal({
               setGuestEquipmentName={setGuestEquipmentName}
               activeAmcContract={activeAmcContract}
               checkingCoverage={checkingCoverage}
+              verifiedSerialCode={verifiedSerialCode}
+              setVerifiedSerialCode={setVerifiedSerialCode}
+              barcodeVerified={barcodeVerified}
+              setBarcodeVerified={setBarcodeVerified}
+              completedPhotoPreviews={completedPhotoPreviews}
+              onAddCompletedPhotos={(files) => {
+                if (!files || files.length === 0) return;
+                const nextFiles = Array.from(files);
+                setCompletedPhotos((prev) => [...prev, ...nextFiles]);
+                setCompletedPhotoPreviews((prev) => [
+                  ...prev,
+                  ...nextFiles.map((f) => URL.createObjectURL(f)),
+                ]);
+              }}
+              onRemoveCompletedPhoto={(index) => {
+                setCompletedPhotos((prev) => prev.filter((_, i) => i !== index));
+                setCompletedPhotoPreviews((prev) => prev.filter((_, i) => i !== index));
+              }}
             />
           )}
 
@@ -1127,7 +1188,7 @@ export function ServiceCompletionClosureModal({
               </Button>
             )}
 
-            {currentStep < 4 ? (
+            {currentStep < 3 ? (
               <Button
                 size="sm"
                 onClick={handleNextStep}
@@ -1147,12 +1208,12 @@ export function ServiceCompletionClosureModal({
                 {isSubmitting ? (
                   <>
                     <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
-                    {isEditMode ? "Saving Changes…" : "Closing Service…"}
+                    {isEditMode ? "Saving Changes…" : "Submitting…"}
                   </>
                 ) : (
                   <>
                     <CheckCircle2 className="h-3.5 w-3.5 mr-1.5" />
-                    {isEditMode ? "Save Closure Changes" : "Confirm Office Closure"}
+                    {isEditMode ? "Save Closure Changes" : "Submit for Approval"}
                   </>
                 )}
               </Button>
