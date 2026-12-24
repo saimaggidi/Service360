@@ -2,7 +2,12 @@ import { useRouter, useRouterState } from "@tanstack/react-router";
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { AppShell } from "@/components/app-shell";
 import { StatCard, StatusBadge } from "@/components/data-primitives";
-import { ActiveFilterChips, getSortChipLabel } from "@/components/shared";
+import {
+  ActiveFilterChips,
+  NextServiceDateSelector,
+  getSortChipLabel,
+  getTodayIstIso,
+} from "@/components/shared";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -172,6 +177,7 @@ export function ServicesPage() {
   const [bulkSettleShortfallReason, setBulkSettleShortfallReason] = useState("Technician Retention");
   const [bulkSettleNotes, setBulkSettleNotes] = useState("");
   const [bulkSettleSaving, setBulkSettleSaving] = useState(false);
+  const [bulkNextServiceDates, setBulkNextServiceDates] = useState<Record<string, string>>({});
   const [pendingApprovalSubTab, setPendingApprovalSubTab] = useState<"list" | "staff">("list");
   const [staffApprovalItems, setStaffApprovalItems] = useState<WorkQueueItemDto[]>([]);
   const [staffApprovalLoading, setStaffApprovalLoading] = useState(false);
@@ -686,10 +692,13 @@ export function ServicesPage() {
       <Dialog
         open={Boolean(bulkSettleTarget)}
         onOpenChange={(open) => {
-          if (!open && !bulkSettleSaving) setBulkSettleTarget(null);
+          if (!open && !bulkSettleSaving) {
+            setBulkSettleTarget(null);
+            setBulkNextServiceDates({});
+          }
         }}
       >
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Bulk Technician Handover &amp; Approval</DialogTitle>
             <DialogDescription>
@@ -721,6 +730,15 @@ export function ServicesPage() {
                 toast.error("Please enter the amount handed over to office");
                 return;
               }
+              const missingItem = bulkSettleTarget.items.find(
+                (i) => !/^\d{4}-\d{2}-\d{2}$/.test(bulkNextServiceDates[i.id] || ""),
+              );
+              if (missingItem) {
+                toast.error(
+                  `Please select a Next Service Date for ${missingItem.srNumber} (${missingItem.customerName})`,
+                );
+                return;
+              }
               setBulkSettleSaving(true);
               try {
                 const res = await serviceWorkQueueService.markPaymentReceived({
@@ -728,6 +746,10 @@ export function ServicesPage() {
                   officeVerifiedCash: totalCollected > 0 ? clampedCash : 0,
                   shortfallReason: shortfall > 0 ? bulkSettleShortfallReason : undefined,
                   notes: bulkSettleNotes.trim() || undefined,
+                  nextServiceDates: bulkSettleTarget.items.map((i) => ({
+                    serviceRequestId: i.id,
+                    nextServiceDate: bulkNextServiceDates[i.id],
+                  })),
                 });
                 toast.success(
                   shortfall > 0
@@ -735,6 +757,7 @@ export function ServicesPage() {
                     : `Approved & moved ${res.settledCount} invoice(s) to Work Complete`,
                 );
                 setBulkSettleTarget(null);
+                setBulkNextServiceDates({});
                 await Promise.all([wq.refreshAll(), loadData(true), loadStaffApprovalItems()]);
               } catch (err: unknown) {
                 toast.error(err instanceof Error ? err.message : "Failed to settle calls");
@@ -773,32 +796,54 @@ export function ServicesPage() {
                 </div>
 
                 {(bulkSettleTarget?.items.length ?? 0) > 0 && (
-                  <div className="max-h-32 overflow-y-auto rounded-lg border divide-y text-xs">
+                  <div className="max-h-72 overflow-y-auto rounded-lg border divide-y text-xs">
                     {bulkSettleTarget?.items.map((item) => {
                       const itemCollected = Math.max(
                         0,
                         Number(item.amountCollected || 0) - Number(item.directOfficeAmount || 0),
                       );
                       const itemDue = Math.max(0, Number(item.amountDue || 0));
+                      const visitCountLabel = item.warrantyType
+                        ? `${item.serviceCategory || "Service"} · ${item.warrantyType}`
+                        : item.serviceCategory || "Service";
                       return (
-                        <div
-                          key={item.id}
-                          className="flex items-center justify-between px-3 py-1.5"
-                        >
-                          <div className="truncate pr-2">
-                            <span className="font-mono font-semibold text-primary">
-                              {item.srNumber}
-                            </span>{" "}
-                            <span className="text-muted-foreground">· {item.customerName}</span>
-                          </div>
-                          <div className="shrink-0 font-mono text-[11px] tabular-nums">
-                            <span>Paid ₹{itemCollected.toLocaleString("en-IN")}</span>
-                            {itemDue > 0 && (
-                              <span className="ml-1.5 text-destructive">
-                                · Due ₹{itemDue.toLocaleString("en-IN")}
+                        <div key={item.id} className="p-3 space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <span className="font-mono font-semibold text-primary">
+                                {item.srNumber}
+                              </span>{" "}
+                              <span className="font-medium text-foreground">
+                                · {item.customerName}
                               </span>
-                            )}
+                              {item.equipment && (
+                                <span className="text-muted-foreground"> · {item.equipment}</span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <Badge variant="outline" className="text-[10px] font-semibold">
+                                {visitCountLabel}
+                              </Badge>
+                              <span className="font-mono text-[11px] tabular-nums">
+                                Paid ₹{itemCollected.toLocaleString("en-IN")}
+                                {itemDue > 0 && (
+                                  <span className="ml-1.5 text-destructive">
+                                    · Due ₹{itemDue.toLocaleString("en-IN")}
+                                  </span>
+                                )}
+                              </span>
+                            </div>
                           </div>
+                          <NextServiceDateSelector
+                            compact
+                            value={bulkNextServiceDates[item.id] || ""}
+                            onChange={(d) =>
+                              setBulkNextServiceDates((prev) => ({ ...prev, [item.id]: d }))
+                            }
+                            anchorDate={getTodayIstIso()}
+                            label="Next Service Date"
+                            required
+                          />
                         </div>
                       );
                     })}

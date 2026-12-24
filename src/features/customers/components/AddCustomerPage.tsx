@@ -218,6 +218,18 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
     return "B2C";
   });
 
+  const [validationErrors, setValidationErrors] = useState<{
+    customerName?: string;
+    contactPerson?: string;
+    phone?: string;
+    pincode?: string;
+    city?: string;
+  }>({});
+
+  useEffect(() => {
+    document.title = isEditMode ? "Edit Customer — Service360" : "Add New Customer — Service360";
+  }, [isEditMode]);
+
   // Form State
   const [formData, setFormData] = useState(() => ({
     // Customer Profile & B2B / B2C Metadata
@@ -761,31 +773,51 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
     } = formData;
 
     const isB2B = customerSegment === "B2B";
+    const nextErrors: {
+      customerName?: string;
+      contactPerson?: string;
+      phone?: string;
+      pincode?: string;
+      city?: string;
+    } = {};
 
     if (!customerName.trim()) {
-      toast.error(isB2B ? "Company / Business Legal Name is required." : "Customer Full Name is required.");
-      return;
+      nextErrors.customerName = isB2B
+        ? "Company / Business Legal Name is required."
+        : "Customer Full Name is required.";
     }
     if (isB2B && !contactPerson.trim()) {
-      toast.error("Primary Contact Person is required for B2B accounts.");
-      return;
+      nextErrors.contactPerson = "Primary Contact Person is required for B2B accounts.";
     }
     if (!phone.trim()) {
-      toast.error("Phone Number is required.");
-      return;
+      nextErrors.phone = "Phone Number is required.";
+    } else if (!isValidTenDigitPhone(phone)) {
+      nextErrors.phone = "Primary phone number must be exactly 10 digits.";
+    }
+    if (pincode.trim() && !/^\d{6}$/.test(pincode.trim())) {
+      nextErrors.pincode = "Pincode must be exactly 6 digits.";
     }
     if (!city.trim()) {
-      toast.error("City is required.");
+      nextErrors.city = "City is required.";
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setValidationErrors(nextErrors);
+      const firstErr =
+        nextErrors.customerName ||
+        nextErrors.contactPerson ||
+        nextErrors.phone ||
+        nextErrors.pincode ||
+        nextErrors.city ||
+        "Please fix the highlighted errors.";
+      toast.error(firstErr);
       return;
     }
+    setValidationErrors({});
 
     const isUuid = (val?: string): boolean =>
       Boolean(val && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val.trim()));
 
-    if (!isValidTenDigitPhone(phone)) {
-      toast.error("Primary phone number must be exactly 10 digits.");
-      return;
-    }
     if (whatsapp.trim() && !isValidTenDigitPhone(whatsapp)) {
       toast.error("WhatsApp number must be exactly 10 digits.");
       return;
@@ -863,7 +895,7 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
           ...(!isB2B && isUuid(resolvedCustomerCategoryId) ? { customerCategoryId: resolvedCustomerCategoryId } : {}),
           ...(isUuid(resolvedCustomerTagId) ? { customerTagId: resolvedCustomerTagId } : {}),
           zoneId: !isB2B && isUuid(resolvedZoneId) ? resolvedZoneId : undefined,
-          mainArea: !isB2B ? mainArea.trim() : undefined,
+          mainArea: !isB2B && isUuid(resolvedZoneId) && mainArea.trim() ? mainArea.trim() : undefined,
           ...(!isB2B && customerSourceType === "referral" && isUuid(referralId)
             ? { customerSourceType: "referral" as const, referralId, customerSourceId: null }
             : !isB2B && isUuid(resolvedCustomerSourceId)
@@ -873,7 +905,7 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
           buildingName: buildingName.trim(),
           landmark: landmark.trim(),
           addressArea: (addressMainArea || (!isB2B ? mainArea : "")).trim(),
-          pincode: pincode.trim(),
+          pincode: pincode.trim() || undefined,
           city: city.trim(),
           mapLink: !isB2B ? mapLink.trim() : undefined,
           address: consolidatedAddress,
@@ -930,7 +962,7 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
         ...(!isB2B && isUuid(resolvedCustomerCategoryId) ? { customerCategoryId: resolvedCustomerCategoryId } : {}),
         ...(isUuid(resolvedCustomerTagId) ? { customerTagId: resolvedCustomerTagId } : {}),
         zoneId: !isB2B && isUuid(resolvedZoneId) ? resolvedZoneId : undefined,
-        mainArea: !isB2B ? mainArea.trim() : undefined,
+        mainArea: !isB2B && isUuid(resolvedZoneId) && mainArea.trim() ? mainArea.trim() : undefined,
         ...(!isB2B && customerSourceType === "referral" && isUuid(referralId)
           ? { customerSourceType: "referral" as const, referralId, customerSourceId: null }
           : !isB2B && isUuid(resolvedCustomerSourceId)
@@ -940,7 +972,7 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
         buildingName: buildingName.trim(),
         landmark: landmark.trim(),
         addressArea: (addressMainArea || (!isB2B ? mainArea : "")).trim(),
-        pincode: pincode.trim(),
+        pincode: pincode.trim() || undefined,
         city: city.trim(),
         mapLink: !isB2B ? mapLink.trim() : undefined,
         address: consolidatedAddress,
@@ -996,7 +1028,7 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
       }
     >
       <div className="space-y-5 pb-28">
-        <form onSubmit={handleSubmit} className="space-y-5">
+        <form onSubmit={handleSubmit} noValidate className="space-y-5">
           {/* 0. Customer Segment Selector: B2C vs B2B */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border border-border/80 bg-card shadow-sm">
             <div className="space-y-0.5">
@@ -1078,10 +1110,20 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
                         : "e.g. Rajesh Sharma"
                     }
                     value={formData.customerName}
-                    onChange={(e) => updateField("customerName", e.target.value)}
-                    className="h-10 text-sm bg-background font-medium"
+                    onChange={(e) => {
+                      updateField("customerName", e.target.value);
+                      if (validationErrors.customerName) setValidationErrors((p) => ({ ...p, customerName: undefined }));
+                    }}
+                    className={
+                      validationErrors.customerName
+                        ? "h-10 text-sm bg-background font-medium border-destructive focus-visible:ring-destructive"
+                        : "h-10 text-sm bg-background font-medium"
+                    }
                     required
                   />
+                  {validationErrors.customerName && (
+                    <p className="text-[11px] font-medium text-destructive mt-1">{validationErrors.customerName}</p>
+                  )}
                 </div>
 
                 <div>
@@ -1116,10 +1158,20 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
                     <Input
                       placeholder="Authorized contact person (e.g. Mr. Anil Verma)"
                       value={formData.contactPerson}
-                      onChange={(e) => updateField("contactPerson", e.target.value)}
-                      className="h-10 text-sm bg-background"
+                      onChange={(e) => {
+                        updateField("contactPerson", e.target.value);
+                        if (validationErrors.contactPerson) setValidationErrors((p) => ({ ...p, contactPerson: undefined }));
+                      }}
+                      className={
+                        validationErrors.contactPerson
+                          ? "h-10 text-sm bg-background border-destructive focus-visible:ring-destructive"
+                          : "h-10 text-sm bg-background"
+                      }
                       required={customerSegment === "B2B"}
                     />
+                    {validationErrors.contactPerson && (
+                      <p className="text-[11px] font-medium text-destructive mt-1">{validationErrors.contactPerson}</p>
+                    )}
                   </div>
 
                   <div>
@@ -1261,10 +1313,18 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
                     onChange={(e) => {
                       const phone = sanitizePhoneInput(e.target.value);
                       setFormData((prev) => ({ ...prev, phone, ...(sameWhatsApp ? { whatsapp: phone } : {}) }));
+                      if (validationErrors.phone) setValidationErrors((p) => ({ ...p, phone: undefined }));
                     }}
-                    className="h-10 text-sm bg-background"
+                    className={
+                      validationErrors.phone
+                        ? "h-10 text-sm bg-background border-destructive focus-visible:ring-destructive"
+                        : "h-10 text-sm bg-background"
+                    }
                     required
                   />
+                  {validationErrors.phone && (
+                    <p className="text-[11px] font-medium text-destructive mt-1">{validationErrors.phone}</p>
+                  )}
                 </div>
               </div>
 
@@ -1583,10 +1643,20 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
                   <Input
                     placeholder="6-digit pincode"
                     value={formData.pincode}
-                    onChange={(e) => updateField("pincode", e.target.value)}
-                    className="h-10 text-sm bg-background"
+                    onChange={(e) => {
+                      updateField("pincode", sanitizePhoneInput(e.target.value).slice(0, 6));
+                      if (validationErrors.pincode) setValidationErrors((p) => ({ ...p, pincode: undefined }));
+                    }}
+                    className={
+                      validationErrors.pincode
+                        ? "h-10 text-sm bg-background border-destructive focus-visible:ring-destructive"
+                        : "h-10 text-sm bg-background"
+                    }
                     maxLength={6}
                   />
+                  {validationErrors.pincode && (
+                    <p className="text-[11px] font-medium text-destructive mt-1">{validationErrors.pincode}</p>
+                  )}
                 </div>
 
                 <div>
@@ -1596,10 +1666,20 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
                   <Input
                     placeholder="City name"
                     value={formData.city}
-                    onChange={(e) => updateField("city", e.target.value)}
-                    className="h-10 text-sm bg-background"
+                    onChange={(e) => {
+                      updateField("city", e.target.value);
+                      if (validationErrors.city) setValidationErrors((p) => ({ ...p, city: undefined }));
+                    }}
+                    className={
+                      validationErrors.city
+                        ? "h-10 text-sm bg-background border-destructive focus-visible:ring-destructive"
+                        : "h-10 text-sm bg-background"
+                    }
                     required
                   />
+                  {validationErrors.city && (
+                    <p className="text-[11px] font-medium text-destructive mt-1">{validationErrors.city}</p>
+                  )}
                 </div>
               </div>
 

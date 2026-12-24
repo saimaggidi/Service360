@@ -70,6 +70,7 @@ export interface CustomerAmcContractItem {
   status: AmcContractStatus;
   paymentMethod: string | null;
   dueDate: string | null;
+  nextServiceDate?: string | null;
   notes: string | null;
   visits?: AmcServiceVisit[];
   createdDate: number;
@@ -108,7 +109,11 @@ export interface CreateAmcContractPayload {
   amountPaid: number;
   balanceDue: number;
   paymentMethod?: string | null;
+  payments?: Array<{ paymentMode: string; amount: number }>;
   dueDate?: string | null;
+  dueNote?: string | null;
+  nextServiceDate: string;
+  invoiceCategory?: string;
   notes?: string | null;
   generateInvoice?: boolean;
 }

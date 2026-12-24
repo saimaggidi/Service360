@@ -352,7 +352,7 @@ export function DocumentBrandingTab({
               </Badge>
             </h3>
             <p className="text-xs text-muted-foreground mt-0.5 max-w-2xl leading-relaxed">
-              Configure company address, email, phone, logo, signature, and choose between full bank wire details or **Only UPI QR Code** scan-and-pay for customer invoices.
+              Configure company address, email, phone, logo, signature, and choose between full bank wire details or Only UPI QR Code scan-and-pay for customer invoices.
             </p>
           </div>
         </div>

@@ -164,6 +164,7 @@ export interface ApproveAndSettlePayload {
   saveInstalledImage?: boolean;
   selectedInstalledImageMediaId?: string | null;
   overrideInstalledImageUrl?: string | null;
+  nextServiceDate: string;
 }
 
 export interface RejectApprovalPayload {

@@ -70,7 +70,7 @@ import { cn } from "@/lib/utils";
 import type { SupplierRecord } from "@/types/supplier.types";
 import type { PurchaseOrderDto } from "@/types/purchase.types";
 import { formatDisplayDate, formatDisplayDateTime, formatDateISO, toSafeDate } from "@/lib/date-utils";
-import { suppliersService } from "../services/suppliers.service";
+import { suppliersService, getSupplierInitials } from "../services/suppliers.service";
 import { purchaseService } from "@/features/finance/services/purchase.service";
 import { PurchaseOrderDocumentCard } from "@/features/finance/components/PurchaseOrderDocumentCard";
 import { useCompanyBranding } from "@/features/settings";
@@ -221,6 +221,14 @@ export function SupplierDetailPage() {
   useEffect(() => {
     fetchSupplier();
   }, [fetchSupplier]);
+
+  useEffect(() => {
+    if (supplier?.name) {
+      document.title = `${supplier.name} — Service360`;
+    } else {
+      document.title = "Supplier Profile — Service360";
+    }
+  }, [supplier?.name]);
 
   // Purchase Orders - fetched live from backend API & hydrated for full items/payments
   const { branding } = useCompanyBranding();
@@ -597,10 +605,19 @@ export function SupplierDetailPage() {
         po.payments.forEach((p, idx) => {
           const amt = Number(p.amount || 0);
           if (amt > 0) {
-            const pExtra = p as { paymentModeName?: string; paymentMode?: string };
+            const pExtra = p as {
+              paymentModeName?: string;
+              paymentMode?: string | { name?: string };
+            };
+            const modeLabel =
+              pExtra.paymentModeName ||
+              (typeof pExtra.paymentMode === "object" && pExtra.paymentMode !== null
+                ? pExtra.paymentMode.name
+                : pExtra.paymentMode) ||
+              "Payment";
             history.push({
               date: formatDisplayDate(p.paymentDate ?? po.orderDate),
-              mode: pExtra.paymentModeName || pExtra.paymentMode || "Payment",
+              mode: modeLabel,
               ref: p.referenceNo || `${poCode}-PAY-${idx + 1}`,
               amount: amt,
               status: "Cleared",
@@ -729,12 +746,7 @@ export function SupplierDetailPage() {
             <div className="flex min-w-0 items-center gap-4">
               <Avatar className="h-16 w-16 shrink-0 ring-2 ring-border/50">
                 <AvatarFallback className="bg-primary text-primary-foreground text-lg font-bold">
-                  {supplier.name
-                    .split(" ")
-                    .map((w: string) => w[0])
-                    .slice(0, 2)
-                    .join("")
-                    .toUpperCase() || supplier.name.substring(0, 2).toUpperCase()}
+                  {getSupplierInitials(supplier.name)}
                 </AvatarFallback>
               </Avatar>
               <div className="min-w-0 flex-1">

@@ -178,15 +178,15 @@ class CustomerService {
       return val.id || undefined;
     };
 
-    const typeName = resolveName(item.customerType) || "Corporate";
+    const typeName = resolveName(item.customerType) || undefined;
     const typeColor = resolveColor(item.customerType);
     const typeId = resolveId(item.customerType);
 
-    const categoryName = resolveName(item.customerCategory) || "Regular Priority";
+    const categoryName = resolveName(item.customerCategory) || undefined;
     const categoryColor = resolveColor(item.customerCategory);
     const categoryId = resolveId(item.customerCategory);
 
-    const tagName = resolveName(item.customerTag) || "Direct Client";
+    const tagName = resolveName(item.customerTag) || undefined;
     const tagColor = resolveColor(item.customerTag);
     const tagId = resolveId(item.customerTag);
 
@@ -195,13 +195,13 @@ class CustomerService {
     const sourceName =
       sourceType === "referral"
         ? item.referral?.name || "Referral"
-        : resolveName(item.customerSource) || "Direct Walk-in";
+        : resolveName(item.customerSource) || undefined;
     const sourceColor = resolveColor(item.customerSource);
     const sourceId = sourceType === "lead_source" ? resolveId(item.customerSource) : undefined;
     const referralId = sourceType === "referral" ? (item.referral?.id ?? item.referralId ?? null) : null;
     const referralName = sourceType === "referral" ? (item.referral?.name ?? null) : null;
 
-    const zoneName = resolveName(item.zone) || item.zoneName || "South";
+    const zoneName = resolveName(item.zone) || item.zoneName || undefined;
     const zoneId = resolveId(item.zone) || item.zoneId;
 
     const area = item.addressArea || item.mainArea || "";
@@ -229,7 +229,7 @@ class CustomerService {
       code: customerCode,
       sl: customerCode,
       name: item.name || "Customer Profile",
-      customerSegment: item.customerSegment || (typeName.toLowerCase().includes("business") || typeName.toLowerCase().includes("dealer") || typeName.toLowerCase().includes("distributor") || Boolean(gstinValue) ? "B2B" : "B2C"),
+      customerSegment: item.customerSegment || ((typeName || "").toLowerCase().includes("business") || (typeName || "").toLowerCase().includes("dealer") || (typeName || "").toLowerCase().includes("distributor") || Boolean(gstinValue) ? "B2B" : "B2C"),
       tradeName: item.tradeName || undefined,
       designation: item.designation || undefined,
       pan: item.pan || (gstinValue.length >= 12 ? gstinValue.substring(2, 12).toUpperCase() : undefined),
@@ -626,6 +626,15 @@ class CustomerService {
     }
     if (!isUuid(apiPayload.zoneId)) {
       delete apiPayload.zoneId;
+    }
+    if (!String(apiPayload.pincode ?? "").trim()) {
+      delete apiPayload.pincode;
+    }
+    if (!String(apiPayload.gstin ?? "").trim()) {
+      delete apiPayload.gstin;
+    }
+    if (!String(apiPayload.email ?? "").trim()) {
+      delete apiPayload.email;
     }
 
     // Send strictly-typed and sanitized payload to the backend REST API

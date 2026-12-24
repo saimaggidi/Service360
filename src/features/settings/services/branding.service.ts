@@ -1,5 +1,5 @@
 import type { CompanyBranding } from "@/types/branding.types";
-import { getActiveUser, setActiveUser } from "@/lib/permissions";
+import { getActiveUser, hasPermission, setActiveUser } from "@/lib/permissions";
 import { apiClient } from "@/services/api/api-client";
 import { getOrgScopedStorageKey } from "@/services/storage/repository.service";
 
@@ -146,6 +146,16 @@ class BrandingService {
   public async fetchBranding(): Promise<CompanyBranding> {
     if (this.inFlightFetch) return this.inFlightFetch;
     const current = this.getBranding();
+    const canFetchBranding =
+      hasPermission("settings:manage") ||
+      hasPermission("billing:view") ||
+      hasPermission("sales:view") ||
+      hasPermission("quotations:view") ||
+      hasPermission("purchase:view") ||
+      hasPermission("amc:view");
+    if (!canFetchBranding) {
+      return current;
+    }
     this.inFlightFetch = (async () => {
       try {
         const res = await apiClient.get<InvoiceBrandingApiResponse>("/api/settings/invoice-branding");

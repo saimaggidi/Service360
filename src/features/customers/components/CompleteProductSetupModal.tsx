@@ -226,9 +226,7 @@ export function CompleteProductSetupModal({
       if (product.firstServiceDate) {
         setFirstServiceDate(product.firstServiceDate);
       } else {
-        const fsD = new Date(startD);
-        fsD.setMonth(fsD.getMonth() + 3);
-        setFirstServiceDate(formatDateISO(fsD));
+        setFirstServiceDate("");
       }
     }
 
@@ -264,10 +262,6 @@ export function CompleteProductSetupModal({
     const months = parseDurationMonths(durStr) || 12;
     base.setMonth(base.getMonth() + months);
     setWarrantyEndDate(formatDateISO(base));
-
-    const fsD = new Date(startD);
-    fsD.setMonth(fsD.getMonth() + 3);
-    setFirstServiceDate(formatDateISO(fsD));
   };
 
   // Toggle installation required

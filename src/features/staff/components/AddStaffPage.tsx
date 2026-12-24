@@ -144,7 +144,7 @@ export function AddStaffPage({ mode = "create", staffId: propStaffId }: AddStaff
   const [shiftStart, setShiftStart] = useState<string>("");
   const [shiftEnd, setShiftEnd] = useState<string>("");
   const [workingHours, setWorkingHours] = useState<string>("");
-  const [weekOffs, setWeekOffs] = useState<string>("");
+  const [weekOffs, setWeekOffs] = useState<string>("4");
 
   // Live Skills from GET /api/masters/skills/options
   const [skills, setSkills] = useState<string[]>([]);
@@ -593,7 +593,8 @@ export function AddStaffPage({ mode = "create", staffId: propStaffId }: AddStaff
         shiftStartTime: shiftStart.trim() || null,
         shiftEndTime: shiftEnd.trim() || null,
         dailyWorkingHours: workingHours ? Number(workingHours) : null,
-        monthlyWeekOffs: weekOffs ? Number(weekOffs) : null,
+        monthlyWeekOffs: weekOffs.trim() ? Number(weekOffs) : 4,
+        skills: skills,
         notes: notes.trim() || null,
         isActive: isActive,
         portalPassword: portalPassword.trim() || null,

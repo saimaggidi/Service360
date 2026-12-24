@@ -225,7 +225,9 @@ export function FieldAgentPaymentsPage() {
               {collectionItems.length === 0 ? (
                 <Card className="border-dashed border-slate-300">
                   <CardContent className="p-6 text-center text-xs text-slate-500">
-                    No approved service payment collections yet.
+                    {pendingApprovalInvoices.length > 0
+                      ? `No approved collections yet. You have ${pendingApprovalInvoices.length} submitted invoice(s) awaiting office approval in the Pending Inv tab.`
+                      : "No approved service payment collections yet."}
                   </CardContent>
                 </Card>
               ) : (

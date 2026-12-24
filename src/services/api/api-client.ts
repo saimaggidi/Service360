@@ -25,13 +25,13 @@ class ApiClient {
     return this.baseUrl;
   }
 
-  private getHeaders(customHeaders?: HeadersInit): HeadersInit {
+  private getHeaders(customHeaders?: HeadersInit, skipAuth = false): HeadersInit {
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
       Accept: "application/json",
     };
 
-    if (typeof window !== "undefined") {
+    if (!skipAuth && typeof window !== "undefined") {
       const explicitToken = localStorage.getItem("service360_auth_token");
       if (explicitToken) {
         headers["Authorization"] = `Bearer ${explicitToken}`;
@@ -187,10 +187,11 @@ class ApiClient {
     );
 
     try {
+      const skipAuth = path.includes("/auth/login") || path.includes("/auth/register");
       const response = await fetch(url, {
         ...init,
         cache: init.cache ?? "no-store",
-        headers: this.getHeaders(headers),
+        headers: this.getHeaders(headers, skipAuth),
       });
 
       let data: unknown;

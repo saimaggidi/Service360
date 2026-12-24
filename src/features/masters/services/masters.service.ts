@@ -478,6 +478,9 @@ export function masterRecordToRow(record: MasterRecord, resourceOrKey?: string):
 
   if (record.barcodeOption) meta.barcodeOption = record.barcodeOption;
   if (record.barcode) meta.barcode = extractStringValue(record.barcode) || record.barcode;
+  if (record.referralCommissionEnabled !== undefined && record.referralCommissionEnabled !== null) {
+    meta.referralCommissionEnabled = Boolean(record.referralCommissionEnabled);
+  }
   if (record.referralRewardType) meta.referralRewardType = record.referralRewardType;
   if (record.referralRewardValue !== undefined && record.referralRewardValue !== null) {
     meta.referralRewardValue = record.referralRewardValue;
@@ -874,6 +877,9 @@ export function masterRowToApiInput(
         ...(meta.warrantyId ? { warrantyId: meta.warrantyId } : {}),
         ...(meta.barcodeOption ? { barcodeOption: meta.barcodeOption } : {}),
         ...(meta.barcode ? { barcode: String(meta.barcode).trim() } : {}),
+        ...(meta.referralCommissionEnabled !== undefined
+          ? { referralCommissionEnabled: Boolean(meta.referralCommissionEnabled) }
+          : {}),
         ...(meta.referralRewardType ? { referralRewardType: meta.referralRewardType } : {}),
         ...(meta.referralRewardValue !== undefined && meta.referralRewardValue !== null && meta.referralRewardValue !== ""
           ? { referralRewardValue: Number(meta.referralRewardValue) }

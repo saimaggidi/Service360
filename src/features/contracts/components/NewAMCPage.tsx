@@ -1,12 +1,26 @@
 import { useRouter } from "@tanstack/react-router";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
-import { Field } from "@/components/data-primitives";
-import { BalanceDueModal, BackButton, type BalanceDueConfirmData } from "@/components/shared";
+import { Field, StatusBadge } from "@/components/data-primitives";
+import {
+  BalanceDueModal,
+  BackButton,
+  DiscountInput,
+  NextServiceDateSelector,
+  type BalanceDueConfirmData,
+  type DiscountType,
+} from "@/components/shared";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import {
@@ -29,14 +43,21 @@ import {
   ShieldCheck,
   Search,
   X,
+  Plus,
+  RotateCcw,
   Loader2,
   Package,
+  Printer,
+  Download,
 } from "lucide-react";
 import { customerService } from "@/features/customers/services/customer.service";
 import { customerProductService } from "@/features/customers/services/customer-product.service";
 import { mastersService } from "@/features/masters/services/masters.service";
-import { unifiedInvoiceService } from "@/features/billing/services/unified-invoice.service";
 import { amcContractService } from "@/features/contracts/services/amc-contract.service";
+import { useCompanyBranding } from "@/features/settings";
+import { SalesInvoiceDocumentCard } from "@/features/billing/components/SalesInvoiceDocumentCard";
+import { downloadDocumentPdf, printDocumentA4 } from "@/features/invoice-templates";
+import type { SalesOrderDetailDto, SalesOrderStatus } from "@/types/sales.types";
 import type { CustomerApiItem } from "@/types/customer.types";
 import type { CustomerProduct } from "@/types/customer-product.types";
 import type { MasterOptionItem, MasterRecord } from "@/types/masters.types";
@@ -83,6 +104,7 @@ export interface GeneratedAmcRecord {
   address: string;
   days: number;
   nextVisit: string;
+  invoiceId?: string;
   invoiceNumber: string;
   amountPaid: number;
   balanceDue: number;
@@ -201,9 +223,11 @@ function calculateAmcEndDate(startDate: string, validityMonths: number = 12): st
 
 export function NewAMCPage() {
   const router = useRouter();
+  const { branding } = useCompanyBranding();
 
-  // Step state: 1 = Billing Form, 2 = Printable Invoice Preview
+  // Step state: 1 = Billing Form, 2 = Sales Invoice Preview
   const [activeStep, setActiveStep] = useState<1 | 2>(1);
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
 
   // ────────────── PHASE 1: CUSTOMER SELECTION (Real API) ──────────────
   const [customerSearch, setCustomerSearch] = useState("");
@@ -225,9 +249,17 @@ export function NewAMCPage() {
     const timer = setTimeout(async () => {
       try {
         setIsSearchingCustomers(true);
-        const res = await customerService.listCustomers({ search: customerSearch.trim(), limit: 15 });
+        const res = await customerService.listCustomers({
+          search: customerSearch.trim(),
+          limit: 15,
+          customerSegment: "B2C",
+        });
         if (active) {
-          setCustomerList(res.data || []);
+          setCustomerList(
+            (res.data || []).filter(
+              (c) => (c.customerSegment || "B2C").toUpperCase() === "B2C",
+            ),
+          );
         }
       } catch (err) {
         console.warn("Failed searching customers:", err);
@@ -247,11 +279,18 @@ export function NewAMCPage() {
   // Initial load of customers for instant suggestion dropdown
   useEffect(() => {
     let active = true;
-    customerService.listCustomers({ limit: 20 }).then((res) => {
-      if (active && res.data) {
-        setCustomerList(res.data);
-      }
-    }).catch(() => {});
+    customerService
+      .listCustomers({ limit: 20, customerSegment: "B2C" })
+      .then((res) => {
+        if (active && res.data) {
+          setCustomerList(
+            res.data.filter(
+              (c) => (c.customerSegment || "B2C").toUpperCase() === "B2C",
+            ),
+          );
+        }
+      })
+      .catch(() => {});
     return () => {
       active = false;
     };
@@ -319,6 +358,7 @@ export function NewAMCPage() {
   // Contract dates & pricing
   const [startDate, setStartDate] = useState(() => new Date().toISOString().split("T")[0]);
   const [endDate, setEndDate] = useState("");
+  const [nextServiceDate, setNextServiceDate] = useState("");
   const [basePrice, setBasePrice] = useState("0");
   const [eligibilityInfo, setEligibilityInfo] = useState<{
     startDate: string;
@@ -358,17 +398,10 @@ export function NewAMCPage() {
           setSelectedPlan(preferred);
           setBasePrice(String(preferred.price));
         } else {
-          // Fallback defaults if master database is empty
-          const defaults: AmcPlanOption[] = [
-            { id: "p1", name: "Bronze", code: "AMC001", visits: 4, price: 2500, coverage: "Labor", validityMonths: 12, description: "Essential checkups & filter cleans" },
-            { id: "p2", name: "Silver", code: "AMC002", visits: 6, price: 5000, coverage: "Labor", validityMonths: 12, description: "Priority support & regular diagnostics" },
-            { id: "p3", name: "Gold", code: "AMC003", visits: 12, price: 8000, coverage: "Both", validityMonths: 12, description: "Comprehensive routine servicing & checkups" },
-            { id: "p4", name: "Platinum", code: "AMC004", visits: 24, price: 12000, coverage: "Both", validityMonths: 12, description: "Zero-cost spare replacements & 24/7 care" },
-          ];
-          setMasterPlans(defaults);
-          setSelectedPlanId(defaults[2].id);
-          setSelectedPlan(defaults[2]);
-          setBasePrice(String(defaults[2].price));
+          setMasterPlans([]);
+          setSelectedPlanId("");
+          setSelectedPlan(null);
+          setBasePrice("0");
         }
       })
       .catch((err) => {
@@ -400,45 +433,49 @@ export function NewAMCPage() {
 
   // ────────────── PHASE 4: GST & TAXES (Options API) ──────────────
   const [taxesList, setTaxesList] = useState<TaxOption[]>([]);
-  const [gstPercent, setGstPercent] = useState("18");
+  const [gstPercent, setGstPercent] = useState("0");
+  const [isLoadingTaxes, setIsLoadingTaxes] = useState(true);
   const [gstType, setGstType] = useState<"inclusive" | "exclusive">("exclusive");
-  const [discountAmount, setDiscountAmount] = useState("0");
+  const [discountType, setDiscountType] = useState<DiscountType>("amount");
+  const [discountValue, setDiscountValue] = useState<number>(0);
 
   useEffect(() => {
     let active = true;
+    setIsLoadingTaxes(true);
     mastersService
       .getOptions("taxes")
       .then((opts: MasterOptionItem[]) => {
         if (!active) return;
-        const taxes: TaxOption[] = (opts || [])
+        const rawList = Array.isArray(opts) ? opts : [];
+        const taxes: TaxOption[] = rawList
           .filter((t) => t.rate !== undefined && t.rate !== null)
           .map((t) => ({
             id: String(t.id || t.code),
             name: String(t.name || `GST ${t.rate}%`),
             rate: Number(t.rate),
           }));
+        setTaxesList(taxes);
         if (taxes.length > 0) {
-          setTaxesList(taxes);
-          // If 18% exists, select it
-          const gst18 = taxes.find((t) => t.rate === 18);
-          if (gst18) {
-            setGstPercent("18");
-          } else {
-            setGstPercent(String(taxes[0].rate));
-          }
+          const zeroTax = taxes.find((t) => Number(t.rate) === 0);
+          const defaultTax = (rawList as Array<MasterOptionItem & { isDefault?: boolean }>).find(
+            (t) => t.isDefault && t.rate !== undefined && t.rate !== null,
+          );
+          const preferredRate =
+            zeroTax?.rate ?? (defaultTax ? Number(defaultTax.rate) : taxes[0].rate);
+          setGstPercent(String(preferredRate));
         } else {
-          // Standard slabs fallback
-          setTaxesList([
-            { id: "t0", name: "0% (Nil)", rate: 0 },
-            { id: "t5", name: "5% (Slab A)", rate: 5 },
-            { id: "t12", name: "12% (Slab B)", rate: 12 },
-            { id: "t18", name: "18% (Standard GST)", rate: 18 },
-            { id: "t28", name: "28% (Luxury)", rate: 28 },
-          ]);
+          setGstPercent("0");
         }
       })
       .catch((err) => {
-        console.warn("Failed to load taxes via options API, using fallback:", err);
+        console.warn("Failed to load taxes via options API:", err);
+        if (active) {
+          setTaxesList([]);
+          setGstPercent("0");
+        }
+      })
+      .finally(() => {
+        if (active) setIsLoadingTaxes(false);
       });
 
     return () => {
@@ -446,10 +483,12 @@ export function NewAMCPage() {
     };
   }, []);
 
-  // ────────────── PHASE 5: PAYMENT MODES (Options API) ──────────────
+  // ────────────── PHASE 5: PAYMENT MODES & SPLIT PAYMENTS (Options API) ──────────────
   const [paymentModes, setPaymentModes] = useState<PaymentModeOption[]>([]);
-  const [paymentMethod, setPaymentMethod] = useState("UPI");
-  const [amountPaid, setAmountPaid] = useState("");
+  const [isLoadingPaymentModes, setIsLoadingPaymentModes] = useState(true);
+  const [paymentMethod, setPaymentMethod] = useState("");
+  const [payAmount, setPayAmount] = useState<number | "">("");
+  const [appliedPayments, setAppliedPayments] = useState<Array<{ method: string; amount: number }>>([]);
   const [dueDate, setDueDate] = useState(() => {
     const d = new Date();
     d.setDate(d.getDate() + 30); // Default due date 30 days ahead
@@ -458,31 +497,41 @@ export function NewAMCPage() {
 
   useEffect(() => {
     let active = true;
+    setIsLoadingPaymentModes(true);
     mastersService
       .getOptions("payment-modes")
       .then((opts: MasterOptionItem[]) => {
         if (!active) return;
-        const modes: PaymentModeOption[] = (opts || []).map((m) => ({
-          id: String(m.id || m.code),
-          name: String(m.name || "Cash"),
-          code: String(m.code || ""),
-        }));
+        const rawList = Array.isArray(opts) ? opts : [];
+        const modes: PaymentModeOption[] = rawList
+          .filter((m) => Boolean(m.name && String(m.name).trim()))
+          .map((m) => ({
+            id: String(m.id || m.code),
+            name: String(m.name).trim(),
+            code: String(m.code || ""),
+          }));
+        setPaymentModes(modes);
         if (modes.length > 0) {
-          setPaymentModes(modes);
-          const defaultMode = (opts as Array<MasterOptionItem & { isDefault?: boolean }>).find((m) => m.isDefault);
-          setPaymentMethod(defaultMode?.name || modes[0].name);
+          const cashMode = modes.find((m) =>
+            m.name.toLowerCase().includes("cash"),
+          );
+          const defaultMode = (rawList as Array<MasterOptionItem & { isDefault?: boolean }>).find(
+            (m) => m.isDefault,
+          );
+          setPaymentMethod(cashMode?.name || defaultMode?.name || modes[0].name);
         } else {
-          setPaymentModes([
-            { id: "p1", name: "UPI", code: "PMD001" },
-            { id: "p2", name: "Cash", code: "PMD002" },
-            { id: "p3", name: "Card", code: "PMD003" },
-            { id: "p4", name: "Bank Transfer", code: "PMD004" },
-            { id: "p5", name: "Cheque", code: "PMD005" },
-          ]);
+          setPaymentMethod("");
         }
       })
       .catch((err) => {
-        console.warn("Failed to load payment modes via options API, using fallback:", err);
+        console.warn("Failed to load payment modes via options API:", err);
+        if (active) {
+          setPaymentModes([]);
+          setPaymentMethod("");
+        }
+      })
+      .finally(() => {
+        if (active) setIsLoadingPaymentModes(false);
       });
 
     return () => {
@@ -490,40 +539,78 @@ export function NewAMCPage() {
     };
   }, []);
 
-  // ────────────── PREFILL FROM REDIRECTS (SessionStorage) ──────────────
+  const pendingPrefillProductRef = useRef<{ id?: string | null; name?: string | null } | null>(null);
+
+  // ────────────── PREFILL FROM REDIRECTS (SessionStorage & URL) ──────────────
   useEffect(() => {
     if (typeof window !== "undefined") {
+      const urlParams = new URLSearchParams(window.location.search);
+      const prefillCustId = urlParams.get("customerId") || sessionStorage.getItem("amc_prefill_customer_id");
+      const prefillProdId = urlParams.get("customerProductId") || sessionStorage.getItem("amc_prefill_product_id");
       const prefillCustName = sessionStorage.getItem("amc_prefill_customer");
       const prefillProduct = sessionStorage.getItem("amc_prefill_product");
       const prefillVal = sessionStorage.getItem("amc_prefill_value");
-      const prefillPlan = sessionStorage.getItem("amc_prefill_plan");
 
-      if (prefillCustName) {
-        setCustomerSearch(prefillCustName);
-        customerService.listCustomers({ search: prefillCustName, limit: 5 }).then((res) => {
-          const found = res.data.find(
-            (c) => c.name.toLowerCase() === prefillCustName.toLowerCase()
-          );
-          if (found) {
-            handleSelectCustomer(found);
-          }
-        }).catch(() => {});
+      if (prefillProdId || prefillProduct) {
+        pendingPrefillProductRef.current = { id: prefillProdId, name: prefillProduct };
+      }
 
-        if (prefillVal) setBasePrice(prefillVal);
+      const lookupQuery = prefillCustName || prefillCustId;
+      if (lookupQuery) {
+        if (prefillCustName) setCustomerSearch(prefillCustName);
+        customerService
+          .listCustomers({ search: lookupQuery, limit: 10 })
+          .then((res) => {
+            const found = res.data.find(
+              (c) =>
+                (prefillCustId && c.id === prefillCustId) ||
+                (prefillCustName && c.name.toLowerCase() === prefillCustName.toLowerCase()),
+            );
+            if (found) {
+              handleSelectCustomer(found);
+            }
+          })
+          .catch(() => { });
+      }
 
+      if (prefillVal) setBasePrice(prefillVal);
+
+      if (prefillCustId || prefillCustName) {
         sessionStorage.removeItem("amc_prefill_customer");
+        sessionStorage.removeItem("amc_prefill_customer_id");
         sessionStorage.removeItem("amc_prefill_product");
+        sessionStorage.removeItem("amc_prefill_product_id");
         sessionStorage.removeItem("amc_prefill_value");
         sessionStorage.removeItem("amc_prefill_plan");
-
-        toast.info(`Pre-loaded details for ${prefillCustName}`);
+        if (prefillCustName) {
+          toast.info(`Pre-loaded details for ${prefillCustName}`);
+        }
       }
     }
   }, []);
 
+  useEffect(() => {
+    const pending = pendingPrefillProductRef.current;
+    if (!pending || customerProducts.length === 0) return;
+    const matched =
+      (pending.id && customerProducts.find((p) => p.id === pending.id)) ||
+      (pending.name &&
+        customerProducts.find(
+          (p) => (p.productName || "").toLowerCase() === pending.name?.toLowerCase(),
+        ));
+    if (matched) {
+      setSelectedProductId(matched.id);
+      setSelectedProduct(matched);
+      pendingPrefillProductRef.current = null;
+    }
+  }, [customerProducts]);
+
   // ────────────── BILLING & GST CALCULATIONS ──────────────
   const baseVal = parseFloat(basePrice) || 0;
-  const discVal = parseFloat(discountAmount) || 0;
+  const discVal =
+    discountType === "percent"
+      ? Math.min(baseVal, (baseVal * Math.min(100, Math.max(0, discountValue))) / 100)
+      : Math.min(baseVal, Math.max(0, discountValue));
   const taxableValue = Math.max(0, baseVal - discVal);
   const gstRate = parseFloat(gstPercent) || 0;
 
@@ -535,14 +622,46 @@ export function NewAMCPage() {
     grandTotal = taxableValue + gstValue;
   } else {
     grandTotal = taxableValue;
-    gstValue = grandTotal * (gstRate / (100 + gstRate));
+    gstValue = gstRate > 0 ? grandTotal * (gstRate / (100 + gstRate)) : 0;
   }
 
-  const parsedPaid = parseFloat(amountPaid) || 0;
+  const appliedTotal = useMemo(
+    () => appliedPayments.reduce((sum, p) => sum + p.amount, 0),
+    [appliedPayments],
+  );
+  const parsedPaid =
+    appliedPayments.length > 0
+      ? appliedTotal
+      : Math.max(0, Number(payAmount) || 0);
   const duePayment = Math.max(0, grandTotal - parsedPaid);
 
+  const addPayment = () => {
+    const amt = Number(payAmount);
+    if (!amt || amt <= 0) {
+      toast.error("Enter a valid payment amount.");
+      return;
+    }
+    if (!paymentMethod) {
+      toast.error("Please select a payment mode from Masters.");
+      return;
+    }
+    setAppliedPayments((prev) => [...prev, { method: paymentMethod, amount: amt }]);
+    setPayAmount("");
+    toast.success(`₹${amt.toLocaleString("en-IN")} (${paymentMethod}) added.`);
+  };
+
+  const removePayment = (idx: number) => {
+    setAppliedPayments((prev) => prev.filter((_, i) => i !== idx));
+  };
+
   const handleSetPaidFull = () => {
-    setAmountPaid(String(grandTotal.toFixed(2)));
+    const remaining = Math.max(0, grandTotal - appliedTotal);
+    setPayAmount(remaining > 0 ? Number(remaining.toFixed(2)) : "");
+  };
+
+  const handleFillHalf = () => {
+    const half = Math.max(0, grandTotal / 2);
+    setPayAmount(half > 0 ? Number(half.toFixed(2)) : "");
   };
 
   // ────────────── CUSTOMER SELECTION HANDLER ──────────────
@@ -581,64 +700,55 @@ export function NewAMCPage() {
   const executeCreateAMC = async (dueDetails?: { dueDate?: string; dueNote?: string }) => {
     const effectiveDueDate = duePayment > 0 ? dueDetails?.dueDate || dueDate : null;
     const effectiveDueNote = duePayment > 0 ? dueDetails?.dueNote?.trim() || null : null;
+    const effectivePayments =
+      appliedPayments.length > 0
+        ? appliedPayments
+        : Number(payAmount) > 0 && paymentMethod
+          ? [{ method: paymentMethod, amount: Number(payAmount) }]
+          : [];
+    const effectivePaymentSummary =
+      effectivePayments.length > 1
+        ? effectivePayments
+          .map((p) => `${p.method} (₹${p.amount.toLocaleString("en-IN")})`)
+          .join(" + ")
+        : effectivePayments[0]?.method || paymentMethod || "";
 
     setIsSubmitting(true);
     try {
-      const uniqueInvoiceId = `INV-AMC-${Math.floor(80000 + Math.random() * 19999)}`;
-      const uniqueAmcId = `AMC-${Math.floor(3350 + Math.random() * 999)}`;
-
-      // 1. Persist directly to dedicated AMC Database Tables (Option B)
-      let backendContractNumber = uniqueAmcId;
-      try {
-        const createdBackendContract = await amcContractService.createContract({
-          customerId: selectedCustomerId,
-          customerProductId: selectedProduct!.id,
-          amcPlanId: selectedPlan!.id,
-          contractNumber: uniqueAmcId,
-          startDate,
-          endDate,
-          basePrice: taxableValue,
-          taxAmount: gstValue,
-          discountAmount: discVal,
-          grandTotal,
-          amountPaid: parsedPaid,
-          balanceDue: duePayment,
-          paymentMethod,
-          dueDate: effectiveDueDate,
-          notes: `${selectedPlan!.name} Contract covering ${selectedProduct!.productName} (S/N: ${selectedProduct!.serialNumber || "N/A"})`,
-          generateInvoice: false, // Unified invoice created right below
-        });
-        if (createdBackendContract?.contractNumber) {
-          backendContractNumber = createdBackendContract.contractNumber;
-        }
-      } catch (backendErr: unknown) {
-        console.warn("Backend AMC Contract API Notice:", backendErr);
-      }
-
-      // 2. Create Unified Invoice through existing API / UnifiedInvoiceService
-      const createdInvoice = await unifiedInvoiceService.createInvoice({
-        invoiceNumber: uniqueInvoiceId,
+      // 1. Persist AMC Contract, Visits, Unified Invoice, Split Payments & Due Record atomically
+      const createdBackendContract = await amcContractService.createContract({
         customerId: selectedCustomerId,
-        customerName: customerSearch,
-        customerPhone: customerPhone || null,
-        customerAddress: customerAddress || null,
-        invoiceCategory: eligibilityInfo.type === "renewal" ? "AMC Renewal" : "AMC Subscription",
-        sourceType: "amc_contract",
-        sourceId: backendContractNumber,
-        subtotal: taxableValue,
+        customerProductId: selectedProduct!.id,
+        amcPlanId: selectedPlan!.id,
+        startDate,
+        endDate,
+        basePrice: taxableValue,
         taxAmount: gstValue,
         discountAmount: discVal,
-        grandTotal: grandTotal,
+        grandTotal,
         amountPaid: parsedPaid,
-        paymentMode: paymentMethod,
+        balanceDue: duePayment,
+        paymentMethod: effectivePaymentSummary,
+        payments: effectivePayments.map((p) => ({
+          paymentMode: p.method,
+          amount: p.amount,
+        })),
         dueDate: effectiveDueDate,
         dueNote: effectiveDueNote,
+        nextServiceDate,
+        invoiceCategory: eligibilityInfo.type === "renewal" ? "AMC Renewal" : "AMC Subscription",
         notes: `${selectedPlan!.name} Contract covering ${selectedProduct!.productName} (S/N: ${selectedProduct!.serialNumber || "N/A"})`,
+        generateInvoice: true,
       });
+      const backendContractNumber =
+        createdBackendContract?.contractNumber || createdBackendContract?.amcContractId || "";
+      const finalInvoiceId = createdBackendContract?.invoiceId || undefined;
+      const finalInvoiceNumber =
+        createdBackendContract?.invoiceNumber || createdBackendContract?.invoiceId || backendContractNumber;
 
-      // 2. Prepare AMC Contract Record
+      // 2. Prepare AMC Contract Record for immediate UI preview & cache sync
       const amcRecord: GeneratedAmcRecord = {
-        id: uniqueAmcId,
+        id: backendContractNumber,
         customer: customerSearch,
         customerId: selectedCustomerId,
         product: selectedProduct!.productName,
@@ -651,27 +761,26 @@ export function NewAMCPage() {
         start: startDate,
         expiry: endDate,
         status: startDate > new Date().toISOString().split("T")[0] ? "Scheduled" : "Active",
-        phone: customerPhone || "+91 90000 12345",
-        address: customerAddress || "India",
+        phone: customerPhone || "",
+        address: customerAddress || "",
         days: Math.ceil((new Date(endDate).getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24)),
-        nextVisit: new Date(new Date(startDate).setDate(new Date(startDate).getDate() + 90))
-          .toISOString()
-          .split("T")[0],
-        invoiceNumber: createdInvoice.invoiceNumber || uniqueInvoiceId,
+        nextVisit: nextServiceDate,
+        invoiceId: finalInvoiceId,
+        invoiceNumber: finalInvoiceNumber,
         amountPaid: parsedPaid,
         balanceDue: duePayment,
-        paymentMethod: paymentMethod,
+        paymentMethod: effectivePaymentSummary,
         dueDate: effectiveDueDate,
       };
 
-      setInvoiceId(createdInvoice.invoiceNumber || uniqueInvoiceId);
+      setInvoiceId(finalInvoiceNumber);
       setGeneratedAmcRecord(amcRecord);
 
       // 3. Save to AMC contracts list in localStorage so /amc and Customer Detail reflect it immediately
       if (typeof window !== "undefined") {
         const currentRaw = localStorage.getItem("amc_plans_list");
         const currentList = (currentRaw ? JSON.parse(currentRaw) : []) as Array<{ id?: string }>;
-        const updatedList = [amcRecord, ...currentList.filter((a) => a.id !== uniqueAmcId)];
+        const updatedList = [amcRecord, ...currentList.filter((a) => a.id !== backendContractNumber)];
         localStorage.setItem("amc_plans_list", JSON.stringify(updatedList));
 
         // 4. Update Customer Profile Activity Timeline
@@ -681,20 +790,95 @@ export function NewAMCPage() {
           iconName: "Receipt",
           tone: "success",
           title: "AMC Agreement Created",
-          desc: `Created AMC Plan ${uniqueAmcId} covered under Invoice ${uniqueInvoiceId} for ₹${grandTotal.toLocaleString("en-IN")}`,
+          desc: `Created AMC Plan ${backendContractNumber} covered under Invoice ${finalInvoiceNumber} for ₹${grandTotal.toLocaleString("en-IN")}`,
           time: "Just now",
         };
         timelineList.unshift(newTimeline);
         localStorage.setItem(`timeline_${selectedCustomerId}`, JSON.stringify(timelineList));
       }
 
-      toast.success(`Successfully registered AMC contract ${uniqueAmcId}!`);
+      toast.success(`Successfully registered AMC contract ${backendContractNumber}!`);
       setActiveStep(2); // Transition to printable invoice preview
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       toast.error(`Failed to register AMC: ${msg}`);
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const salesOrderForPreview = useMemo<SalesOrderDetailDto | null>(() => {
+    if (!generatedAmcRecord) return null;
+    const orderDateSec = generatedAmcRecord.start
+      ? Math.floor(new Date(generatedAmcRecord.start).getTime() / 1000)
+      : Math.floor(Date.now() / 1000);
+    const safeDateSec = isNaN(orderDateSec) ? Math.floor(Date.now() / 1000) : orderDateSec;
+    const taxableBase =
+      gstType === "inclusive" ? Math.max(0, grandTotal - gstValue) : taxableValue;
+
+    return {
+      id: generatedAmcRecord.invoiceId || generatedAmcRecord.invoiceNumber || generatedAmcRecord.id,
+      code: generatedAmcRecord.invoiceNumber || generatedAmcRecord.id,
+      customerId: generatedAmcRecord.customerId,
+      customerName: generatedAmcRecord.customer,
+      customerPhone: generatedAmcRecord.phone || null,
+      customerEmail: null,
+      customerAddress: generatedAmcRecord.address || null,
+      customerGstin: null,
+      orderDate: safeDateSec,
+      taxableAmount: taxableBase,
+      taxAmount: gstValue,
+      otherCharges: 0,
+      grandTotal,
+      amountPaid: parsedPaid,
+      balanceDue: duePayment,
+      grossAmount: baseVal,
+      discountAmount: discVal,
+      cgstAmount: Math.round((gstValue / 2) * 100) / 100,
+      sgstAmount: Math.round((gstValue / 2) * 100) / 100,
+      status: "Completed" as SalesOrderStatus,
+      completedAt: duePayment <= 0 ? safeDateSec : null,
+      itemsCount: 1,
+      createdAt: safeDateSec,
+      items: [
+        {
+          itemType: "service",
+          itemName: `${generatedAmcRecord.plan} — ${generatedAmcRecord.product}${generatedAmcRecord.serial ? ` (S/N: ${generatedAmcRecord.serial})` : ""} (${generatedAmcRecord.id})`,
+          sku: generatedAmcRecord.id,
+          hsn: "9987",
+          quantity: 1,
+          unitPrice: taxableBase,
+          unitMrp: baseVal,
+          discountAmount: discVal,
+          gstRate,
+          taxableAmount: taxableBase,
+          taxAmount: gstValue,
+          lineTotal: grandTotal,
+        },
+      ],
+      notes: `Annual Maintenance Contract: ${generatedAmcRecord.id} (${generatedAmcRecord.visits}) · Validity: ${generatedAmcRecord.start} to ${generatedAmcRecord.expiry} · Payment: ${generatedAmcRecord.paymentMethod}${generatedAmcRecord.dueDate && duePayment > 0 ? ` · Due Date: ${generatedAmcRecord.dueDate}` : ""}`,
+    };
+  }, [generatedAmcRecord, gstType, grandTotal, gstValue, taxableValue, parsedPaid, duePayment, baseVal, discVal, gstRate]);
+
+  const handleDownloadPdf = async () => {
+    if (!salesOrderForPreview) return;
+    setIsDownloadingPdf(true);
+    try {
+      await downloadDocumentPdf({
+        documentType: "sales_invoice",
+        documentId: salesOrderForPreview.id,
+        documentNumber: salesOrderForPreview.code || salesOrderForPreview.id,
+        templateName: branding.salesTemplateName || branding.selectedTemplateName,
+        templateVersion: branding.selectedTemplateVersion,
+        posWidth: branding.posPaperWidth || "80mm",
+      });
+      toast.success("Invoice PDF downloaded.");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "PDF generation failed";
+      toast.error(`${msg}. Opening browser print dialog instead.`);
+      printDocumentA4(salesOrderForPreview.code || "AMC-Invoice");
+    } finally {
+      setIsDownloadingPdf(false);
     }
   };
 
@@ -711,6 +895,19 @@ export function NewAMCPage() {
     }
     if (!selectedPlan) {
       toast.error("Please select an AMC plan tier.");
+      return;
+    }
+    const isUuidPlan = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(selectedPlan.id);
+    if (!isUuidPlan) {
+      toast.error("Selected AMC Plan is missing a valid database ID. Please create an AMC Plan in Masters first.");
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(nextServiceDate)) {
+      toast.error("Please select a valid Next Service Date for this AMC plan.");
+      return;
+    }
+    if (appliedPayments.length === 0 && Number(payAmount) > 0 && !paymentMethod) {
+      toast.error("Please select a payment mode from Masters.");
       return;
     }
 
@@ -770,31 +967,30 @@ export function NewAMCPage() {
       `}</style>
 
       <div className="space-y-5 pb-28">
-        {/* STEP 1: AMC CONFIGURATION FORM */}
+        {/* STEP 1: AMC CONFIGURATION FORM (Full-width top sections + 2-column bottom Payment/Breakdown matching NewBillingPage) */}
         {activeStep === 1 && (
           <form onSubmit={handleCreateAMC} className="space-y-5 no-print">
-            
             {/* Section 1: Customer Details Selection */}
-            <SectionCard
-              icon={User}
-              title="1. Customer Details Selection"
-              accentClass="bg-primary/5 text-primary"
-            >
-              <div className="space-y-4">
-                <div className="grid gap-4 md:grid-cols-2 relative">
-                  
-                  {/* Suggestion Dropdown Field */}
-                  <div className="space-y-1.5 relative">
-                    <label className="text-xs font-semibold text-foreground flex items-center justify-between">
-                      <span className="flex items-center gap-1">
-                        Customer Name <span className="text-destructive font-bold">*</span>
-                      </span>
-                      {selectedCustomer && (
-                        <span className="text-[10px] text-emerald-600 font-bold flex items-center gap-1">
-                          <CheckCircle2 className="h-3 w-3" /> Selected
+              <SectionCard
+                icon={User}
+                title="1. Customer Details Selection"
+                accentClass="bg-primary/5 text-primary"
+              >
+                <div className="space-y-4">
+                  <div className="grid gap-4 md:grid-cols-2 relative">
+
+                    {/* Suggestion Dropdown Field */}
+                    <div className="space-y-1.5 relative">
+                      <label className="text-xs font-semibold text-foreground/70 flex items-center justify-between">
+                        <span className="flex items-center gap-1">
+                          Customer Name <span className="text-destructive font-bold">*</span>
                         </span>
-                      )}
-                    </label>
+                        {selectedCustomer && (
+                          <span className="text-[10px] text-emerald-600 font-semibold flex items-center gap-1">
+                            <CheckCircle2 className="h-3 w-3" /> Selected
+                          </span>
+                        )}
+                      </label>
                     <div className="relative">
                       <Input
                         placeholder="Search existing customer by name, phone or code…"
@@ -813,7 +1009,7 @@ export function NewAMCPage() {
                         onBlur={() => {
                           setTimeout(() => setShowSuggestions(false), 200);
                         }}
-                        className="h-10 pr-9 bg-background font-medium"
+                        className="h-10 pr-9 bg-background text-xs font-medium"
                         required
                       />
                       <div className="absolute right-3 top-3 text-muted-foreground pointer-events-none">
@@ -825,52 +1021,55 @@ export function NewAMCPage() {
                       </div>
                     </div>
 
-                    {/* Autocomplete Box with only registered customers */}
-                    {showSuggestions && customerList.length > 0 && (
-                      <div className="absolute left-0 right-0 mt-1 max-h-56 overflow-y-auto bg-background border border-border/80 rounded-lg shadow-lg z-50 py-1 divide-y divide-border/40">
-                        {customerList.map((c) => (
-                          <button
-                            key={c.id}
-                            type="button"
-                            onClick={() => handleSelectCustomer(c)}
-                            className="w-full text-left px-3 py-2 text-xs hover:bg-muted/60 transition-colors flex justify-between items-center cursor-pointer"
-                          >
-                            <div>
-                              <span className="font-bold text-foreground block">{c.name}</span>
-                              <span className="text-[10px] text-muted-foreground">
-                                {c.phone ? `Phone: ${c.phone}` : "No phone registered"}
+                      {/* Autocomplete Box with only registered customers */}
+                      {showSuggestions && customerList.length > 0 && (
+                        <div className="absolute left-0 right-0 mt-1 max-h-56 overflow-y-auto bg-background border border-border/80 rounded-lg shadow-lg z-50 py-1 divide-y divide-border/40">
+                          {customerList.map((c) => (
+                            <button
+                              key={c.id}
+                              type="button"
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                handleSelectCustomer(c);
+                              }}
+                              className="w-full text-left px-3 py-2 text-xs hover:bg-muted/60 transition-colors flex justify-between items-center cursor-pointer"
+                            >
+                              <div>
+                                <span className="font-semibold text-foreground block">{c.name}</span>
+                                <span className="text-[11px] text-muted-foreground">
+                                  {c.phone ? `Phone: ${c.phone}` : "No phone registered"}
+                                </span>
+                              </div>
+                              <span className="text-[10px] font-semibold text-muted-foreground bg-muted px-2 py-0.5 rounded shrink-0">
+                                {c.code || c.customerSegment || "Customer"}
                               </span>
-                            </div>
-                            <span className="font-mono text-[10px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
-                              {c.id}
-                            </span>
-                          </button>
-                        ))}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Customer Phone */}
+                    <Field label="Customer Contact Phone">
+                      <div className="relative">
+                        <Input
+                          placeholder="Auto-populated on customer selection"
+                          value={customerPhone}
+                          onChange={(e) => setCustomerPhone(e.target.value)}
+                          className="h-10 pl-8 text-xs font-medium bg-background"
+                        />
+                        <Phone className="absolute left-2.5 top-3 h-4 w-4 text-muted-foreground" />
                       </div>
-                    )}
+                    </Field>
                   </div>
 
-                  {/* Customer Phone */}
-                  <Field label="Customer Contact Phone">
-                    <div className="relative">
-                      <Input
-                        placeholder="Auto-populated on customer selection"
-                        value={customerPhone}
-                        onChange={(e) => setCustomerPhone(e.target.value)}
-                        className="h-10 pl-8 font-semibold bg-background"
-                      />
-                      <Phone className="absolute left-2.5 top-3 h-4 w-4 text-muted-foreground" />
-                    </div>
-                  </Field>
-                </div>
-
-                <div className="grid gap-4 md:grid-cols-2">
-                  {/* Customer ID */}
-                  <Field label="Generated Customer ID">
+                  <div className="grid gap-4 md:grid-cols-2">
+                  {/* Customer Code / ID */}
+                  <Field label="Customer Code">
                     <Input
                       disabled
-                      value={selectedCustomerId || "Not selected (Pick a customer above)"}
-                      className="bg-muted text-muted-foreground h-10 font-mono text-xs font-bold"
+                      value={selectedCustomer?.code || (selectedCustomerId ? "Registered Customer" : "Not selected (Pick a customer above)")}
+                      className="bg-muted text-muted-foreground h-10 text-xs font-semibold"
                     />
                   </Field>
 
@@ -881,7 +1080,7 @@ export function NewAMCPage() {
                         placeholder="Auto-populated billing address"
                         value={customerAddress}
                         onChange={(e) => setCustomerAddress(e.target.value)}
-                        className="h-10 pl-8 text-xs font-semibold bg-background"
+                        className="h-10 pl-8 text-xs font-medium bg-background"
                       />
                       <MapPin className="absolute left-2.5 top-3 h-4 w-4 text-muted-foreground" />
                     </div>
@@ -897,7 +1096,7 @@ export function NewAMCPage() {
               accentClass="bg-primary/5 text-primary"
               rightAction={
                 selectedCustomerId && (
-                  <Badge variant="outline" className="text-[10px] font-bold bg-white text-primary">
+                  <Badge variant="outline" className="text-[10px] font-semibold bg-white text-primary">
                     {customerProducts.length} Product(s) Found
                   </Badge>
                 )
@@ -906,143 +1105,163 @@ export function NewAMCPage() {
               <div className="space-y-4">
                 {!selectedCustomerId ? (
                   <div className="bg-muted/40 border border-border/60 rounded-lg p-4 text-center text-xs text-muted-foreground">
-                    <p className="font-semibold text-slate-700">Please select a registered customer in Section 1 first.</p>
+                    <p className="font-semibold text-foreground/80">Please select a registered customer in Section 1 first.</p>
                     <p className="text-[11px] mt-0.5">Their purchased equipment and warranty history will load automatically.</p>
                   </div>
                 ) : (
-                  <>
-                    <Field label="Select covered product for AMC *" required>
-                      {isLoadingProducts ? (
-                        <div className="flex items-center gap-2 h-10 px-3 border rounded-md text-xs text-muted-foreground bg-muted">
-                          <Loader2 className="h-4 w-4 animate-spin text-primary" />
-                          <span>Loading customer products...</span>
-                        </div>
-                      ) : customerProducts.length > 0 ? (
-                        <select
-                          value={selectedProductId}
-                          onChange={(e) => handleSelectProduct(e.target.value)}
-                          className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 cursor-pointer font-bold text-foreground"
-                          required
+                    <>
+                      <Field label="Select covered product for AMC *" required>
+                        {isLoadingProducts ? (
+                          <div className="flex items-center gap-2 h-10 px-3 border rounded-md text-xs text-muted-foreground bg-muted">
+                            <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                            <span>Loading customer products...</span>
+                          </div>
+                        ) : customerProducts.length > 0 ? (
+                          <Select
+                            value={selectedProductId || undefined}
+                            onValueChange={(val) => handleSelectProduct(val)}
+                          >
+                            <SelectTrigger className="h-10 w-full text-xs font-medium bg-background">
+                              <SelectValue placeholder="-- Choose registered product --" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {customerProducts.map((p) => {
+                                const warInfo = p.warrantyEndDate ? `Warranty ends: ${p.warrantyEndDate}` : "No Warranty";
+                                const snInfo = p.serialNumber ? ` | SN: ${p.serialNumber}` : "";
+                                const modelInfo = p.modelName ? ` (${p.modelName})` : "";
+                                return (
+                                  <SelectItem key={p.id} value={p.id}>
+                                    {p.productName}{modelInfo}{snInfo} — [{warInfo}]
+                                  </SelectItem>
+                                );
+                              })}
+                            </SelectContent>
+                          </Select>
+                        ) : (
+                          <div className="p-3 border border-amber-200 bg-amber-50 rounded-lg text-xs text-amber-800">
+                            No registered products found for this customer. Please register equipment in the Customer Profile first.
+                          </div>
+                        )}
+                      </Field>
+
+                      {/* Smart Eligibility & Start Date Notice Banner */}
+                      {selectedProduct && (
+                        <div
+                          className={cn(
+                            "rounded-lg border p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs transition-all",
+                            eligibilityInfo.type === "warranty"
+                              ? "bg-amber-50/70 border-amber-200 text-amber-900"
+                              : eligibilityInfo.type === "renewal"
+                                ? "bg-blue-50/70 border-blue-200 text-blue-900"
+                                : "bg-emerald-50/70 border-emerald-200 text-emerald-900"
+                          )}
                         >
-                          <option value="">-- Choose registered product --</option>
-                          {customerProducts.map((p) => {
-                            const warInfo = p.warrantyEndDate ? `Warranty ends: ${p.warrantyEndDate}` : "No Warranty";
-                            const snInfo = p.serialNumber ? ` | SN: ${p.serialNumber}` : "";
-                            const modelInfo = p.modelName ? ` (${p.modelName})` : "";
-                            return (
-                              <option key={p.id} value={p.id}>
-                                {p.productName}{modelInfo}{snInfo} — [{warInfo}]
-                              </option>
-                            );
-                          })}
-                        </select>
-                      ) : (
-                        <div className="p-3 border border-amber-200 bg-amber-50 rounded-lg text-xs text-amber-800">
-                          No registered products found for this customer. Please register equipment in the Customer Profile first.
+                          <div className="flex items-start gap-2">
+                            {eligibilityInfo.type === "warranty" ? (
+                              <Clock className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                            ) : eligibilityInfo.type === "renewal" ? (
+                              <ShieldCheck className="h-4 w-4 text-blue-600 shrink-0 mt-0.5" />
+                            ) : (
+                              <Sparkles className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                            )}
+                            <div>
+                              <span className="font-semibold block">AMC Eligibility & Start Date Resolution</span>
+                              <span className="text-[11px] leading-relaxed">{eligibilityInfo.reason}</span>
+                            </div>
+                          </div>
+
+                          <div className="shrink-0 text-right">
+                            <span className="text-[10px] uppercase font-semibold text-muted-foreground block">
+                              Calculated Start
+                            </span>
+                            <span className="font-semibold text-sm text-foreground tabular-nums">
+                              {eligibilityInfo.startDate}
+                            </span>
+                          </div>
                         </div>
                       )}
-                    </Field>
+                    </>
+                  )}
+                </div>
+              </SectionCard>
 
-                    {/* Smart Eligibility & Start Date Notice Banner */}
-                    {selectedProduct && (
-                      <div
-                        className={cn(
-                          "rounded-lg border p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs transition-all",
-                          eligibilityInfo.type === "warranty"
-                            ? "bg-amber-50/70 border-amber-200 text-amber-900"
-                            : eligibilityInfo.type === "renewal"
-                            ? "bg-blue-50/70 border-blue-200 text-blue-900"
-                            : "bg-emerald-50/70 border-emerald-200 text-emerald-900"
-                        )}
+              {/* Section 3: AMC Plan Tier Specifications */}
+              <SectionCard
+                icon={Calendar}
+                title="3. AMC Plan Tier Specifications"
+                accentClass="bg-primary/5 text-primary"
+              >
+                <div className="space-y-4">
+                  {isLoadingPlans ? (
+                    <div className="py-6 flex justify-center items-center gap-2 text-xs text-muted-foreground">
+                      <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                      <span>Loading available AMC master plans...</span>
+                    </div>
+                  ) : masterPlans.length === 0 ? (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-900">
+                      <div>
+                        <span className="font-semibold block">No active AMC Plans configured in Masters</span>
+                        <span className="text-[11px] text-amber-800">
+                          Please create at least one AMC Plan in Masters before generating an AMC contract.
+                        </span>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => router.navigate({ to: "/masters" })}
+                        className="h-8 text-xs font-semibold border-amber-300 bg-white hover:bg-amber-100 text-amber-900 shrink-0 cursor-pointer"
                       >
-                        <div className="flex items-start gap-2">
-                          {eligibilityInfo.type === "warranty" ? (
-                            <Clock className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
-                          ) : eligibilityInfo.type === "renewal" ? (
-                            <ShieldCheck className="h-4 w-4 text-blue-600 shrink-0 mt-0.5" />
-                          ) : (
-                            <Sparkles className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                        Open Masters
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
+                      {masterPlans.map((plan) => (
+                        <div
+                          key={plan.id}
+                          onClick={() => handleSelectPlan(plan)}
+                          className={cn(
+                            "border rounded-xl p-3.5 cursor-pointer transition-all flex flex-col justify-between h-32 hover:shadow-sm",
+                            selectedPlanId === plan.id
+                              ? "border-primary bg-primary/5 ring-1 ring-primary shadow-xs"
+                              : "border-border/70 bg-card hover:bg-muted/40"
                           )}
+                        >
                           <div>
-                            <span className="font-bold block">AMC Eligibility & Start Date Resolution</span>
-                            <span className="text-[11px] leading-relaxed">{eligibilityInfo.reason}</span>
+                            <div className="flex items-center justify-between">
+                              <span className="font-bold text-xs uppercase text-muted-foreground tracking-wider">
+                                {plan.name}
+                              </span>
+                              {selectedPlanId === plan.id && (
+                                <CheckCircle2 className="h-3.5 w-3.5 text-primary" />
+                              )}
+                            </div>
+                            <div className="text-[11px] text-muted-foreground leading-snug mt-1 line-clamp-2">
+                              {plan.description}
+                            </div>
                           </div>
-                        </div>
-
-                        <div className="shrink-0 text-right">
-                          <span className="text-[10px] uppercase font-bold text-muted-foreground block">
-                            Calculated Start
-                          </span>
-                          <span className="font-mono font-black text-sm text-foreground">
-                            {eligibilityInfo.startDate}
-                          </span>
-                        </div>
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
-            </SectionCard>
-
-            {/* Section 3: AMC Plan Tier Specifications */}
-            <SectionCard
-              icon={Calendar}
-              title="3. AMC Plan Tier Specifications"
-              accentClass="bg-primary/5 text-primary"
-            >
-              <div className="space-y-4">
-                {isLoadingPlans ? (
-                  <div className="py-6 flex justify-center items-center gap-2 text-xs text-muted-foreground">
-                    <Loader2 className="h-4 w-4 animate-spin text-primary" />
-                    <span>Loading available AMC master plans...</span>
-                  </div>
-                ) : (
-                  <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
-                    {masterPlans.map((plan) => (
-                      <div
-                        key={plan.id}
-                        onClick={() => handleSelectPlan(plan)}
-                        className={cn(
-                          "border rounded-xl p-3.5 cursor-pointer transition-all flex flex-col justify-between h-32 hover:shadow-sm",
-                          selectedPlanId === plan.id
-                            ? "border-primary bg-primary/5 ring-1 ring-primary shadow-xs"
-                            : "border-border/70 bg-card hover:bg-muted/40"
-                        )}
-                      >
-                        <div>
-                          <div className="flex items-center justify-between">
-                            <span className="font-bold text-xs uppercase text-muted-foreground tracking-wider">
-                              {plan.name}
+                          <div className="flex justify-between items-baseline mt-2 pt-2 border-t border-border/40">
+                            <span className="text-[11px] font-semibold text-foreground">
+                              {plan.visits} visits/yr
                             </span>
-                            {selectedPlanId === plan.id && (
-                              <CheckCircle2 className="h-3.5 w-3.5 text-primary" />
-                            )}
-                          </div>
-                          <div className="text-[10px] text-muted-foreground leading-snug mt-1 line-clamp-2">
-                            {plan.description}
+                            <span className="text-xs font-extrabold text-primary tabular-nums">
+                              ₹{plan.price.toLocaleString("en-IN")}
+                            </span>
                           </div>
                         </div>
-                        <div className="flex justify-between items-baseline mt-2 pt-2 border-t border-border/40">
-                          <span className="text-[10px] font-black text-foreground">
-                            {plan.visits} visits/yr
-                          </span>
-                          <span className="text-xs font-black text-primary">
-                            ₹{plan.price.toLocaleString("en-IN")}
-                          </span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                      ))}
+                    </div>
+                  )}
 
-                {/* Date Selection Details */}
-                <div className="grid gap-4 md:grid-cols-3 pt-2">
+                {/* Date & Pricing Details (including Discount right where Base Price is entered) */}
+                <div className="grid gap-4 md:grid-cols-2 pt-2">
                   <Field label="Contract Start Date">
                     <Input
                       type="date"
                       value={startDate}
                       onChange={(e) => setStartDate(e.target.value)}
-                      className="h-10 font-bold bg-background"
+                      className="h-10 text-xs font-medium bg-background"
                       required
                     />
                   </Field>
@@ -1052,11 +1271,13 @@ export function NewAMCPage() {
                       type="date"
                       value={endDate}
                       onChange={(e) => setEndDate(e.target.value)}
-                      className="h-10 font-bold bg-background"
+                      className="h-10 text-xs font-medium bg-background"
                       required
                     />
                   </Field>
+                </div>
 
+                <div className="grid gap-4 md:grid-cols-2 items-start">
                   <Field label="AMC Plan Base Price (₹)">
                     <div className="relative">
                       <Input
@@ -1064,470 +1285,439 @@ export function NewAMCPage() {
                         placeholder="Enter base price"
                         value={basePrice}
                         onChange={(e) => setBasePrice(e.target.value)}
-                        className="h-10 pl-8 font-black text-primary bg-background"
+                        className="h-10 pl-8 text-xs font-semibold text-primary bg-background tabular-nums"
                         required
                       />
-                      <IndianRupee className="absolute left-2.5 top-3.5 h-3.5 w-3.5 text-muted-foreground" />
+                      <IndianRupee className="absolute left-2.5 top-3 h-4 w-4 text-muted-foreground" />
                     </div>
                   </Field>
+
+                  <DiscountInput
+                    variant="compact"
+                    size="md"
+                    label="Discount"
+                    type={discountType}
+                    value={discountValue}
+                    onTypeChange={setDiscountType}
+                    onValueChange={setDiscountValue}
+                    savedAmount={discVal}
+                    maxAmount={baseVal}
+                  />
+                </div>
+
+                <div className="pt-2 border-t border-border/50">
+                  <NextServiceDateSelector
+                    value={nextServiceDate}
+                    onChange={setNextServiceDate}
+                    anchorDate={startDate}
+                    label="Next Service Date"
+                    required
+                    helperText="Required: choose a quick duration or pick an exact initial Next Service Date for this AMC."
+                  />
                 </div>
               </div>
             </SectionCard>
 
-            {/* Section 4: GST Taxation & Discounts */}
-            <SectionCard
-              icon={Percent}
-              title="4. GST & Discount Calculations"
-              accentClass="bg-primary/5 text-primary"
-            >
-              <div className="space-y-4">
-                <div className="grid gap-4 md:grid-cols-3">
-                  {/* GST Percentage */}
-                  <Field label="GST Percentage (%)">
-                    <select
-                      value={gstPercent}
-                      onChange={(e) => setGstPercent(e.target.value)}
-                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 cursor-pointer font-bold text-foreground"
-                    >
-                      {taxesList.map((t) => (
-                        <option key={t.id} value={String(t.rate)}>
-                          {t.name} ({t.rate}%)
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
+            {/* SECTION 4: Payment Processing + Final Bill Breakdown (2-column split matching NewBillingPage) */}
+            <div className="grid grid-cols-1 lg:grid-cols-5 gap-5 items-start">
+              {/* LEFT COLUMN: Payment Processing */}
+              <div className="lg:col-span-3">
+                <SectionCard
+                  icon={CreditCard}
+                  title="4. Payment Processing"
+                  accentClass="bg-blue-500/5 text-blue-700"
+                >
+                  <div className="space-y-4">
+                    <div className="grid gap-4 md:grid-cols-2">
+                      {/* Select Payment Method */}
+                      <Field label="Select Method">
+                        <Select
+                          value={
+                            paymentMethod ||
+                            paymentModes.find((m) => m.name.toLowerCase().includes("cash"))?.name ||
+                            paymentModes[0]?.name ||
+                            ""
+                          }
+                          onValueChange={setPaymentMethod}
+                          disabled={isLoadingPaymentModes || paymentModes.length === 0}
+                        >
+                          <SelectTrigger className="h-10 text-xs font-medium bg-background">
+                            <SelectValue
+                              placeholder={
+                                isLoadingPaymentModes
+                                  ? "Loading payment modes..."
+                                  : paymentModes.length === 0
+                                    ? "No payment modes in Masters"
+                                    : "Select payment mode..."
+                              }
+                            />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {paymentModes.map((m) => (
+                              <SelectItem key={m.id} value={m.name}>
+                                {m.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </Field>
 
-                  {/* Inclusive / Exclusive selector */}
-                  <Field label="GST Pricing Method">
-                    <div className="grid grid-cols-2 gap-2 h-10 items-center">
-                      <button
-                        type="button"
-                        onClick={() => setGstType("inclusive")}
+                      {/* Amount to Apply */}
+                      <div className="space-y-1.5">
+                        <div className="flex justify-between items-center">
+                          <label className="text-xs font-semibold text-foreground/80">
+                            Amount to Apply
+                          </label>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={handleFillHalf}
+                              className="text-[11px] text-muted-foreground font-semibold hover:text-primary hover:underline cursor-pointer"
+                            >
+                              50% Half
+                            </button>
+                            <span className="text-muted-foreground/40 text-[10px]">|</span>
+                            <button
+                              type="button"
+                              onClick={handleSetPaidFull}
+                              className="text-[11px] text-primary font-semibold hover:underline cursor-pointer"
+                            >
+                              Fill Remaining
+                            </button>
+                          </div>
+                        </div>
+                        <div className="relative">
+                          <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground text-xs font-medium">₹</span>
+                          <Input
+                            type="number"
+                            min={0}
+                            step="any"
+                            placeholder="0.00"
+                            value={payAmount}
+                            onChange={(e) => setPayAmount(e.target.value === "" ? "" : Number(e.target.value))}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                addPayment();
+                              }
+                            }}
+                            className="h-10 pl-6 text-sm font-medium bg-background tabular-nums"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Split Payment Action Buttons */}
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <Button
+                          type="button"
+                          onClick={addPayment}
+                          className="gap-2 bg-[#1a2744] hover:bg-[#1a2744]/90 text-white font-semibold px-6 cursor-pointer"
+                        >
+                          <Plus className="h-4 w-4" />
+                          Add Payment
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => {
+                            setAppliedPayments([]);
+                            setPayAmount("");
+                          }}
+                          className="gap-2 cursor-pointer border-border/70"
+                        >
+                          <RotateCcw className="h-4 w-4" />
+                          Reset Payment
+                        </Button>
+                      </div>
+
+                      {/* Live Payment Status Pill */}
+                      <div
                         className={cn(
-                          "h-full text-xs font-bold border rounded-lg transition-all cursor-pointer",
-                          gstType === "inclusive"
-                            ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                            : "bg-background hover:bg-muted/40 border-border/70 text-foreground"
+                          "h-9 flex items-center gap-3 px-3 border rounded-lg text-xs font-semibold",
+                          duePayment > 0
+                            ? "bg-red-50 text-destructive border-red-200 dark:bg-red-950/40 dark:border-red-900"
+                            : "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:border-emerald-900"
                         )}
                       >
-                        All Included
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setGstType("exclusive")}
-                        className={cn(
-                          "h-full text-xs font-bold border rounded-lg transition-all cursor-pointer",
-                          gstType === "exclusive"
-                            ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                            : "bg-background hover:bg-muted/40 border-border/70 text-foreground"
-                        )}
-                      >
-                        GST External
-                      </button>
-                    </div>
-                  </Field>
-
-                  {/* Discount Field */}
-                  <Field label="Discount Value (₹)">
-                    <div className="relative">
-                      <Input
-                        type="number"
-                        placeholder="Enter discount"
-                        value={discountAmount}
-                        onChange={(e) => setDiscountAmount(e.target.value)}
-                        className="h-10 pl-8 font-bold text-destructive bg-background"
-                      />
-                      <IndianRupee className="absolute left-2.5 top-3.5 h-3.5 w-3.5 text-muted-foreground" />
-                    </div>
-                  </Field>
-                </div>
-
-                {/* Premium Billing Breakdown Board */}
-                <div className="bg-muted/30 rounded-xl border border-border/70 p-4 space-y-2 text-xs font-medium text-slate-700 dark:text-slate-300">
-                  <div className="flex justify-between items-center border-b border-border/60 pb-2 mb-2 font-bold text-foreground text-sm">
-                    <span>Billing Breakdown Summary</span>
-                    <span className="text-[10px] uppercase text-muted-foreground font-semibold">
-                      GST {gstType === "inclusive" ? "Inclusive" : "Exclusive"} Calculation
-                    </span>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span>Base AMC Value:</span>
-                    <span>₹{baseVal.toLocaleString("en-IN")}</span>
-                  </div>
-                  {discVal > 0 && (
-                    <div className="flex justify-between items-center text-destructive">
-                      <span>Applied Discount:</span>
-                      <span>-₹{discVal.toLocaleString("en-IN")}</span>
-                    </div>
-                  )}
-                  <div className="flex justify-between items-center">
-                    <span>Taxable Subtotal:</span>
-                    <span className="font-bold">₹{taxableValue.toLocaleString("en-IN")}</span>
-                  </div>
-                  <div className="flex justify-between items-center text-muted-foreground">
-                    <span>Calculated GST ({gstPercent}%):</span>
-                    <span>₹{gstValue.toFixed(2)}</span>
-                  </div>
-                  <div className="flex justify-between items-center text-sm font-black border-t border-border/60 pt-2 mt-2 text-foreground bg-background/50 p-2 rounded">
-                    <span>Grand Total AMC Price:</span>
-                    <span>₹{grandTotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
-                  </div>
-                </div>
-              </div>
-            </SectionCard>
-
-            {/* Section 5: Payment Processing & Dues */}
-            <SectionCard
-              icon={CreditCard}
-              title="5. Payment Processing & Dues Configuration"
-              accentClass="bg-primary/5 text-primary"
-            >
-              <div className="space-y-4">
-                <div className="grid gap-4 md:grid-cols-3">
-                  {/* Select Payment Method */}
-                  <Field label="Payment Method">
-                    <select
-                      value={paymentMethod}
-                      onChange={(e) => setPaymentMethod(e.target.value)}
-                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 cursor-pointer font-bold text-foreground"
-                    >
-                      {paymentModes.map((m) => (
-                        <option key={m.id} value={m.name}>
-                          {m.name}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-
-                  {/* Amount Paid Input */}
-                  <div className="space-y-1.5">
-                    <div className="flex justify-between items-center">
-                      <label className="text-xs font-semibold text-foreground">
-                        Amount Paid <span className="text-destructive font-bold">*</span>
-                      </label>
-                      <button
-                        type="button"
-                        onClick={handleSetPaidFull}
-                        className="text-[10px] text-primary font-bold hover:underline cursor-pointer"
-                      >
-                        Set Full Paid
-                      </button>
-                    </div>
-                    <div className="relative">
-                      <Input
-                        type="number"
-                        placeholder="Enter paid amount"
-                        value={amountPaid}
-                        onChange={(e) => setAmountPaid(e.target.value)}
-                        className="h-10 pl-8 font-bold text-emerald-600 bg-background"
-                        required
-                      />
-                      <IndianRupee className="absolute left-2.5 top-3.5 h-3.5 w-3.5 text-muted-foreground" />
-                    </div>
-                  </div>
-
-                  {/* Due Amount (Read-only status) */}
-                  <Field label="Calculated Remaining Due">
-                    <div
-                      className={cn(
-                        "h-10 flex items-center px-3 border rounded-lg text-sm font-bold",
-                        duePayment > 0
-                          ? "bg-red-50 text-destructive border-red-200 dark:bg-red-950/40 dark:border-red-900"
-                          : "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:border-emerald-900"
-                      )}
-                    >
-                      {duePayment > 0 ? (
-                        <div className="flex items-center gap-1.5 w-full justify-between">
-                          <span>₹{duePayment.toFixed(2)} Due</span>
-                          <span className="text-[10px] uppercase font-semibold bg-destructive text-white px-1.5 py-0.5 rounded shrink-0">
-                            Due Pending
-                          </span>
-                        </div>
-                      ) : (
-                        <div className="flex items-center gap-1.5 w-full justify-between">
-                          <span>Fully Paid</span>
-                          <span className="text-[10px] uppercase font-semibold bg-emerald-600 text-white px-1.5 py-0.5 rounded shrink-0">
-                            Cleared
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  </Field>
-                </div>
-
-                {/* Due Clear Date selector */}
-                {duePayment > 0 && (
-                  <div className="bg-red-50/50 border border-red-200/60 dark:bg-red-950/20 dark:border-red-900/60 rounded-xl p-4 flex flex-col md:flex-row gap-4 items-center justify-between no-print transition-all">
-                    <div className="flex items-center gap-2">
-                      <AlertCircle className="h-5 w-5 text-destructive shrink-0" />
-                      <div className="text-xs">
-                        <span className="font-bold text-foreground block">
-                          Due Payment Follow-up Date *
+                        <span className="tabular-nums">
+                          {duePayment > 0
+                            ? `₹${duePayment.toLocaleString("en-IN", { minimumFractionDigits: 2 })} Due`
+                            : "Fully Paid"}
                         </span>
-                        <span className="text-muted-foreground">
-                          Pick the date when the customer promised to clear the pending due balance.
+                        <span
+                          className={cn(
+                            "text-[10px] uppercase font-semibold text-white px-1.5 py-0.5 rounded shrink-0",
+                            duePayment > 0 ? "bg-destructive" : "bg-emerald-600"
+                          )}
+                        >
+                          {duePayment > 0 ? "Due Pending" : "Cleared"}
                         </span>
                       </div>
                     </div>
-                    <div className="w-full md:w-56 shrink-0">
-                      <Input
-                        type="date"
-                        value={dueDate}
-                        onChange={(e) => setDueDate(e.target.value)}
-                        className="h-10 font-bold border-red-300 bg-background"
-                        required
-                      />
+
+                    {/* Applied Split Payments List (e.g. Cash + UPI) */}
+                    {appliedPayments.length > 0 && (
+                      <div className="space-y-2 pt-1">
+                        <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground block">
+                          Applied Payments ({appliedPayments.length}):
+                        </span>
+                        <div className="flex flex-wrap gap-2">
+                          {appliedPayments.map((p, i) => (
+                            <div
+                              key={i}
+                              className="flex items-center gap-1.5 bg-muted/60 border border-border/60 rounded-lg px-3 py-1.5 text-xs font-semibold"
+                            >
+                              <span className="tabular-nums">₹{p.amount.toLocaleString("en-IN")}</span>
+                              <span className="text-muted-foreground">· {p.method}</span>
+                              <button
+                                type="button"
+                                onClick={() => removePayment(i)}
+                                className="ml-1 text-muted-foreground hover:text-destructive transition-colors cursor-pointer"
+                                aria-label="Remove payment"
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </SectionCard>
+              </div>
+
+              {/* RIGHT COLUMN: Final Bill Breakdown (matches NewBillingPage) */}
+              <div className="lg:col-span-2 space-y-4">
+                <SectionCard
+                icon={Percent}
+                title="Final Bill Breakdown"
+                accentClass="bg-primary/5 text-primary"
+                rightAction={
+                  <div className="inline-flex rounded-lg border border-input p-0.5 bg-background/80 shadow-2xs">
+                    <button
+                      type="button"
+                      onClick={() => setGstType("inclusive")}
+                      className={cn(
+                        "px-2.5 py-1 text-[11px] font-semibold rounded cursor-pointer transition-all",
+                        gstType === "inclusive"
+                          ? "bg-[#1a2744] text-white shadow-xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      Include
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setGstType("exclusive")}
+                      className={cn(
+                        "px-2.5 py-1 text-[11px] font-semibold rounded cursor-pointer transition-all",
+                        gstType === "exclusive"
+                          ? "bg-[#1a2744] text-white shadow-xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      Exclude
+                    </button>
+                  </div>
+                }
+              >
+                <div className="space-y-4">
+                  <Field label="GST Slab (%)">
+                    <Select
+                      value={taxesList.length > 0 ? gstPercent : undefined}
+                      onValueChange={setGstPercent}
+                      disabled={isLoadingTaxes || taxesList.length === 0}
+                    >
+                      <SelectTrigger className="h-10 w-full text-xs font-medium bg-background">
+                        <SelectValue
+                          placeholder={
+                            isLoadingTaxes
+                              ? "Loading GST slabs..."
+                              : taxesList.length === 0
+                                ? "No GST slabs in Masters"
+                                : "Select GST slab..."
+                          }
+                        />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {taxesList.map((t) => (
+                          <SelectItem key={t.id} value={String(t.rate)}>
+                            {t.name} ({t.rate}%)
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </Field>
+
+                  <div className="space-y-2.5 pt-2 border-t border-border/50 text-xs font-semibold">
+                    <div className="flex justify-between items-center text-muted-foreground">
+                      <span>Base AMC Value</span>
+                      <span className="text-foreground tabular-nums">₹{baseVal.toLocaleString("en-IN")}</span>
+                    </div>
+                    {discVal > 0 && (
+                      <div className="flex justify-between items-center text-destructive">
+                        <span>
+                          Discount {discountType === "percent" ? `(${discountValue}%)` : ""}
+                        </span>
+                        <span className="tabular-nums">-₹{discVal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between items-center text-muted-foreground pt-2 border-t border-border/40">
+                      <span>{gstType === "inclusive" ? "Taxable Base (Excl. GST)" : "Taxable Subtotal"}</span>
+                      <span className="text-foreground tabular-nums">
+                        ₹{(gstType === "inclusive" ? Math.max(0, grandTotal - gstValue) : taxableValue).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center text-muted-foreground">
+                      <span>
+                        {gstType === "inclusive" ? `Total GST (${gstPercent}% Incl.)` : `Calculated GST (${gstPercent}%)`}
+                      </span>
+                      <span className={cn("tabular-nums", gstType === "inclusive" ? "text-foreground" : "text-primary")}>
+                        {gstType === "exclusive" && gstValue > 0 ? "+" : ""}₹{gstValue.toFixed(2)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center text-sm font-extrabold pt-3 border-t border-border/80 text-foreground">
+                      <span>Grand Total</span>
+                      <span className="text-primary text-base font-black tabular-nums">
+                        ₹{grandTotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center text-muted-foreground pt-1">
+                      <span>Amount Paid</span>
+                      <span className="text-emerald-600 font-semibold tabular-nums">
+                        ₹{parsedPaid.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center text-muted-foreground border-b border-border/60 pb-3">
+                      <span>Balance Due</span>
+                      <span className={cn("tabular-nums", duePayment > 0 ? "text-destructive font-bold" : "text-muted-foreground")}>
+                        ₹{duePayment.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                      </span>
                     </div>
                   </div>
-                )}
-              </div>
-            </SectionCard>
 
-            {/* Action Buttons matching AddCustomerPage */}
-            <div className="flex items-center justify-end gap-3 pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => router.navigate({ to: "/amc" })}
-                className="h-10 px-5 text-xs font-semibold gap-1.5 border-border/70 hover:bg-muted cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                disabled={isSubmitting}
-                className="h-10 px-6 text-xs font-bold gap-1.5 bg-primary hover:bg-primary/95 text-white shadow-md cursor-pointer"
-              >
-                {isSubmitting ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Generating AMC Contract...
-                  </>
-                ) : (
-                  <>
-                    <Check className="h-4 w-4" />
-                    Generate AMC & Move to Invoice
-                  </>
-                )}
-              </Button>
+                  <div className="flex flex-col gap-2 pt-1">
+                    <Button
+                      type="submit"
+                      disabled={isSubmitting}
+                      className="h-11 w-full text-xs font-bold gap-1.5 bg-primary hover:bg-primary/95 text-white shadow-md cursor-pointer"
+                    >
+                      {isSubmitting ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          Generating AMC Contract...
+                        </>
+                      ) : (
+                        <>
+                          <Check className="h-4 w-4" />
+                          Generate AMC &amp; Move to Invoice
+                        </>
+                      )}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => router.navigate({ to: "/amc" })}
+                      className="h-10 w-full text-xs font-semibold gap-1.5 border-border/70 hover:bg-muted cursor-pointer"
+                    >
+                      <X className="h-4 w-4" />
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+              </SectionCard>
+              </div>
             </div>
           </form>
         )}
 
-        {/* STEP 2: GENERATED BILLING INVOICE PREVIEW VIEW */}
-        {activeStep === 2 && generatedAmcRecord && (
-          <div className="space-y-6">
-            {/* Invoice Control Buttons (Hidden in print) */}
-            <div className="flex justify-between items-center border border-border/70 shadow-sm rounded-xl p-4 bg-card no-print">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setActiveStep(1)}
-                className="gap-1.5 text-xs font-bold cursor-pointer border-border/70"
-              >
-                <ChevronLeft className="h-4 w-4" />
-                Back to Configuration
-              </Button>
-              <div className="flex gap-2">
+        {/* STEP 2: GENERATED SALES INVOICE PREVIEW VIEW (matches InvoiceDetailPage) */}
+        {activeStep === 2 && generatedAmcRecord && salesOrderForPreview && (
+          <div className="flex flex-col gap-6 max-w-4xl mx-auto px-2 sm:px-4 py-3 invoice-page-container">
+            {/* Top Navigation & Action Bar matching View Sales Invoice header */}
+            <div className="flex flex-wrap items-center justify-between border-b pb-4 gap-4 bg-muted/20 backdrop-blur-sm p-4 rounded-2xl border shadow-sm no-print">
+              <div className="flex items-center gap-3">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setActiveStep(1)}
+                  className="h-8 w-8 rounded-full border border-border/70 hover:bg-muted cursor-pointer shrink-0"
+                  title="Back to AMC Configuration"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                </Button>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h1 className="text-xl font-black tracking-tight text-foreground">View Sales Invoice</h1>
+                    <StatusBadge tone={duePayment <= 0 ? "success" : parsedPaid > 0 ? "warning" : "info"}>
+                      {duePayment <= 0 ? "Paid" : parsedPaid > 0 ? "Partially Paid" : "Pending"}
+                    </StatusBadge>
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Manage GST tax invoice details, line items and billing terms.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => window.print()}
-                  className="gap-1.5 text-xs font-bold cursor-pointer bg-slate-100 hover:bg-slate-200 text-slate-800 border-border/70"
+                  disabled={isDownloadingPdf}
+                  onClick={() => void handleDownloadPdf()}
+                  className="gap-1.5 cursor-pointer text-xs font-semibold"
+                  title="Download A4 PDF"
+                >
+                  {isDownloadingPdf ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Download className="h-4 w-4" />
+                  )}
+                  {isDownloadingPdf ? "Generating..." : "Download PDF"}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => printDocumentA4(salesOrderForPreview.code || "AMC-Invoice")}
+                  className="gap-1.5 cursor-pointer text-xs font-semibold"
+                  title="Print A4 Document"
+                >
+                  <Printer className="h-4 w-4" />
+                  Print
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    router.navigate({
+                      to: "/billing/$id",
+                      params: {
+                        id:
+                          generatedAmcRecord.invoiceNumber ||
+                          generatedAmcRecord.invoiceId ||
+                          generatedAmcRecord.id,
+                      },
+                    })
+                  }
+                  className="gap-1.5 cursor-pointer text-xs font-semibold"
                 >
                   <Receipt className="h-4 w-4" />
-                  Print Invoice
+                  Open in Sales Invoices
                 </Button>
                 <Button
                   size="sm"
                   onClick={() => router.navigate({ to: "/amc" })}
-                  className="gap-1.5 text-xs font-black cursor-pointer bg-primary text-primary-foreground shadow-sm"
+                  className="gap-1.5 cursor-pointer text-xs font-semibold bg-primary text-primary-foreground shadow-sm"
                 >
-                  Done & Exit
+                  Done &amp; Exit
                 </Button>
               </div>
             </div>
 
-            {/* PRINT AREA CONTAINER */}
-            <div className="print-area bg-card border border-border/70 rounded-2xl p-6 md:p-8 shadow-[var(--shadow-elegant)] text-slate-800 space-y-8 font-sans">
-              {/* Invoice Logo & Header */}
-              <div className="flex justify-between items-start border-b pb-6">
-                <div>
-                  <h2 className="text-2xl font-black tracking-tight text-slate-900 uppercase">
-                    Synergy Sales & Service
-                  </h2>
-                  <p className="text-[10px] text-slate-500 uppercase tracking-widest font-bold mt-1">
-                    Certified Appliance Care Partner
-                  </p>
-                  <p className="text-xs text-slate-500 mt-2 max-w-xs leading-normal">
-                    F-No: 201, Industrial Park Phase-II, Electronic City, Bengaluru, 560100
-                  </p>
-                </div>
-                <div className="text-right">
-                  <span className="text-[10px] uppercase font-black text-white bg-slate-800 px-2.5 py-1 rounded tracking-wider">
-                    INVOICE
-                  </span>
-                  <div className="text-xs font-semibold text-slate-500 mt-3">
-                    <div className="font-mono text-slate-800 font-bold">Ref: {invoiceId}</div>
-                    <div>Date: {new Date().toISOString().split("T")[0]}</div>
-                    <div className="text-emerald-600 font-bold mt-1">
-                      Status: {duePayment <= 0 ? "Fully Paid" : parsedPaid > 0 ? "Partially Paid" : "Unpaid"}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Billed To / Covered Asset Grid */}
-              <div className="grid grid-cols-2 gap-8 text-xs">
-                <div>
-                  <div className="font-black text-slate-500 uppercase text-[10px] tracking-wider mb-2">
-                    Customer Details (Billed To)
-                  </div>
-                  <div className="font-bold text-sm text-slate-900">{customerSearch}</div>
-                  {selectedCustomerId && (
-                    <div className="font-mono text-[10px] text-slate-400 mt-0.5">ID: {selectedCustomerId}</div>
-                  )}
-                  <div className="text-slate-600 mt-2 space-y-1">
-                    <p className="flex items-center gap-1.5">
-                      <Phone className="h-3.5 w-3.5 shrink-0" />
-                      {customerPhone}
-                    </p>
-                    <p className="flex items-center gap-1.5">
-                      <MapPin className="h-3.5 w-3.5 shrink-0" />
-                      {customerAddress}
-                    </p>
-                  </div>
-                </div>
-
-                <div>
-                  <div className="font-black text-slate-500 uppercase text-[10px] tracking-wider mb-2">
-                    AMC Service Details
-                  </div>
-                  <div className="font-bold text-sm text-slate-900">{generatedAmcRecord.plan}</div>
-                  <div className="text-slate-600 mt-2 space-y-1">
-                    <p>
-                      <span className="font-semibold">Covered Asset:</span> {generatedAmcRecord.product}
-                    </p>
-                    {generatedAmcRecord.serial && (
-                      <p>
-                        <span className="font-semibold">Serial Number:</span> {generatedAmcRecord.serial}
-                      </p>
-                    )}
-                    <p>
-                      <span className="font-semibold">Schedules:</span> {generatedAmcRecord.visits}
-                    </p>
-                    <p>
-                      <span className="font-semibold text-primary">Validity:</span> {startDate} to {endDate}
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Line items table */}
-              <div className="border rounded-lg overflow-hidden">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead>
-                    <tr className="bg-slate-100 border-b text-slate-600 font-bold uppercase text-[9px] tracking-wider">
-                      <th className="p-3">S.No</th>
-                      <th className="p-3">Description of SLA Services</th>
-                      <th className="p-3 text-right">Covered Quantity</th>
-                      <th className="p-3 text-right">Base Value (₹)</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr className="border-b font-medium">
-                      <td className="p-3 font-mono">01</td>
-                      <td className="p-3">
-                        <div className="font-bold text-slate-900">{generatedAmcRecord.plan}</div>
-                        <div className="text-[10px] text-slate-500 mt-0.5">
-                          Annual maintenance & inspection service covering {generatedAmcRecord.product}. Expiry: {endDate}
-                        </div>
-                      </td>
-                      <td className="p-3 text-right">1 Contract</td>
-                      <td className="p-3 text-right">₹{baseVal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Breakdown billing Math row */}
-              <div className="grid grid-cols-2 gap-8 pt-4">
-                <div className="text-xs space-y-2 bg-slate-50 p-4 rounded-xl border">
-                  <div className="font-bold text-slate-800 text-[10px] uppercase tracking-wider mb-1">
-                    Terms & Declarations
-                  </div>
-                  <p className="text-[10px] text-slate-500 leading-relaxed">
-                    1. This service contract is valid specifically for the coverage dates outlined above.
-                  </p>
-                  <p className="text-[10px] text-slate-500 leading-relaxed">
-                    2. In case of any pending due balance, it must be cleared on or before the due follow-up date.
-                  </p>
-                  <p className="text-[10px] text-slate-500 leading-relaxed">
-                    3. Preventive maintenance calls are scheduled periodically across the 12-month contract tenure.
-                  </p>
-                </div>
-
-                <div className="text-xs space-y-2.5 font-medium text-slate-700">
-                  <div className="flex justify-between items-center">
-                    <span>Base Value:</span>
-                    <span>₹{baseVal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
-                  </div>
-                  {discVal > 0 && (
-                    <div className="flex justify-between items-center text-destructive">
-                      <span>Discount (Promo):</span>
-                      <span>-₹{discVal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
-                    </div>
-                  )}
-                  <div className="flex justify-between items-center border-t pt-1">
-                    <span>Taxable Amount:</span>
-                    <span>₹{taxableValue.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
-                  </div>
-                  <div className="flex justify-between items-center text-slate-500 text-[11px]">
-                    <span>GST ({gstPercent}%) {gstType === "inclusive" ? "Included" : "Added"}:</span>
-                    <span>₹{gstValue.toFixed(2)}</span>
-                  </div>
-                  
-                  <div className="flex justify-between items-center border-t pt-2 font-black text-slate-900 text-sm">
-                    <span>Grand Total:</span>
-                    <span>₹{grandTotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
-                  </div>
-
-                  <div className="flex justify-between items-center text-emerald-600 font-bold border-t pt-1 text-[11px]">
-                    <span>Amount Paid via {paymentMethod}:</span>
-                    <span>₹{parsedPaid.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
-                  </div>
-
-                  {duePayment > 0 && (
-                    <div className="bg-red-50 text-destructive p-2.5 rounded-lg border border-red-100 space-y-1 font-bold text-[11px] mt-2">
-                      <div className="flex justify-between items-center">
-                        <span>Balance Due:</span>
-                        <span>₹{duePayment.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
-                      </div>
-                      <div className="text-[10px] text-red-600 font-medium">
-                        Promised payment clearance date: <span className="underline font-bold">{dueDate}</span>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Signatures footer */}
-              <div className="grid grid-cols-2 gap-8 pt-12 border-t text-xs">
-                <div>
-                  <div className="h-10" />
-                  <div className="border-t border-slate-300 pt-1 text-slate-400 font-semibold uppercase text-[9px] tracking-wider max-w-[200px]">
-                    Customer Signature
-                  </div>
-                </div>
-                <div className="text-right flex flex-col items-end">
-                  <div className="h-10 text-[10px] text-slate-400 italic">Signed Electronically</div>
-                  <div className="border-t border-slate-300 pt-1 text-slate-400 font-semibold uppercase text-[9px] tracking-wider w-full max-w-[200px]">
-                    Authorized Synergy Executive
-                  </div>
-                </div>
-              </div>
-            </div>
+            {/* Organization's Configured Sales Invoice Template */}
+            <SalesInvoiceDocumentCard order={salesOrderForPreview} branding={branding} />
           </div>
         )}
       </div>

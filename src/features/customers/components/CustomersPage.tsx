@@ -636,7 +636,7 @@ export function CustomersPage() {
             </Select>
           </FilterField>
 
-          <FilterField label="Status">
+          <FilterField label="Customer Tag">
             <Select
               value={statusFilter}
               onValueChange={(val) => {
@@ -645,10 +645,10 @@ export function CustomersPage() {
               }}
             >
               <SelectTrigger className="h-9 w-full bg-background text-xs">
-                <SelectValue placeholder="All Statuses" />
+                <SelectValue placeholder="All Tags" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="All">All Statuses</SelectItem>
+                <SelectItem value="All">All Tags</SelectItem>
                 {loadingFilterOptions && statusOptions.length === 0 ? (
                   <div className="flex items-center justify-center p-2 text-xs text-muted-foreground">
                     <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
@@ -779,7 +779,7 @@ export function CustomersPage() {
                   </tr>
                 ) : (
                   customersList.map((r, i) => {
-                    const serialNo = r.code || String((currentPage - 1) * pageSize + i + 1).padStart(2, "0");
+                    const serialNo = String((currentPage - 1) * pageSize + i + 1).padStart(2, "0");
                     const addressSnippet = [r.mainArea, r.city].filter(Boolean).join(", ") || "—";
                     const createdFormatted = formatCustomerDate(r.createdAt);
 

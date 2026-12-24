@@ -2346,26 +2346,7 @@ export function AddCustomerProductPage() {
                     </div>
 
                     <div className="space-y-2">
-                      <label className="text-sm font-semibold text-foreground">Service Timeline</label>
-                      <Select
-                        value={existingServiceIntervalMonths}
-                        onValueChange={setExistingServiceIntervalMonths}
-                      >
-                        <SelectTrigger className="bg-background">
-                          <SelectValue placeholder="Select Service Timeline" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="none">None / Not Scheduled</SelectItem>
-                          <SelectItem value="3">Every 3 Months (4 Services / Year)</SelectItem>
-                          <SelectItem value="4">Every 4 Months (3 Services / Year)</SelectItem>
-                          <SelectItem value="6">Every 6 Months (2 Services / Year)</SelectItem>
-                          <SelectItem value="12">Every 12 Months (1 Service / Year)</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    <div className="space-y-2">
-                      <label className="text-sm font-semibold text-foreground">Next Service Date</label>
+                      <label className="text-sm font-semibold text-foreground">Next Service Date (Optional)</label>
                       <Input
                         type="date"
                         value={existingNextServiceDate}

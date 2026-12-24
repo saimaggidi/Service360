@@ -12,6 +12,16 @@ import {
 
 export type SuppliersServiceItem = SupplierRecord;
 
+export function getSupplierInitials(name?: string | null): string {
+  const cleaned = (name || "").trim();
+  if (!cleaned) return "SP";
+  const words = cleaned.split(/\s+/).filter(Boolean);
+  if (words.length >= 2) {
+    return `${words[0][0] || ""}${words[1][0] || ""}`.toUpperCase();
+  }
+  return cleaned.substring(0, 2).toUpperCase();
+}
+
 class SuppliersService {
   private repo = new StorageRepository<SupplierRecord>("suppliers", []);
 

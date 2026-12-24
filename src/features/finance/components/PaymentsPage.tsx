@@ -794,7 +794,7 @@ export function PaymentsPage() {
               <div className="space-y-0.5">
                 <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
                   <Wallet className="h-3.5 w-3.5 text-primary" />
-                  <span>Opening Cash</span>
+                  <span>Opening Balance</span>
                 </div>
                 <div className="font-mono text-base font-extrabold text-foreground">
                   {formatInrAmount(overview.todaySummary.openingCash)}
@@ -849,11 +849,11 @@ export function PaymentsPage() {
 
               <div
                 className="space-y-0.5"
-                title="Opening Cash + Today's Collected - Today's Outflows"
+                title="Opening Balance + Today's Collected - Today's Outflows"
               >
                 <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
                   <Banknote className="h-3.5 w-3.5 text-emerald-600" />
-                  <span>Closing Cash</span>
+                  <span>Closing Balance</span>
                 </div>
                 <div className="font-mono text-base font-extrabold text-emerald-600">
                   {formatInrAmount(overview.todaySummary.closingCash)}

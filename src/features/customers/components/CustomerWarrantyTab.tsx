@@ -50,15 +50,24 @@ import type {
   WarrantyServiceStatus,
   WarrantyHistoryItem,
 } from "@/types/customer-warranty.types";
+import type { CustomerProductViewModel } from "./CustomerDetailPage";
+import type { CustomerServiceRequest } from "@/types/customer-service-request.types";
 import type { StaffOption } from "@/types/staff.types";
 import { toast } from "sonner";
 
 interface CustomerWarrantyTabProps {
   customerId: string;
   customerName: string;
+  products?: CustomerProductViewModel[];
+  serviceRequests?: CustomerServiceRequest[];
 }
 
-export function CustomerWarrantyTab({ customerId, customerName }: CustomerWarrantyTabProps) {
+export function CustomerWarrantyTab({
+  customerId,
+  customerName,
+  products = [],
+  serviceRequests = [],
+}: CustomerWarrantyTabProps) {
   // ── 1. State ─────────────────────────────────────────────────────────────
   const [warranties, setWarranties] = useState<ProductWarranty[]>([]);
   const [loadingWarranties, setLoadingWarranties] = useState<boolean>(true);
@@ -376,523 +385,407 @@ export function CustomerWarrantyTab({ customerId, customerName }: CustomerWarran
   };
 
   return (
-    <div className="space-y-6">
-      {/* ── SECTION 1: MAIN TABLE – Product Warranty Coverage ── */}
-      <Card className="border-border/70 shadow-xs">
-        <div className="p-4 border-b flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 bg-muted/10">
-          <div>
-            <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-              <ShieldCheck className="h-4.5 w-4.5 text-primary" />
-              Product Warranty Coverage & Included Services
-            </h3>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              All purchased equipment warranties in one common table. Expand each row to manage its service visits.
-            </p>
-          </div>
-          <div className="flex items-center gap-2 self-stretch sm:self-auto">
-            {warranties.length > 1 && (
-              <>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={expandAll}
-                  className="h-8 text-xs cursor-pointer"
-                >
-                  Expand All
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={collapseAll}
-                  className="h-8 text-xs cursor-pointer"
-                >
-                  Collapse All
-                </Button>
-              </>
-            )}
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                void loadWarranties();
-              }}
-              disabled={loadingWarranties}
-              className="h-8 text-xs cursor-pointer flex items-center gap-1.5"
-            >
-              <RotateCw className={`h-3.5 w-3.5 ${loadingWarranties ? "animate-spin" : ""}`} />
-              Refresh
-            </Button>
-          </div>
+    <div className="space-y-4">
+      {/* ── HEADER CONTROLS ── */}
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 rounded-xl border border-border/70 bg-card p-4 shadow-xs">
+        <div>
+          <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+            <ShieldCheck className="h-4.5 w-4.5 text-primary" />
+            Product Warranty Coverage &amp; Entitlements
+          </h3>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Card view of each product&apos;s warranty period, service entitlement, next service date, and completed service history.
+          </p>
         </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground">
-                <th className="px-4 py-3 font-semibold">Product</th>
-                <th className="px-4 py-3 font-semibold">Warranty Period</th>
-                <th className="px-4 py-3 font-semibold">Start Date</th>
-                <th className="px-4 py-3 font-semibold">End Date</th>
-                <th className="px-4 py-3 font-semibold text-center">Services</th>
-                <th className="px-4 py-3 font-semibold">Status</th>
-                <th className="px-4 py-3 font-semibold text-center w-24">Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loadingWarranties ? (
-                <tr>
-                  <td colSpan={7} className="p-12 text-center text-muted-foreground">
-                    <Loader2 className="h-6 w-6 animate-spin mx-auto mb-2 text-primary" />
-                    Loading product warranties...
-                  </td>
-                </tr>
-              ) : warranties.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="p-12 text-center text-muted-foreground italic">
-                    <ShieldCheck className="h-8 w-8 mx-auto mb-2 text-muted-foreground/40" />
-                    No purchased products or registered warranties found for {customerName}.
-                  </td>
-                </tr>
-              ) : (
-                warranties.map((w) => {
-                  const isExpanded = expandedProductIds.has(w.customerProductId);
-                  const isCompletedAll = w.totalServices > 0 && w.completedServices >= w.totalServices;
-
-                  return (
-                    <React.Fragment key={w.customerProductId}>
-                      {/* Parent Product Row */}
-                      <tr
-                        onClick={() => toggleProductExpansion(w.customerProductId)}
-                        className={`border-b transition-colors cursor-pointer select-none ${
-                          isExpanded ? "bg-primary/5 hover:bg-primary/10" : "hover:bg-muted/20"
-                        }`}
-                      >
-                        <td className="px-4 py-3.5">
-                          <div className="flex items-center gap-2">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="h-6 w-6 p-0 rounded-full hover:bg-muted"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                toggleProductExpansion(w.customerProductId);
-                              }}
-                            >
-                              {isExpanded ? (
-                                <ChevronUp className="h-4 w-4 text-primary" />
-                              ) : (
-                                <ChevronDown className="h-4 w-4 text-muted-foreground" />
-                              )}
-                            </Button>
-                            <div>
-                              <span className="font-semibold text-slate-900 block text-sm">
-                                {w.productName}
-                              </span>
-                              <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                                {w.sku && <span>SKU: {w.sku}</span>}
-                                {w.serialNumber && (
-                                  <span className="font-mono bg-muted/60 px-1 rounded text-[11px]">
-                                    S/N: {w.serialNumber}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        </td>
-
-                        <td className="px-4 py-3.5 font-medium text-slate-800">
-                          {w.warrantyPeriod === "None" || w.warrantyPeriod === "0" ? "No Warranty" : w.warrantyPeriod}
-                        </td>
-
-                        <td className="px-4 py-3.5 text-slate-600">
-                          {w.startDate && w.startDate !== "—" ? formatDisplayDate(w.startDate) : "—"}
-                        </td>
-
-                        <td className="px-4 py-3.5 text-slate-600">
-                          {w.endDate && w.endDate !== "—" ? formatDisplayDate(w.endDate) : "—"}
-                        </td>
-
-                        {/* Services Completed / Total Metric: e.g. 1/4 or 2/6 */}
-                        <td className="px-4 py-3.5 text-center">
-                          {w.totalServices === 0 ? (
-                            <span className="text-xs text-muted-foreground font-mono">0 Services</span>
-                          ) : (
-                            <div className="inline-flex flex-col items-center gap-1">
-                              <span
-                                className={`font-bold font-mono text-xs px-2.5 py-0.5 rounded-full border ${
-                                  isCompletedAll
-                                    ? "bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-300"
-                                    : w.completedServices > 0
-                                    ? "bg-blue-50 text-blue-700 border-blue-300 dark:bg-blue-950/40 dark:text-blue-300"
-                                    : "bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300"
-                                }`}
-                              >
-                                {w.servicesRatio}
-                              </span>
-                              <span className="text-[10px] text-muted-foreground">
-                                {w.completedServices} of {w.totalServices} done
-                              </span>
-                            </div>
-                          )}
-                        </td>
-
-                        <td className="px-4 py-3.5">
-                          <StatusBadge
-                            tone={
-                              w.status === "Active"
-                                ? "success"
-                                : w.status === "Expiring Soon"
-                                ? "warning"
-                                : w.status === "Expired"
-                                ? "destructive"
-                                : "muted"
-                            }
-                          >
-                            {w.status}
-                          </StatusBadge>
-                        </td>
-
-                        <td className="px-4 py-3.5 text-center">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              toggleProductExpansion(w.customerProductId);
-                            }}
-                            className="h-7 text-xs px-2.5 cursor-pointer font-medium"
-                          >
-                            {isExpanded ? "Collapse" : "View Services"}
-                          </Button>
-                        </td>
-                      </tr>
-
-                      {/* ── INLINE EXPANDED SUB-ROW: Included Services Cards ── */}
-                      {isExpanded && (
-                        <tr className="border-b bg-muted/15">
-                          <td colSpan={7} className="p-4 sm:p-5">
-                            <div className="space-y-3">
-                              <div className="flex items-center justify-between">
-                                <div className="flex items-center gap-2">
-                                  <Wrench className="h-4 w-4 text-primary" />
-                                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                                    Included Warranty Service Schedule for &quot;{w.productName}&quot;
-                                  </h4>
-                                  <Badge variant="outline" className="text-[11px] font-mono">
-                                    {w.services.length} Total Visits
-                                  </Badge>
-                                </div>
-                                <span className="text-xs text-muted-foreground">
-                                  Coverage: Under Standard Warranty (Free Service)
-                                </span>
-                              </div>
-
-                              {w.services.length === 0 ? (
-                                <div className="rounded-md border border-dashed p-6 text-center text-xs text-muted-foreground bg-background">
-                                  {w.status === "No Warranty" || w.warrantyPeriod === "No Warranty"
-                                    ? "No warranty coverage for this product (0 services included)."
-                                    : "No scheduled service visits generated for this warranty timeline."}
-                                </div>
-                              ) : (
-                                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                                  {w.services.map((service) => {
-                                    const isDone = service.status === "Completed";
-                                    const isCancelled = service.status === "Cancelled";
-
-                                    return (
-                                      <div
-                                        key={service.customerWarrantyServiceId}
-                                        className={`rounded-lg border p-3.5 bg-background shadow-2xs space-y-2.5 transition-all ${
-                                          isDone
-                                            ? "border-emerald-300/80 bg-emerald-50/20 dark:bg-emerald-950/10"
-                                            : isCancelled
-                                            ? "border-slate-300 opacity-60"
-                                            : "border-border/80 hover:border-primary/40"
-                                        }`}
-                                      >
-                                        {/* Card Header */}
-                                        <div className="flex items-start justify-between gap-2">
-                                          <div>
-                                            <span className="font-mono font-bold text-xs text-primary block">
-                                              Service ID: {service.serviceNumber}
-                                            </span>
-                                            <span className="font-medium text-xs text-slate-800 block">
-                                              {service.serviceType}
-                                            </span>
-                                          </div>
-                                          <StatusBadge tone={getStatusBadgeTone(service.status)}>
-                                            {service.status}
-                                          </StatusBadge>
-                                        </div>
-
-                                        {/* Service Details Grid */}
-                                        <div className="text-xs space-y-1.5 pt-1 border-t border-border/40 text-slate-600">
-                                          <div className="flex justify-between items-center">
-                                            <span className="text-muted-foreground flex items-center gap-1">
-                                              <ShieldCheck className="h-3 w-3 text-muted-foreground" /> Coverage:
-                                            </span>
-                                            <span className="font-medium text-foreground">
-                                              {service.coverage}
-                                            </span>
-                                          </div>
-
-                                          <div className="flex justify-between items-center">
-                                            <span className="text-muted-foreground flex items-center gap-1">
-                                              <Calendar className="h-3 w-3 text-muted-foreground" /> Scheduled Date:
-                                            </span>
-                                            <span className="font-medium text-foreground">
-                                              {formatDisplayDate(service.scheduledDate)}
-                                            </span>
-                                          </div>
-
-                                          <div className="flex justify-between items-center">
-                                            <span className="text-muted-foreground flex items-center gap-1">
-                                              <User className="h-3 w-3 text-muted-foreground" /> Technician:
-                                            </span>
-                                            <span
-                                              className={`font-medium ${
-                                                service.technicianName
-                                                  ? "text-foreground"
-                                                  : "text-amber-600 font-semibold italic"
-                                              }`}
-                                            >
-                                              {service.technicianName || "Unassigned"}
-                                            </span>
-                                          </div>
-
-                                          {/* Completed specifics */}
-                                          {isDone && (
-                                            <>
-                                              {service.invoiceNumber && (
-                                                <div className="flex justify-between items-center">
-                                                  <span className="text-muted-foreground">Invoice:</span>
-                                                  <Badge variant="outline" className="text-[10px] font-mono">
-                                                    {service.invoiceNumber}
-                                                  </Badge>
-                                                </div>
-                                              )}
-                                              <div className="flex justify-between items-center pt-1 border-t border-emerald-200/50">
-                                                <span className="text-emerald-700 font-medium flex items-center gap-1">
-                                                  <CheckCircle2 className="h-3 w-3 text-emerald-600" /> Completed Date:
-                                                </span>
-                                                <span className="font-semibold text-emerald-800">
-                                                  {formatDisplayDate(service.completedDate)}
-                                                </span>
-                                              </div>
-                                              {service.completedBy && (
-                                                <div className="flex justify-between items-center">
-                                                  <span className="text-emerald-700 font-medium">Completed By:</span>
-                                                  <span className="font-medium text-emerald-900">
-                                                    {service.completedBy}
-                                                  </span>
-                                                </div>
-                                              )}
-                                              {service.completionNotes && (
-                                                <div className="pt-1 text-[11px] text-muted-foreground italic bg-muted/30 p-1.5 rounded">
-                                                  &quot;{service.completionNotes}&quot;
-                                                </div>
-                                              )}
-                                            </>
-                                          )}
-
-                                          {/* Cancellation Reason */}
-                                          {isCancelled && service.cancellationReason && (
-                                            <div className="pt-1 text-[11px] text-destructive bg-destructive/10 p-1.5 rounded">
-                                              Cancelled: {service.cancellationReason}
-                                            </div>
-                                          )}
-                                        </div>
-
-                                        {/* Card Action Controls */}
-                                        {!isDone && !isCancelled && (
-                                          <div className="pt-2 border-t border-border/50 flex flex-wrap items-center gap-1.5">
-                                            <Button
-                                              variant="outline"
-                                              size="sm"
-                                              onClick={() => openAssignModal(service)}
-                                              className="h-6.5 text-[11px] px-2 cursor-pointer font-medium"
-                                            >
-                                              <User className="h-3 w-3 mr-1" />
-                                              {service.technicianId ? "Reassign" : "Assign Tech"}
-                                            </Button>
-
-                                            <Button
-                                              variant="outline"
-                                              size="sm"
-                                              onClick={() => openRescheduleModal(service)}
-                                              className="h-6.5 text-[11px] px-2 cursor-pointer font-medium"
-                                            >
-                                              <CalendarClock className="h-3 w-3 mr-1" />
-                                              Reschedule
-                                            </Button>
-
-                                            <Button
-                                              variant="default"
-                                              size="sm"
-                                              onClick={() => openCompleteModal(service)}
-                                              className="h-6.5 text-[11px] px-2 bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer font-medium ml-auto"
-                                            >
-                                              <Check className="h-3 w-3 mr-1" />
-                                              Complete
-                                            </Button>
-
-                                            <Button
-                                              variant="ghost"
-                                              size="sm"
-                                              onClick={() => openCancelModal(service)}
-                                              className="h-6.5 text-[11px] px-1.5 text-muted-foreground hover:text-destructive cursor-pointer"
-                                              title="Cancel Service"
-                                            >
-                                              <X className="h-3 w-3" />
-                                            </Button>
-                                          </div>
-                                        )}
-
-                                        {isDone && (
-                                          <div className="pt-1 text-center">
-                                            <span className="text-[11px] font-semibold text-emerald-700 flex items-center justify-center gap-1">
-                                              <CheckCircle2 className="h-3.5 w-3.5" /> Service Fulfilled Under Warranty
-                                            </span>
-                                          </div>
-                                        )}
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      )}
-                    </React.Fragment>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
+        <div className="flex items-center gap-2 self-stretch sm:self-auto">
+          {warranties.length > 1 && (
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={expandAll}
+                className="h-8 text-xs cursor-pointer"
+              >
+                Expand All
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={collapseAll}
+                className="h-8 text-xs cursor-pointer"
+              >
+                Collapse All
+              </Button>
+            </>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              void loadWarranties();
+            }}
+            disabled={loadingWarranties}
+            className="h-8 text-xs cursor-pointer flex items-center gap-1.5"
+          >
+            <RotateCw className={`h-3.5 w-3.5 ${loadingWarranties ? "animate-spin" : ""}`} />
+            Refresh
+          </Button>
         </div>
-      </Card>
+      </div>
 
-      {/* ── SECTION 2: Warranty Service History Table ── */}
-      <Card className="border-border/70 shadow-xs">
-        <div className="p-4 border-b flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 bg-muted/10">
-          <div>
-            <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-              <History className="h-4.5 w-4.5 text-primary" />
-              Warranty Service History & Inspection Log
-            </h3>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Consolidated audit history of all scheduled, completed, and rescheduled service visits across equipment.
-            </p>
-          </div>
-          <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto justify-end">
-            <div className="relative w-full sm:w-48">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={historySearchQuery}
-                onChange={(e) => setHistorySearchQuery(e.target.value)}
-                placeholder="Search history..."
-                className="h-8 pl-8 text-xs rounded-md"
-              />
-            </div>
-            <Select value={historyStatusFilter} onValueChange={setHistoryStatusFilter}>
-              <SelectTrigger className="w-32 h-8 text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="All">All Statuses</SelectItem>
-                <SelectItem value="Upcoming">Upcoming</SelectItem>
-                <SelectItem value="Assigned">Assigned</SelectItem>
-                <SelectItem value="In Progress">In Progress</SelectItem>
-                <SelectItem value="Completed">Completed</SelectItem>
-                <SelectItem value="Cancelled">Cancelled</SelectItem>
-              </SelectContent>
-            </Select>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void loadHistory()}
-              disabled={loadingHistory}
-              className="h-8 text-xs cursor-pointer flex items-center gap-1.5"
-            >
-              <RotateCw className={`h-3 w-3 ${loadingHistory ? "animate-spin" : ""}`} />
-              Refresh
-            </Button>
-          </div>
-        </div>
+      {/* ── WARRANTY CARDS ── */}
+      {loadingWarranties ? (
+        <Card className="border-border/70 shadow-xs">
+          <CardContent className="p-12 text-center text-muted-foreground">
+            <Loader2 className="h-6 w-6 animate-spin mx-auto mb-2 text-primary" />
+            Loading product warranties...
+          </CardContent>
+        </Card>
+      ) : warranties.length === 0 ? (
+        <Card className="border-border/70 shadow-xs">
+          <CardContent className="p-12 text-center text-muted-foreground italic">
+            <ShieldCheck className="h-8 w-8 mx-auto mb-2 text-muted-foreground/40" />
+            No purchased products or registered warranties found for {customerName}.
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="grid grid-cols-1 gap-4">
+          {warranties.map((w) => {
+            const isExpanded = expandedProductIds.has(w.customerProductId);
+            const matchedProduct = products.find(
+              (p) => p.id === w.customerProductId
+            );
+            const productHistoryRequests = serviceRequests.filter((r) => {
+              const matchesProduct =
+                r.customerProductId === w.customerProductId ||
+                (w.serialNumber && r.serialNumber === w.serialNumber);
+              if (!matchesProduct) return false;
+              const cat = (r.serviceCategory || "").toLowerCase();
+              const isWarrantyOrInstall =
+                r.serviceType === "Warranty" ||
+                cat.includes("warranty") ||
+                cat.includes("install");
+              const isRelevantStatus =
+                r.status === "Completed" ||
+                r.approvalStatus === "approved" ||
+                r.approvalStatus === "pending" ||
+                r.approvalStatus === "rejected";
+              return isWarrantyOrInstall && isRelevantStatus;
+            });
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs text-left">
-            <thead>
-              <tr className="border-b bg-muted/40 uppercase text-[10px] text-muted-foreground font-semibold tracking-wider">
-                <th className="px-4 py-3">Service #</th>
-                <th className="px-4 py-3">Product Name</th>
-                <th className="px-4 py-3">Service Type</th>
-                <th className="px-4 py-3">Scheduled Date</th>
-                <th className="px-4 py-3">Completion Date</th>
-                <th className="px-4 py-3">Technician</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3">Notes</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/60">
-              {loadingHistory ? (
-                <tr>
-                  <td colSpan={8} className="p-8 text-center text-muted-foreground">
-                    <Loader2 className="h-5 w-5 animate-spin mx-auto mb-1 text-primary" />
-                    Loading warranty service history...
-                  </td>
-                </tr>
-              ) : historyItems.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="p-8 text-center text-muted-foreground italic">
-                    <History className="h-6 w-6 mx-auto mb-1 text-muted-foreground/40" />
-                    No warranty service history records found.
-                  </td>
-                </tr>
-              ) : (
-                historyItems.map((h) => {
-                  const displaySched = h.scheduledDate ? formatDisplayDate(h.scheduledDate) : "—";
-                  const displayDone = h.completedDate ? formatDisplayDate(h.completedDate) : "—";
-                  const tech = h.technicianName || h.technician || "Unassigned";
+            const completedCountFromRequests = productHistoryRequests.filter(
+              (r) => r.status === "Completed" || r.approvalStatus === "approved"
+            ).length;
+            const requestIds = new Set(productHistoryRequests.map((r) => r.serviceRequestId));
+            const requestNumbers = new Set(productHistoryRequests.map((r) => r.requestNumber));
+            const legacyCompletedServices = (w.services || []).filter(
+              (s) =>
+                s.status === "Completed" &&
+                !(s.serviceRequestId && requestIds.has(s.serviceRequestId)) &&
+                !requestNumbers.has(s.serviceNumber)
+            );
+            const totalHistoryCount = productHistoryRequests.length + legacyCompletedServices.length;
+            const completedCount = Math.max(w.completedServices, completedCountFromRequests);
+            const remainingCount = Math.max(0, w.totalServices - completedCount);
+            const nextServiceDate = matchedProduct?.nextServiceDate ?? null;
 
-                  return (
-                    <tr key={h.customerWarrantyServiceId} className="hover:bg-muted/20 transition-colors">
-                      <td className="px-4 py-3 font-mono font-bold text-primary">
-                        {h.serviceNumber}
-                      </td>
-                      <td className="px-4 py-3 font-semibold text-foreground">
-                        {h.productName}
-                        {h.serialNumber && (
-                          <span className="text-[10px] text-muted-foreground block font-mono">
-                            S/N: {h.serialNumber}
+            return (
+              <Card
+                key={w.customerProductId}
+                className={`border-border/70 shadow-xs transition-colors ${
+                  isExpanded ? "border-primary/40" : ""
+                }`}
+              >
+                <CardContent className="p-4 sm:p-5 space-y-4">
+                  {/* Card Header */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h4 className="font-semibold text-base text-slate-900">
+                          {w.productName}
+                        </h4>
+                        <Badge variant="outline" className="text-[11px] font-medium">
+                          {w.warrantyPeriod === "None" || w.warrantyPeriod === "0"
+                            ? "No Warranty"
+                            : w.warrantyPeriod}
+                        </Badge>
+                        <StatusBadge
+                          tone={
+                            w.status === "Active"
+                              ? "success"
+                              : w.status === "Expiring Soon"
+                              ? "warning"
+                              : w.status === "Expired"
+                              ? "destructive"
+                              : "muted"
+                          }
+                        >
+                          {w.status}
+                        </StatusBadge>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                        {w.sku && <span>SKU: {w.sku}</span>}
+                        {w.serialNumber && (
+                          <span className="font-mono bg-muted/60 px-1.5 py-0.5 rounded text-[11px]">
+                            S/N: {w.serialNumber}
                           </span>
                         )}
-                      </td>
-                      <td className="px-4 py-3 text-muted-foreground">{h.serviceType}</td>
-                      <td className="px-4 py-3 text-muted-foreground font-mono">{displaySched}</td>
-                      <td className="px-4 py-3 font-mono font-medium text-emerald-600 dark:text-emerald-400">
-                        {displayDone}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className="font-medium text-foreground">{tech}</span>
-                      </td>
-                      <td className="px-4 py-3">
-                        <StatusBadge tone={getStatusBadgeTone(h.status)}>
-                          {h.status}
-                        </StatusBadge>
-                      </td>
-                      <td className="px-4 py-3 text-muted-foreground max-w-xs truncate italic">
-                        {h.completionNotes || "—"}
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
+                      </div>
+                    </div>
+
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => toggleProductExpansion(w.customerProductId)}
+                      className="h-8 text-xs px-3 cursor-pointer font-medium self-start sm:self-auto"
+                    >
+                      {isExpanded ? (
+                        <>
+                          <ChevronUp className="h-3.5 w-3.5 mr-1.5" />
+                          Hide Services ({totalHistoryCount})
+                        </>
+                      ) : (
+                        <>
+                          <ChevronDown className="h-3.5 w-3.5 mr-1.5" />
+                          Completed Services ({totalHistoryCount})
+                        </>
+                      )}
+                    </Button>
+                  </div>
+
+                  {/* Summary Metrics Grid */}
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 rounded-lg border border-border/60 bg-muted/20 p-3">
+                    <div>
+                      <span className="text-[11px] text-muted-foreground block">
+                        Warranty Start
+                      </span>
+                      <span className="text-xs font-semibold text-foreground">
+                        {w.startDate && w.startDate !== "—"
+                          ? formatDisplayDate(w.startDate)
+                          : "—"}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[11px] text-muted-foreground block">
+                        Warranty End
+                      </span>
+                      <span className="text-xs font-semibold text-foreground">
+                        {w.endDate && w.endDate !== "—"
+                          ? formatDisplayDate(w.endDate)
+                          : "—"}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[11px] text-muted-foreground block">
+                        Included Services
+                      </span>
+                      <span className="text-xs font-semibold font-mono text-foreground">
+                        {w.totalServices}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[11px] text-muted-foreground block">
+                        Completed Services
+                      </span>
+                      <span className="text-xs font-semibold font-mono text-emerald-700 dark:text-emerald-400">
+                        {completedCount}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[11px] text-muted-foreground block">
+                        Remaining
+                      </span>
+                      <span className="text-xs font-semibold font-mono text-foreground">
+                        {remainingCount}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[11px] text-muted-foreground block">
+                        Next Service Date
+                      </span>
+                      <span
+                        className={`text-xs font-semibold ${
+                          nextServiceDate ? "text-primary" : "text-muted-foreground"
+                        }`}
+                      >
+                        {nextServiceDate ? formatDisplayDate(nextServiceDate) : "No Next Date"}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Collapsible Completed Services Section */}
+                  {isExpanded && (
+                    <div className="pt-2 border-t border-border/60 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <Wrench className="h-4 w-4 text-primary" />
+                          <h5 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                            Completed &amp; Submitted Services
+                          </h5>
+                          <Badge variant="outline" className="text-[11px] font-mono">
+                            {totalHistoryCount} Records
+                          </Badge>
+                        </div>
+                      </div>
+
+                      {totalHistoryCount === 0 ? (
+                        <div className="rounded-md border border-dashed p-5 text-center text-xs text-muted-foreground bg-muted/10">
+                          No completed or submitted warranty service records yet.
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          {productHistoryRequests.map((req) => {
+                            const serviceDate =
+                              req.completedDate ||
+                              req.scheduledDate ||
+                              (req.createdDate ? new Date(req.createdDate).toISOString() : "");
+                            const nextReqDate = req.nextServiceDate;
+                            const notes = req.completionNotes || req.complaintRemarks;
+                            return (
+                              <div
+                                key={req.serviceRequestId}
+                                className="rounded-lg border border-border/70 bg-background p-3.5 space-y-2 shadow-2xs"
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <div>
+                                    <span className="font-mono font-bold text-xs text-primary block">
+                                      {req.requestNumber}
+                                    </span>
+                                    <span className="text-xs font-medium text-slate-800">
+                                      {req.serviceCategory || req.serviceType || "Warranty Service"}
+                                    </span>
+                                  </div>
+                                  <StatusBadge
+                                    tone={
+                                      req.approvalStatus === "approved" || req.status === "Completed"
+                                        ? "success"
+                                        : req.approvalStatus === "rejected"
+                                        ? "destructive"
+                                        : "warning"
+                                    }
+                                  >
+                                    {req.approvalStatus || req.status}
+                                  </StatusBadge>
+                                </div>
+
+                                <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs pt-1.5 border-t border-border/40">
+                                  <div>
+                                    <span className="text-[11px] text-muted-foreground block">
+                                      Service Date
+                                    </span>
+                                    <span className="font-medium text-foreground">
+                                      {serviceDate ? formatDisplayDate(serviceDate) : "—"}
+                                    </span>
+                                  </div>
+                                  <div>
+                                    <span className="text-[11px] text-muted-foreground block">
+                                      Assigned Staff
+                                    </span>
+                                    <span className="font-medium text-foreground">
+                                      {req.technicianName || "Unassigned"}
+                                    </span>
+                                  </div>
+                                  {(() => {
+                                    const rMeta = req as typeof req & { approvedBy?: string | null; approvedAt?: number | string | null };
+                                    const approver = rMeta.approvedBy || req.closedBy;
+                                    const rawTs = Number(rMeta.approvedAt ?? req.closureTimestamp);
+                                    const ms = Number.isFinite(rawTs) && rawTs > 0 && rawTs < 1e11 ? rawTs * 1000 : rawTs;
+                                    return (
+                                      <>
+                                        {approver && (
+                                          <div>
+                                            <span className="text-[11px] text-muted-foreground block">
+                                              Approved By
+                                            </span>
+                                            <span className="font-medium text-foreground">
+                                              {approver}
+                                            </span>
+                                          </div>
+                                        )}
+                                        {(rMeta.approvedAt || req.closureTimestamp) && (
+                                          <div>
+                                            <span className="text-[11px] text-muted-foreground block">
+                                              Approval Date
+                                            </span>
+                                            <span className="font-medium text-foreground">
+                                              {Number.isFinite(ms) ? formatDisplayDate(new Date(ms).toISOString()) : "—"}
+                                            </span>
+                                          </div>
+                                        )}
+                                      </>
+                                    );
+                                  })()}
+                                  {nextReqDate && (
+                                    <div className="col-span-2">
+                                      <span className="text-[11px] text-muted-foreground block">
+                                        Next Service Date Set
+                                      </span>
+                                      <span className="font-semibold text-primary">
+                                        {formatDisplayDate(nextReqDate)}
+                                      </span>
+                                    </div>
+                                  )}
+                                </div>
+
+                                {notes && (
+                                  <div className="text-[11px] text-muted-foreground bg-muted/30 p-2 rounded italic">
+                                    &quot;{notes}&quot;
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                          {legacyCompletedServices.map((svc) => (
+                            <div
+                              key={svc.customerWarrantyServiceId}
+                              className="rounded-lg border border-border/70 bg-background p-3.5 space-y-2 shadow-2xs"
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <div>
+                                  <span className="font-mono font-bold text-xs text-primary block">
+                                    {svc.serviceNumber}
+                                  </span>
+                                  <span className="text-xs font-medium text-slate-800">
+                                    {svc.serviceType || "Warranty Service"}
+                                  </span>
+                                </div>
+                                <StatusBadge tone="success">Completed</StatusBadge>
+                              </div>
+                              <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs pt-1.5 border-t border-border/40">
+                                <div>
+                                  <span className="text-[11px] text-muted-foreground block">
+                                    Service Date
+                                  </span>
+                                  <span className="font-medium text-foreground">
+                                    {formatDisplayDate(svc.completedDate || svc.scheduledDate)}
+                                  </span>
+                                </div>
+                                <div>
+                                  <span className="text-[11px] text-muted-foreground block">
+                                    Assigned Staff
+                                  </span>
+                                  <span className="font-medium text-foreground">
+                                    {svc.technicianName || svc.completedBy || "—"}
+                                  </span>
+                                </div>
+                              </div>
+                              {svc.completionNotes && (
+                                <div className="text-[11px] text-muted-foreground bg-muted/30 p-2 rounded italic">
+                                  &quot;{svc.completionNotes}&quot;
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            );
+          })}
         </div>
-      </Card>
+      )}
 
       {/* ── MODAL 1: Assign Technician ── */}
       <Dialog

@@ -42,6 +42,7 @@ import type { ExchangeTransaction } from "@/types/exchange.types";
 import { CompleteProductSetupModal } from "./CompleteProductSetupModal";
 import { CustomerWarrantyTab } from "./CustomerWarrantyTab";
 import { ProductQrBarcodeCard } from "@/components/shared/ProductQrBarcodeCard";
+import { EditNextServiceDateModal } from "@/components/shared";
 import { computeOverallSetupStatus, type CustomerProduct } from "@/types/customer-product.types";
 import type { ReplacementStatus } from "@/types/customer-spare-part.types";
 import { unifiedInvoiceService } from "@/features/billing/services/unified-invoice.service";
@@ -236,6 +237,11 @@ export interface CustomerProductViewModel {
   amcPlanName?: string | null;
   amcPlanCoverage?: string | null;
   amcContractNumber?: string | null;
+  amcStartDate?: string | null;
+  amcEndDate?: string | null;
+  amcTotalVisits?: number | null;
+  amcCompletedVisits?: number | null;
+  amcValidityMonths?: number | null;
   completedServicesCount?: number;
   lastServiceDate?: string;
   nextServiceDate?: string;
@@ -486,8 +492,8 @@ export function getProductAmcSummary(
   const durationText = latest.validityMonths
     ? `${latest.validityMonths} Months`
     : (latest.startDate && latest.endDate
-        ? `${Math.max(1, Math.round((new Date(latest.endDate).getTime() - new Date(latest.startDate).getTime()) / (1000 * 60 * 60 * 24 * 30)))} Months`
-        : "12 Months");
+      ? `${Math.max(1, Math.round((new Date(latest.endDate).getTime() - new Date(latest.startDate).getTime()) / (1000 * 60 * 60 * 24 * 30)))} Months`
+      : "12 Months");
 
   return {
     hasAmc: true,
@@ -540,15 +546,22 @@ export function CustomerDetailPage() {
       const existing = customerService.getCustomerById(baseCustomer.id);
       if (existing) {
         setCustomer(existing as ExtendedCustomer);
-      } else {
-        customerService.fetchCustomerById(baseCustomer.id).then((fresh) => {
-          if (fresh) {
-            setCustomer(fresh as ExtendedCustomer);
-          }
-        });
       }
+      customerService.fetchCustomerById(baseCustomer.id).then((fresh) => {
+        if (fresh) {
+          setCustomer(fresh as ExtendedCustomer);
+        }
+      });
     }
   }, [baseCustomer?.id]);
+
+  useEffect(() => {
+    if (customer?.name && customer.name !== "Customer Profile") {
+      document.title = `${customer.name} — Service360`;
+    } else {
+      document.title = "Customer Profile — Service360";
+    }
+  }, [customer?.name]);
 
   // Live Customer Overview, Timeline, Documents, and Notes state
   const [overviewData, setOverviewData] = useState<CustomerOverviewDto | null>(null);
@@ -619,37 +632,62 @@ export function CustomerDetailPage() {
     try {
       const liveProducts = await customerProductService.getSummaryByCustomer(customer.id);
       const mapped: CustomerProductViewModel[] = (liveProducts || []).map((cp) => {
+        const hasWarrantyInfo = Boolean(
+          cp.warrantyTimeline &&
+          cp.warrantyTimeline !== "None" &&
+          cp.warrantyTimeline !== "No Warranty" &&
+          cp.warrantyTimeline !== "0"
+        );
+        const derivedWarrantyEndDate = (() => {
+          if (cp.warrantyEndDate) return cp.warrantyEndDate;
+          if (!hasWarrantyInfo || !cp.warrantyStartDate) return null;
+          const tl = String(cp.warrantyTimeline).toLowerCase();
+          const yrMatch = tl.match(/(\d+)\s*(?:year|yr)/i);
+          const moMatch = tl.match(/(\d+)\s*(?:month|mo)/i);
+          const months = yrMatch ? Number(yrMatch[1]) * 12 : moMatch ? Number(moMatch[1]) : 0;
+          if (months <= 0) return null;
+          const d = new Date(cp.warrantyStartDate);
+          if (isNaN(d.getTime())) return null;
+          d.setMonth(d.getMonth() + months);
+          return d.toISOString().slice(0, 10);
+        })();
+
         const isNoWarranty =
           cp.warrantyTimeline === "None" ||
           cp.warrantyTimeline === "No Warranty" ||
-          (!cp.warrantyTimeline && !cp.warrantyEndDate) ||
-          (cp.productType === "existing" && !cp.warrantyTimeline && !cp.warrantyEndDate);
+          (!hasWarrantyInfo && !derivedWarrantyEndDate) ||
+          (cp.productType === "existing" && !hasWarrantyInfo && !derivedWarrantyEndDate);
 
         const warrantyStatusText = isNoWarranty
           ? "No Warranty"
-          : (cp.warrantyEndDate ? (new Date(cp.warrantyEndDate) >= new Date() ? "Active" : "Expired") : "No Warranty");
+          : (derivedWarrantyEndDate ? (new Date(derivedWarrantyEndDate) >= new Date() ? "Active" : "Expired") : "Active");
 
-        const intervalLabel =
-          cp.serviceIntervalMonths && cp.serviceIntervalMonths > 0
-            ? `Every ${cp.serviceIntervalMonths} Months`
-            : isNoWarranty
-              ? "Not Configured"
-              : (cp.warrantyTimeline || "—");
+        const hasActiveAmc =
+          cp.amcStatus === "Active" || cp.amcStatus === "Expiring";
+        const intervalLabel = hasActiveAmc
+          ? cp.amcPlanName
+            ? `${cp.amcPlanName} (AMC Active)`
+            : "AMC Active"
+          : isNoWarranty
+            ? "Manual Next Date"
+            : (cp.warrantyTimeline || "Warranty");
 
-        let computedNextService = cp.openServiceDate || cp.firstServiceDate || "—";
-        if (!cp.openServiceDate && cp.lastServiceDate && cp.serviceIntervalMonths && cp.serviceIntervalMonths > 0) {
-          const [y, m, d] = cp.lastServiceDate.slice(0, 10).split("-").map(Number);
-          if (y && m && d) {
-            computedNextService = new Date(Date.UTC(y, m - 1 + cp.serviceIntervalMonths, d))
-              .toISOString()
-              .slice(0, 10);
-          }
-        }
+        const computedNextService =
+          cp.nextServiceDate || cp.openServiceDate || cp.firstServiceDate || "—";
+
+        const rawModelName = (cp.modelName || "").trim();
+        const rawBrand = (cp.brand || "").trim();
+        const dedupedBrandModel =
+          rawBrand && rawModelName
+            ? rawModelName.toLowerCase().startsWith(rawBrand.toLowerCase())
+              ? rawModelName
+              : `${rawBrand} ${rawModelName}`
+            : rawModelName || rawBrand;
 
         return {
           id: cp.id,
           raw: cp,
-          name: cp.productName || (cp.brand && cp.modelName ? `${cp.brand} ${cp.modelName}` : "Appliance"),
+          name: cp.productName || dedupedBrandModel || "Appliance",
           brand: cp.brand,
           modelName: cp.modelName,
           qty: cp.quantity || 1,
@@ -662,7 +700,7 @@ export function CustomerDetailPage() {
           amc: cp.amcStatus === "Active" ? "Yes" : "No",
           serialNo: cp.serialNumber || cp.sku || "—",
           serialNumber: cp.serialNumber || null,
-          status: cp.installationStatus || "Pending Setup",
+          status: cp.installationStatus || "Pending Installation",
           installationStatus: cp.installationStatus || "Pending",
           registrationStatus: cp.registrationStatus || (cp.serialNumber ? "Completed" : "Pending"),
           installationRequired: cp.installationRequired ?? true,
@@ -672,9 +710,9 @@ export function CustomerDetailPage() {
           warrantyTimeline: isNoWarranty ? "No Warranty" : (cp.warrantyTimeline || "—"),
           serviceTimeline: intervalLabel,
           warrantyStartDate: isNoWarranty ? "—" : (cp.warrantyStartDate || "—"),
-          warrantyEndDate: isNoWarranty ? "—" : (cp.warrantyEndDate || "—"),
+          warrantyEndDate: isNoWarranty ? "—" : (derivedWarrantyEndDate || "—"),
           firstServiceDate: cp.firstServiceDate || "—",
-          lastServiceDate: cp.lastServiceDate || "—",
+          lastServiceDate: cp.lastCompletedServiceDate || cp.lastServiceDate || "—",
           nextServiceDate: computedNextService !== "—" ? computedNextService : undefined,
           additionalRemark: "—",
           notes: "—",
@@ -693,6 +731,11 @@ export function CustomerDetailPage() {
           amcPlanName: cp.amcPlanName,
           amcPlanCoverage: cp.amcPlanCoverage,
           amcContractNumber: cp.amcContractNumber,
+          amcStartDate: cp.amcStartDate ?? null,
+          amcEndDate: cp.amcEndDate ?? null,
+          amcTotalVisits: cp.amcTotalVisits ?? null,
+          amcCompletedVisits: cp.amcCompletedVisits ?? null,
+          amcValidityMonths: cp.amcValidityMonths ?? null,
         };
       });
       setProductList(mapped);
@@ -729,7 +772,7 @@ export function CustomerDetailPage() {
           if (inv.notes && (inv.notes.startsWith("{") || inv.notes.startsWith("["))) {
             parsedNote = JSON.parse(inv.notes);
           }
-        } catch {}
+        } catch { }
 
         const itemDesc = parsedNote?.items || inv.notes || `Product Sale / Equipment charge for ${customer.name}`;
         const attachment = parsedNote?.attachmentUrl || null;
@@ -930,18 +973,18 @@ export function CustomerDetailPage() {
   const unallocatedAdvanceAmount = Number(ledgerData?.summary?.totalUnallocatedAdvance || 0);
   const creditNoteAvailableAmount = Number(
     creditNotesSummary?.availableCreditAmount ??
-      ledgerData?.summary?.creditNotes?.availableCreditAmount ??
-      0
+    ledgerData?.summary?.creditNotes?.availableCreditAmount ??
+    0
   );
   const creditNoteTotalAmount = Number(
     creditNotesSummary?.totalCreditAmount ??
-      ledgerData?.summary?.creditNotes?.totalCreditAmount ??
-      0
+    ledgerData?.summary?.creditNotes?.totalCreditAmount ??
+    0
   );
   const creditNoteAdjustedAmount = Number(
     creditNotesSummary?.adjustedCreditAmount ??
-      ledgerData?.summary?.creditNotes?.adjustedCreditAmount ??
-      0
+    ledgerData?.summary?.creditNotes?.adjustedCreditAmount ??
+    0
   );
   const totalAvailableAdvanceCredit =
     Math.round((unallocatedAdvanceAmount + creditNoteAvailableAmount) * 100) / 100;
@@ -1262,16 +1305,16 @@ export function CustomerDetailPage() {
           remarks: c.remarks,
           history: (c.history && c.history.length > 0)
             ? c.history.map((h: { status: string; note: string; date: string }) => ({
-                status: (h.status as ComplaintStatus) || "Open",
-                note: h.note,
-                date: h.date,
-              }))
+              status: (h.status as ComplaintStatus) || "Open",
+              note: h.note,
+              date: h.date,
+            }))
             : [
-                { status: (c.status as ComplaintStatus) || "Open", note: `Complaint registered: ${c.subject}`, date: c.raised || "" },
-                ...(c.assignee && c.assignee !== "Unassigned"
-                  ? [{ status: "Assigned" as ComplaintStatus, note: `Assigned to ${c.assignee}${c.scheduledDate ? ` on ${c.scheduledDate}` : ""}`, date: c.raised || "" }]
-                  : []),
-              ],
+              { status: (c.status as ComplaintStatus) || "Open", note: `Complaint registered: ${c.subject}`, date: c.raised || "" },
+              ...(c.assignee && c.assignee !== "Unassigned"
+                ? [{ status: "Assigned" as ComplaintStatus, note: `Assigned to ${c.assignee}${c.scheduledDate ? ` on ${c.scheduledDate}` : ""}`, date: c.raised || "" }]
+                : []),
+            ],
         }));
         setComplaintList(mapped);
         setSelectedComplaintId((prev) => (prev && mapped.some((m) => m.id === prev) ? prev : null));
@@ -1379,8 +1422,7 @@ export function CustomerDetailPage() {
       }
 
       toast.success(
-        `Complaint ticket ${created.complaintNumber || created.id} has been created successfully!${
-          created.serviceRequestNumber ? ` (Linked SR: ${created.serviceRequestNumber})` : ""
+        `Complaint ticket ${created.complaintNumber || created.id} has been created successfully!${created.serviceRequestNumber ? ` (Linked SR: ${created.serviceRequestNumber})` : ""
         }`
       );
 
@@ -1472,22 +1514,22 @@ export function CustomerDetailPage() {
         prev.map((c) =>
           c.complaintId === compKey || c.id === editingComplaint.id
             ? {
-                ...c,
-                subject: updated.subject,
-                priority: updated.priority,
-                status: updated.status,
-                assignedTech: updated.assignee && updated.assignee !== "Unassigned" ? updated.assignee : undefined,
-                assignedDate: updated.scheduledDate,
-                timeSlot: updated.timeSlot,
-                remarks: updated.remarks,
-                serviceRequestId: updated.serviceRequestId || c.serviceRequestId,
-                serviceRequestNumber: updated.serviceRequestNumber || c.serviceRequestNumber,
-                history: (updated.history || []).map((h) => ({
-                  status: h.status,
-                  note: h.note,
-                  date: h.date,
-                })),
-              }
+              ...c,
+              subject: updated.subject,
+              priority: updated.priority,
+              status: updated.status,
+              assignedTech: updated.assignee && updated.assignee !== "Unassigned" ? updated.assignee : undefined,
+              assignedDate: updated.scheduledDate,
+              timeSlot: updated.timeSlot,
+              remarks: updated.remarks,
+              serviceRequestId: updated.serviceRequestId || c.serviceRequestId,
+              serviceRequestNumber: updated.serviceRequestNumber || c.serviceRequestNumber,
+              history: (updated.history || []).map((h) => ({
+                status: h.status,
+                note: h.note,
+                date: h.date,
+              })),
+            }
             : c
         )
       );
@@ -1591,19 +1633,19 @@ export function CustomerDetailPage() {
         prev.map((c) =>
           c.complaintId === compKey || c.id === cmp.id
             ? {
-                ...c,
-                assignedTech: updated.assignee && updated.assignee !== "Unassigned" ? updated.assignee : undefined,
-                assignedDate: updated.scheduledDate,
-                timeSlot: updated.timeSlot,
-                status: updated.status,
-                serviceRequestId: updated.serviceRequestId || c.serviceRequestId,
-                serviceRequestNumber: updated.serviceRequestNumber || c.serviceRequestNumber,
-                history: (updated.history || []).map((h) => ({
-                  status: h.status,
-                  note: h.note,
-                  date: h.date,
-                })),
-              }
+              ...c,
+              assignedTech: updated.assignee && updated.assignee !== "Unassigned" ? updated.assignee : undefined,
+              assignedDate: updated.scheduledDate,
+              timeSlot: updated.timeSlot,
+              status: updated.status,
+              serviceRequestId: updated.serviceRequestId || c.serviceRequestId,
+              serviceRequestNumber: updated.serviceRequestNumber || c.serviceRequestNumber,
+              history: (updated.history || []).map((h) => ({
+                status: h.status,
+                note: h.note,
+                date: h.date,
+              })),
+            }
             : c
         )
       );
@@ -1614,8 +1656,7 @@ export function CustomerDetailPage() {
       }
 
       toast.success(
-        `Allocation & scheduling updated for ${displayTicketNumber}!${
-          updated.serviceRequestNumber ? ` (Linked SR: ${updated.serviceRequestNumber})` : ""
+        `Allocation & scheduling updated for ${displayTicketNumber}!${updated.serviceRequestNumber ? ` (Linked SR: ${updated.serviceRequestNumber})` : ""
         }`
       );
     } catch (err: unknown) {
@@ -1641,6 +1682,21 @@ export function CustomerDetailPage() {
   const [setupProduct, setSetupProduct] = useState<CustomerProduct | CustomerProductSummaryItem | null>(null);
   const [isSetupModalOpen, setIsSetupModalOpen] = useState(false);
   const [editServiceIntervalMonths, setEditServiceIntervalMonths] = useState<string>("none");
+  const [editNextServiceDateOpen, setEditNextServiceDateOpen] = useState(false);
+  const [expandedAmcIds, setExpandedAmcIds] = useState<Set<string>>(new Set());
+  const [isWarrantyDetailsExpanded, setIsWarrantyDetailsExpanded] = useState(false);
+  const [productDateHistory, setProductDateHistory] = useState<
+    Array<{
+      historyId: string;
+      serviceCategory: string;
+      previousDate: string | null;
+      newDate: string;
+      changeSource: string;
+      reason: string | null;
+      changedBy: string | null;
+      changedAt: number;
+    }>
+  >([]);
   const [editNextServiceDate, setEditNextServiceDate] = useState<string>("");
   const [isSavingTimeline, setIsSavingTimeline] = useState<boolean>(false);
 
@@ -1892,8 +1948,8 @@ export function CustomerDetailPage() {
       type: req.serviceCategory === "Customer Complaint"
         ? "Customer Complaint"
         : req.productName
-        ? `${req.serviceCategory} - ${req.productName} (${req.serviceType})`
-        : `${req.serviceCategory} (${req.serviceType})`,
+          ? `${req.serviceCategory} - ${req.productName} (${req.serviceType})`
+          : `${req.serviceCategory} (${req.serviceType})`,
       priority: req.priority,
       scheduled: `${req.scheduledDate} ${req.timeSlot}`,
       tech: req.technicianName || "Unassigned",
@@ -1917,13 +1973,83 @@ export function CustomerDetailPage() {
     return serviceList;
   }, [liveServiceRequests, serviceList, customer.name, customer.phone]);
 
-  const selectedProductAmc = useMemo(() => {
-    return getProductAmcSummary(
+  const selectedProductAmc = useMemo((): ProductAmcSummary => {
+    const fromContracts = getProductAmcSummary(
       selectedProductDetails?.id,
       customerAmcContracts,
-      selectedProductDetails?.serialNo || selectedProductDetails?.serialNumber
+      selectedProductDetails?.serialNo || selectedProductDetails?.serialNumber,
     );
-  }, [selectedProductDetails?.id, selectedProductDetails?.serialNo, selectedProductDetails?.serialNumber, customerAmcContracts]);
+    if (fromContracts.hasAmc) return fromContracts;
+
+    if (
+      selectedProductDetails &&
+      (selectedProductDetails.amcStatus || selectedProductDetails.amcContractNumber || selectedProductDetails.amcPlanName)
+    ) {
+      const totalVisits = Number(selectedProductDetails.amcTotalVisits ?? 0);
+      const completedVisits = Number(selectedProductDetails.amcCompletedVisits ?? 0);
+      const remainingVisits = Math.max(0, totalVisits - completedVisits);
+      const rawStatus = (selectedProductDetails.amcStatus || "Active") as ProductAmcSummary["status"];
+      const validityMonths = selectedProductDetails.amcValidityMonths ?? null;
+      const start = selectedProductDetails.amcStartDate || "";
+      const end = selectedProductDetails.amcEndDate || "";
+      const durationText =
+        validityMonths && validityMonths > 0
+          ? `${validityMonths} Months`
+          : start && end
+            ? `${Math.max(1, Math.round((new Date(end).getTime() - new Date(start).getTime()) / (1000 * 60 * 60 * 24 * 30)))} Months`
+            : "—";
+
+      const daysRemaining = end
+        ? Math.ceil((new Date(end).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+        : 0;
+
+      const syntheticLatest: CustomerAmcContractItem = {
+        amcContractId: selectedProductDetails.id,
+        organizationId: "",
+        contractNumber: selectedProductDetails.amcContractNumber || "—",
+        customerId: customer.id,
+        customerName: customer.name,
+        customerPhone: customer.phone || null,
+        customerProductId: selectedProductDetails.id,
+        productName: selectedProductDetails.name,
+        serialNumber: selectedProductDetails.serialNo || selectedProductDetails.serialNumber || null,
+        amcPlanId: "",
+        planName: selectedProductDetails.amcPlanName || "AMC Plan",
+        planCoverage: selectedProductDetails.amcPlanCoverage || null,
+        validityMonths: validityMonths ?? undefined,
+        invoiceId: null,
+        startDate: start,
+        endDate: end,
+        basePrice: 0,
+        taxAmount: 0,
+        discountAmount: 0,
+        grandTotal: 0,
+        amountPaid: 0,
+        balanceDue: 0,
+        totalVisits,
+        completedVisits,
+        visitsRatio: `${completedVisits}/${totalVisits}`,
+        daysRemaining,
+        status: rawStatus === "No AMC" ? "Active" : (rawStatus as CustomerAmcContractItem["status"]),
+        paymentMethod: null,
+        dueDate: null,
+        notes: null,
+        createdDate: 0,
+        updatedDate: 0,
+      };
+
+      return {
+        hasAmc: true,
+        latest: syntheticLatest,
+        history: [],
+        status: rawStatus,
+        remainingVisits,
+        durationText,
+      };
+    }
+
+    return fromContracts;
+  }, [selectedProductDetails, customerAmcContracts, customer.id, customer.name, customer.phone]);
 
   const [customerWarrantyList] = useState<any[]>(() => {
     if (typeof window === "undefined") return [];
@@ -2148,8 +2274,23 @@ export function CustomerDetailPage() {
       loadCustomerSpareParts();
     } else if (activeTab === "exchange" && !exchangeLoaded && !exchangeLoading) {
       loadExchangeTransactions();
-    } else if (activeTab === "amc" && !amcContractsLoaded && !amcContractsLoading && !isB2B) {
-      loadCustomerAmcContracts();
+    } else if (activeTab === "amc" && !isB2B) {
+      if (!amcContractsLoaded && !amcContractsLoading) {
+        loadCustomerAmcContracts();
+      }
+      if (!serviceRequestsLoaded && !serviceRequestsLoading) {
+        loadCustomerServiceRequests();
+      }
+      if (!productsLoaded && !productsLoading) {
+        loadCustomerProducts();
+      }
+    } else if (activeTab === "warranty" && !isB2B) {
+      if (!serviceRequestsLoaded && !serviceRequestsLoading) {
+        loadCustomerServiceRequests();
+      }
+      if (!productsLoaded && !productsLoading) {
+        loadCustomerProducts();
+      }
     } else if (activeTab === "services" && !serviceRequestsLoaded && !serviceRequestsLoading && !isB2B) {
       loadCustomerServiceRequests();
     } else if (activeTab === "complaints" && !complaintsLoaded && !complaintsLoading && !isB2B) {
@@ -2784,10 +2925,10 @@ export function CustomerDetailPage() {
         const queryId =
           type === "amc"
             ? (target as CustomerAmcContractItem).invoiceNumber ||
-              (target as CustomerAmcContractItem).invoiceId ||
-              (target as CustomerAmcContractItem).contractNumber
+            (target as CustomerAmcContractItem).invoiceId ||
+            (target as CustomerAmcContractItem).contractNumber
             : (target as CustomerInvoiceViewModel).rawInvoiceId ||
-              (target as CustomerInvoiceViewModel).id;
+            (target as CustomerInvoiceViewModel).id;
 
         if (queryId && queryId !== "—") {
           const directOrder = await salesService.getOrderById(queryId);
@@ -3687,7 +3828,7 @@ export function CustomerDetailPage() {
                             : undefined
                         }
                       >
-                        {customer.customerType || customer.type || "Corporate"}
+                        {customer.customerType || customer.type || (isB2B ? "B2B Commercial" : "—")}
                       </span>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
@@ -3718,7 +3859,7 @@ export function CustomerDetailPage() {
                               : undefined
                           }
                         >
-                          {customer.customerType || customer.type || "Corporate"}
+                          {customer.customerType || customer.type || (isB2B ? "B2B Commercial" : "—")}
                         </span>
                       </div>
                       <div className="flex items-center justify-between">
@@ -3731,7 +3872,7 @@ export function CustomerDetailPage() {
                               : undefined
                           }
                         >
-                          {customer.customerCategory || "Standard Category"}
+                          {customer.customerCategory || "—"}
                         </span>
                       </div>
                       {customer.customerTag && (
@@ -3839,60 +3980,84 @@ export function CustomerDetailPage() {
                   )}
                 </Card>
 
-                {/* 6. Upcoming Service Schedule */}
-                <Card className="border-border/70 shadow-[var(--shadow-elegant)] overflow-hidden transition-all">
-                  <div
-                    className={cn(
-                      "flex items-center justify-between p-3.5 select-none cursor-pointer transition-colors hover:bg-muted/40",
-                      !collapsedSections.upcoming ? "border-b border-border/50 bg-muted/10" : ""
-                    )}
-                    onClick={() => toggleSection("upcoming")}
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <div className="h-7 w-7 rounded-md bg-primary/10 text-primary grid place-items-center shrink-0">
-                        <CalendarClock className="h-4 w-4" />
-                      </div>
-                      <span className="font-semibold text-sm text-foreground truncate">
-                        Upcoming Service Schedule
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <Badge variant="outline" className="text-[10px] px-1.5 py-0 text-muted-foreground hidden sm:inline-flex">
-                        3 Scheduled
-                      </Badge>
-                      <button
-                        type="button"
-                        className="p-1 rounded-md text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-                        aria-label={collapsedSections.upcoming ? "Expand Upcoming Schedule" : "Collapse Upcoming Schedule"}
+                {/* 6. Upcoming Service Schedule (Derived from live products/services — no dummy items) */}
+                {(() => {
+                  const upcomingProductServices = (productList || [])
+                    .filter((p) => Boolean(p.nextServiceDate))
+                    .map((p) => ({
+                      icon: CalendarClock,
+                      text: `${p.name || "Product"} · Next service ${formatDisplayDate(p.nextServiceDate)}`,
+                      tone: "info" as const,
+                    }));
+                  const hasPendingInvoices = Number(overviewData?.pendingInvoicesCount ?? pendingInvoicesCount ?? 0) > 0;
+                  const scheduleEntries = [
+                    ...upcomingProductServices,
+                    ...(hasPendingInvoices
+                      ? [{
+                          icon: Receipt,
+                          text: `${overviewData?.pendingInvoicesCount ?? pendingInvoicesCount} Pending invoice(s) awaiting payment`,
+                          tone: "warning" as const,
+                        }]
+                      : []),
+                  ];
+                  return (
+                    <Card className="border-border/70 shadow-[var(--shadow-elegant)] overflow-hidden transition-all">
+                      <div
+                        className={cn(
+                          "flex items-center justify-between p-3.5 select-none cursor-pointer transition-colors hover:bg-muted/40",
+                          !collapsedSections.upcoming ? "border-b border-border/50 bg-muted/10" : ""
+                        )}
+                        onClick={() => toggleSection("upcoming")}
                       >
-                        <ChevronDown
-                          className={cn(
-                            "h-4 w-4 text-muted-foreground transition-transform duration-200",
-                            !collapsedSections.upcoming && "rotate-180"
-                          )}
-                        />
-                      </button>
-                    </div>
-                  </div>
-
-                  {!collapsedSections.upcoming && (
-                    <CardContent className="space-y-2 text-sm p-3.5 pt-3 animate-in fade-in-50 duration-200">
-                      {[
-                        { icon: CalendarClock, text: "AMC visit · Scheduled", tone: "info" },
-                        { icon: Receipt, text: "Pending invoice clearance window", tone: "warning" },
-                        { icon: ShieldCheck, text: "Annual contract renewal check", tone: "primary" },
-                      ].map((u, i) => (
-                        <div
-                          key={i}
-                          className={`flex items-center gap-2 rounded-md p-2 ${toneBg[u.tone]}`}
-                        >
-                          <u.icon className="h-4 w-4" />
-                          <span className="text-xs font-medium">{u.text}</span>
+                        <div className="flex items-center gap-2 min-w-0">
+                          <div className="h-7 w-7 rounded-md bg-primary/10 text-primary grid place-items-center shrink-0">
+                            <CalendarClock className="h-4 w-4" />
+                          </div>
+                          <span className="font-semibold text-sm text-foreground truncate">
+                            Upcoming Service Schedule
+                          </span>
                         </div>
-                      ))}
-                    </CardContent>
-                  )}
-                </Card>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <Badge variant="outline" className="text-[10px] px-1.5 py-0 text-muted-foreground hidden sm:inline-flex">
+                            {scheduleEntries.length} Scheduled
+                          </Badge>
+                          <button
+                            type="button"
+                            className="p-1 rounded-md text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                            aria-label={collapsedSections.upcoming ? "Expand Upcoming Schedule" : "Collapse Upcoming Schedule"}
+                          >
+                            <ChevronDown
+                              className={cn(
+                                "h-4 w-4 text-muted-foreground transition-transform duration-200",
+                                !collapsedSections.upcoming && "rotate-180"
+                              )}
+                            />
+                          </button>
+                        </div>
+                      </div>
+
+                      {!collapsedSections.upcoming && (
+                        <CardContent className="space-y-2 text-sm p-3.5 pt-3 animate-in fade-in-50 duration-200">
+                          {scheduleEntries.length === 0 ? (
+                            <p className="text-xs text-muted-foreground py-2 text-center">
+                              No upcoming scheduled services or pending reminders.
+                            </p>
+                          ) : (
+                            scheduleEntries.map((u, i) => (
+                              <div
+                                key={i}
+                                className={`flex items-center gap-2 rounded-md p-2 ${toneBg[u.tone]}`}
+                              >
+                                <u.icon className="h-4 w-4 shrink-0" />
+                                <span className="text-xs font-medium">{u.text}</span>
+                              </div>
+                            ))
+                          )}
+                        </CardContent>
+                      )}
+                    </Card>
+                  );
+                })()}
               </div>
             </div>
           </TabsContent>
@@ -3964,22 +4129,46 @@ export function CustomerDetailPage() {
 
                     const prodAmc = p.amcStatus
                       ? {
-                          hasAmc: true,
-                          status: p.amcStatus,
-                          latest: {
-                            planCoverage: p.amcPlanCoverage || undefined,
-                            planName: p.amcPlanName || undefined,
-                          },
-                        }
+                        hasAmc: true,
+                        status: p.amcStatus,
+                        latest: {
+                          planCoverage: p.amcPlanCoverage || undefined,
+                          planName: p.amcPlanName || undefined,
+                        },
+                      }
                       : getProductAmcSummary(p.id, customerAmcContracts, pSerialNo);
+
+                    const hasNoWarranty =
+                      p.warranty === "No Warranty" ||
+                      p.warrantyTimeline === "No Warranty" ||
+                      p.warrantyTimeline === "None" ||
+                      pWarrantyEndDate === "—";
+                    const warrantyEndParsed = !hasNoWarranty ? new Date(pWarrantyEndDate) : null;
+                    if (warrantyEndParsed && !isNaN(warrantyEndParsed.getTime())) {
+                      warrantyEndParsed.setHours(23, 59, 59, 999);
+                    }
+                    const cardWarrantyStatus: "Active" | "Expired" | "No Warranty" =
+                      hasNoWarranty || !warrantyEndParsed || isNaN(warrantyEndParsed.getTime())
+                        ? "No Warranty"
+                        : warrantyEndParsed.getTime() >= Date.now()
+                          ? "Active"
+                          : "Expired";
 
                     const serviceOnType = prodAmc.hasAmc
                       ? (prodAmc.latest?.planCoverage || `AMC • ${prodAmc.latest?.planName || prodAmc.status}`)
-                      : (pWarrantyEndDate !== "—" ? "Warranty Coverage" : "Paid Service");
+                      : (cardWarrantyStatus === "Active"
+                        ? "Warranty Active"
+                        : cardWarrantyStatus === "Expired"
+                          ? "Warranty Expired"
+                          : "Paid Service");
 
                     const serviceBadgeText = prodAmc.hasAmc
                       ? `AMC • ${prodAmc.status.toUpperCase()}`
-                      : (pWarrantyEndDate !== "—" ? `WARRANTY • ${formatDate(pWarrantyEndDate).toUpperCase()}` : "PAID SERVICE");
+                      : cardWarrantyStatus === "Active"
+                        ? `WARRANTY ACTIVE`
+                        : cardWarrantyStatus === "Expired"
+                          ? `WARRANTY EXPIRED`
+                          : "PAID";
 
                     return (
                       <Card key={i} className="overflow-hidden border border-border/70 shadow-[var(--shadow-elegant)] flex flex-col bg-card hover:shadow-md transition-shadow">
@@ -3990,49 +4179,6 @@ export function CustomerDetailPage() {
                           ) : (
                             <Package className="h-10 w-10 text-muted-foreground/40" />
                           )}
-
-                          {/* Setup Status overlay (Top Left) */}
-                          <div className="absolute top-3 left-3 flex items-center gap-1.5">
-                            <span className={cn(
-                              "inline-flex items-center text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full border shadow-sm backdrop-blur-xs",
-                              setupStatus === "Pending Setup" && "bg-amber-500/20 text-amber-800 dark:text-amber-200 border-amber-500/40",
-                              setupStatus === "Pending Installation" && "bg-sky-500/20 text-sky-800 dark:text-sky-200 border-sky-500/40",
-                              setupStatus === "Pending Registration" && "bg-purple-500/20 text-purple-800 dark:text-purple-200 border-purple-500/40",
-                              (setupStatus === "Completed" || setupStatus === "Active") && "bg-emerald-500/20 text-emerald-800 dark:text-emerald-200 border-emerald-500/40"
-                            )}>
-                              {setupStatus}
-                            </span>
-                          </div>
-
-                          {/* Status Badge overlay (Top Right) */}
-                          <div className="absolute top-3 right-3 flex items-center gap-1.5">
-                            {p.productType === "existing" ? (
-                              <span className="inline-flex items-center text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full border bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30 shadow-sm">
-                                Existing Brand
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full border bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30 shadow-sm">
-                                Catalog
-                              </span>
-                            )}
-                            {prodAmc.hasAmc ? (
-                              <span className={cn(
-                                "inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full border shadow-sm backdrop-blur-xs",
-                                prodAmc.status === "Active" && "bg-emerald-500/20 text-emerald-800 dark:text-emerald-200 border-emerald-500/40",
-                                prodAmc.status === "Expiring" && "bg-amber-500/20 text-amber-800 dark:text-amber-200 border-amber-500/40",
-                                prodAmc.status === "Expired" && "bg-destructive/20 text-destructive border-destructive/40",
-                                prodAmc.status === "Upcoming" && "bg-sky-500/20 text-sky-800 dark:text-sky-200 border-sky-500/40",
-                                prodAmc.status === "Cancelled" && "bg-muted text-muted-foreground border-border"
-                              )}>
-                                <ShieldCheck className="h-3 w-3 shrink-0" />
-                                AMC • {prodAmc.status}
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full border shadow-sm bg-muted/80 text-muted-foreground border-border">
-                                No AMC
-                              </span>
-                            )}
-                          </div>
                         </div>
 
                         {/* Content Card Body */}
@@ -4124,18 +4270,25 @@ export function CustomerDetailPage() {
                                   "inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded uppercase border",
                                   prodAmc.hasAmc
                                     ? (prodAmc.status === "Active"
-                                        ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
-                                        : prodAmc.status === "Expiring"
-                                          ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30"
-                                          : prodAmc.status === "Expired"
-                                            ? "bg-destructive/15 text-destructive border-destructive/20"
-                                            : "bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30")
-                                    : (serviceBadgeText === "NO AMC"
-                                        ? "bg-muted text-muted-foreground border-border"
-                                        : "bg-primary/10 text-primary border-primary/20")
+                                      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                                      : prodAmc.status === "Expiring"
+                                        ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                                        : prodAmc.status === "Expired"
+                                          ? "bg-destructive/15 text-destructive border-destructive/20"
+                                          : "bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30")
+                                    : cardWarrantyStatus === "Active"
+                                      ? "bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30"
+                                      : cardWarrantyStatus === "Expired"
+                                        ? "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30"
+                                        : "bg-violet-500/15 text-violet-700 dark:text-violet-300 border-violet-500/30"
                                 )}>
                                   {serviceBadgeText}
                                 </span>
+                                {!prodAmc.hasAmc && cardWarrantyStatus === "No Warranty" && (
+                                  <span className="ml-1.5 inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded uppercase border bg-muted text-muted-foreground border-border">
+                                    No Warranty
+                                  </span>
+                                )}
                               </div>
                             </div>
                           </div>
@@ -4150,7 +4303,7 @@ export function CustomerDetailPage() {
                                   onClick={() => openProductSetupModal(p.raw)}
                                 >
                                   <Settings className="h-3.5 w-3.5" />
-                                  Complete Setup
+                                  Complete Installation
                                 </Button>
                                 <Button
                                   variant="outline"
@@ -5050,8 +5203,8 @@ export function CustomerDetailPage() {
                                           cnNote.status === "Refund Issued"
                                           ? "success"
                                           : cnNote.status === "Adjusted" ||
-                                              cnNote.status === "Partially Refunded" ||
-                                              cnNote.status === "Partially Settled"
+                                            cnNote.status === "Partially Refunded" ||
+                                            cnNote.status === "Partially Settled"
                                             ? "warning"
                                             : cnNote.status === "Cancelled"
                                               ? "destructive"
@@ -5436,14 +5589,14 @@ export function CustomerDetailPage() {
               editingCreditNote
                 ? null
                 : {
-                    id: customer.id,
-                    name: customer.name,
-                    phone: customer.phone,
-                    email: customer.email,
-                    city: customer.city,
-                    gstin: customer.gstin,
-                    address: customer.address,
-                  }
+                  id: customer.id,
+                  name: customer.name,
+                  phone: customer.phone,
+                  email: customer.email,
+                  city: customer.city,
+                  gstin: customer.gstin,
+                  address: customer.address,
+                }
             }
             onSave={() => {
               void loadCustomerCreditNotes();
@@ -6256,7 +6409,7 @@ export function CustomerDetailPage() {
                                 {p.warrantyMonths && (
                                   <span className="text-[10px] text-muted-foreground flex items-center gap-1 font-medium">
                                     <ShieldCheck className="h-3 w-3 text-emerald-600" />
-                                    {p.warrantyMonths} Mo Warranty
+                                    {p.warrantyMonths} Mo Replacement
                                   </span>
                                 )}
                                 {p.invoiceNumber && (
@@ -6749,169 +6902,300 @@ export function CustomerDetailPage() {
             </TabsContent>
           )}
 
-          {/* AMC Contracts Tab */}
+          {/* AMC Contracts Tab (Card-based with Collapsible Completed Services) */}
           {!isB2B && (
-            <TabsContent value="amc" className="mt-4">
-              <Card className="border-border/70 shadow-xs">
-                <div className="p-4 border-b flex justify-between items-center bg-muted/10">
-                  <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-                    <ShieldCheck className="h-4.5 w-4.5 text-primary" />
-                    Active SLA Contracts History
+            <TabsContent value="amc" className="mt-4 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-card px-4 py-3 shadow-2xs">
+                <div>
+                  <h3 className="text-sm font-bold text-foreground flex items-center gap-1.5">
+                    <ShieldCheck className="h-4 w-4 text-primary" />
+                    AMC Plans &amp; Service Tracking
                   </h3>
-                  <Button
-                    size="sm"
-                    onClick={() => handleAddNewAmcForCustomer()}
-                    className="cursor-pointer gap-1.5 text-xs font-bold"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    New AMC
-                  </Button>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Expand any AMC card to inspect completed service history.
+                  </p>
                 </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground">
-                        <th className="px-4 py-2.5 font-medium">Contract ID</th>
-                        <th className="px-4 py-2.5 font-medium">Plan Level</th>
-                        <th className="px-4 py-2.5 font-medium">Covered Product</th>
-                        <th className="px-4 py-2.5 font-medium">Start Date</th>
-                        <th className="px-4 py-2.5 font-medium">Expiry Date</th>
-                        <th className="px-4 py-2.5 font-medium text-right">Value</th>
-                        <th className="px-4 py-2.5 font-medium">Status</th>
-                        <th className="px-4 py-2.5 font-medium text-center">Action</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {customerAmcContracts.map((a, i: number) => (
-                        <tr key={a.amcContractId || a.contractNumber || i} className="border-b last:border-0 hover:bg-muted/10">
-                          <td className="px-4 py-3 font-mono text-primary font-bold">{a.contractNumber}</td>
-                          <td className="px-4 py-3 font-bold text-slate-900">{a.planName || "Standard AMC"}</td>
-                          <td className="px-4 py-3 text-slate-600">{a.productName || "—"}</td>
-                          <td className="px-4 py-3">{a.startDate}</td>
-                          <td className="px-4 py-3">{a.endDate}</td>
-                          <td className="px-4 py-3 font-extrabold text-slate-800 text-right">
-                            ₹{Number(a.grandTotal ?? 0).toLocaleString("en-IN")}
-                          </td>
-                          <td className="px-4 py-3">
-                            <StatusBadge
-                              tone={
-                                a.status === "Active"
-                                  ? "success"
-                                  : a.status === "Expiring"
-                                    ? "warning"
-                                    : "destructive"
-                              }
-                            >
-                              {a.status}
-                            </StatusBadge>
-                          </td>
-                          <td className="px-4 py-3 text-center">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleViewSalesInvoice(a, "amc")}
-                              className="h-8 w-8 p-0 hover:bg-muted rounded-full cursor-pointer"
-                              title="View AMC Sales Invoice"
-                            >
-                              <Receipt className="h-4 w-4 text-emerald-600" />
-                            </Button>
-                          </td>
-                        </tr>
-                      ))}
-                      {customerAmcContracts.length === 0 && (
-                        <tr>
-                          <td colSpan={8} className="p-10 text-center text-muted-foreground italic">
-                            {amcContractsLoading ? "Loading AMC contracts..." : "No AMC contracts registered for this customer."}
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </Card>
+                <Button
+                  size="sm"
+                  onClick={() => handleAddNewAmcForCustomer()}
+                  className="cursor-pointer gap-1.5 text-xs font-bold"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  New AMC
+                </Button>
+              </div>
 
-              {/* AMC Services List Table */}
-              <Card className="border-border/70 shadow-xs mt-4">
-                <div className="p-4 border-b flex justify-between items-center bg-muted/10">
-                  <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-                    <Activity className="h-4.5 w-4.5 text-primary" />
-                    Services Covered Under AMC Contract
-                  </h3>
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground">
-                        <th className="px-4 py-2.5 font-medium">Service ID</th>
-                        <th className="px-4 py-2.5 font-medium">Service Details</th>
-                        <th className="px-4 py-2.5 font-medium">Date of Service</th>
-                        <th className="px-4 py-2.5 font-medium">Technician</th>
-                        <th className="px-4 py-2.5 font-medium">Status</th>
-                        <th className="px-4 py-2.5 font-medium text-center">Action</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {amcServices.map((s, i: number) => (
-                        <tr key={i} className="border-b last:border-0 hover:bg-muted/10">
-                          <td className="px-4 py-3 font-mono text-primary font-bold">{s.id}</td>
-                          <td className="px-4 py-3">
-                            <span className="font-semibold text-slate-900 block">{s.type}</span>
-                            <span className="text-xs text-muted-foreground block truncate max-w-[250px]" title={s.remarks}>
-                              {s.remarks || "No additional logs available."}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3 text-muted-foreground">{s.scheduled}</td>
-                          <td className="px-4 py-3 font-medium">{s.tech || "—"}</td>
-                          <td className="px-4 py-3">
-                            <StatusBadge
-                              tone={
-                                s.status === "Completed"
-                                  ? "success"
-                                  : s.status === "In Progress"
-                                    ? "info"
-                                    : s.status === "Assigned"
-                                      ? "primary"
-                                      : s.status === "Cancelled"
-                                        ? "destructive"
-                                        : s.status === "Pending" || s.status === "Scheduled"
-                                          ? "muted"
-                                          : "warning"
-                              }
-                            >
-                              {s.status}
-                            </StatusBadge>
-                          </td>
-                          <td className="px-4 py-3 text-center">
+              {amcContractsLoading ? (
+                <Card className="border-border/70 p-10 text-center text-xs text-muted-foreground">
+                  <Loader2 className="h-5 w-5 animate-spin mx-auto mb-2 text-primary" />
+                  Loading AMC contracts...
+                </Card>
+              ) : customerAmcContracts.length === 0 ? (
+                <Card className="border-border/70 p-10 text-center text-xs text-muted-foreground italic">
+                  No AMC contracts registered for this customer.
+                </Card>
+              ) : (
+                <div className="space-y-4">
+                  {customerAmcContracts.map((a, i: number) => {
+                    const cardKey = a.amcContractId || a.contractNumber || String(i);
+                    const isExpanded = expandedAmcIds.has(cardKey);
+                    const matchedProd = productList.find(
+                      (p) => p.id === a.customerProductId || (a.productName && p.name === a.productName),
+                    );
+                    const effectiveNextDate =
+                      a.nextServiceDate || matchedProd?.nextServiceDate || null;
+
+                    const amcCompletedList = liveServiceRequests.filter((r) => {
+                      const matchesProd =
+                        (a.customerProductId && r.customerProductId === a.customerProductId) ||
+                        (a.productName && r.productName === a.productName);
+                      const isAmcCat = (r.serviceCategory || "").toLowerCase().includes("amc");
+                      const isRelevantStatus =
+                        r.status === "Completed" ||
+                        r.approvalStatus === "pending" ||
+                        r.approvalStatus === "rejected";
+                      return matchesProd && isAmcCat && isRelevantStatus;
+                    });
+
+                    const includedCount = Number(a.totalVisits ?? 0);
+                    const completedCount = Math.max(
+                      Number(a.completedVisits ?? 0),
+                      amcCompletedList.filter(
+                        (r) => r.status === "Completed" && r.approvalStatus !== "rejected",
+                      ).length,
+                    );
+                    const remainingCount = Math.max(0, includedCount - completedCount);
+
+                    return (
+                      <Card key={cardKey} className="border-border/70 shadow-xs overflow-hidden">
+                        <div className="p-4 space-y-4">
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-mono text-xs font-bold text-primary bg-primary/10 px-2 py-0.5 rounded">
+                                  {a.contractNumber}
+                                </span>
+                                <h4 className="text-sm font-bold text-foreground">
+                                  {a.planName || "Standard AMC"}
+                                </h4>
+                                <StatusBadge
+                                  tone={
+                                    a.status === "Active"
+                                      ? "success"
+                                      : a.status === "Expiring"
+                                        ? "warning"
+                                        : a.status === "Scheduled"
+                                          ? "info"
+                                          : "destructive"
+                                  }
+                                >
+                                  {a.status}
+                                </StatusBadge>
+                              </div>
+                              <p className="text-xs text-muted-foreground mt-1">
+                                Covered Product: <span className="font-semibold text-foreground">{a.productName || "—"}</span>
+                                {a.planCoverage ? ` · ${a.planCoverage}` : ""}
+                              </p>
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              <span className="text-sm font-extrabold text-foreground">
+                                ₹{Number(a.grandTotal ?? 0).toLocaleString("en-IN")}
+                              </span>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => handleViewSalesInvoice(a, "amc")}
+                                className="h-8 gap-1.5 text-xs font-semibold cursor-pointer"
+                                title="View AMC Sales Invoice"
+                              >
+                                <Receipt className="h-3.5 w-3.5 text-emerald-600" />
+                                Invoice
+                              </Button>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 rounded-xl border border-border/60 bg-muted/25 p-3 text-xs">
+                            <div>
+                              <span className="text-[10px] font-semibold text-muted-foreground block uppercase">
+                                AMC Start
+                              </span>
+                              <span className="font-bold text-foreground block mt-0.5">
+                                {formatDate(a.startDate)}
+                              </span>
+                            </div>
+                            <div>
+                              <span className="text-[10px] font-semibold text-muted-foreground block uppercase">
+                                AMC End
+                              </span>
+                              <span className="font-bold text-foreground block mt-0.5">
+                                {formatDate(a.endDate)}
+                              </span>
+                            </div>
+                            <div>
+                              <span className="text-[10px] font-semibold text-muted-foreground block uppercase">
+                                Included Services
+                              </span>
+                              <span className="font-bold text-foreground block mt-0.5">
+                                {includedCount}
+                              </span>
+                            </div>
+                            <div>
+                              <span className="text-[10px] font-semibold text-muted-foreground block uppercase">
+                                Completed Services
+                              </span>
+                              <span className="font-bold text-primary block mt-0.5">
+                                {completedCount}
+                              </span>
+                            </div>
+                            <div>
+                              <span className="text-[10px] font-semibold text-muted-foreground block uppercase">
+                                Remaining
+                              </span>
+                              <span className="font-bold text-muted-foreground block mt-0.5">
+                                {remainingCount}
+                              </span>
+                            </div>
+                            <div>
+                              <span className="text-[10px] font-semibold text-muted-foreground block uppercase">
+                                Next Service Date
+                              </span>
+                              <span className="font-bold text-primary block mt-0.5">
+                                {effectiveNextDate ? formatDate(effectiveNextDate) : "No Next Date"}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-between pt-1">
                             <Button
+                              type="button"
                               variant="ghost"
                               size="sm"
-                              onClick={() => setSelectedServiceDetailsPopup(s)}
-                              className="h-8 w-8 p-0 hover:bg-muted rounded-full cursor-pointer"
-                              title="View Service Details"
+                              onClick={() =>
+                                setExpandedAmcIds((prev) => {
+                                  const next = new Set(prev);
+                                  if (next.has(cardKey)) next.delete(cardKey);
+                                  else next.add(cardKey);
+                                  return next;
+                                })
+                              }
+                              className="h-8 px-2.5 text-xs font-semibold text-primary hover:bg-primary/5 cursor-pointer gap-1.5"
                             >
-                              <Eye className="h-4 w-4 text-primary" />
+                              {isExpanded ? (
+                                <ChevronUp className="h-4 w-4" />
+                              ) : (
+                                <ChevronDown className="h-4 w-4" />
+                              )}
+                              Completed Services ({amcCompletedList.length})
                             </Button>
-                          </td>
-                        </tr>
-                      ))}
-                      {amcServices.length === 0 && (
-                        <tr>
-                          <td colSpan={6} className="p-10 text-center text-muted-foreground italic">
-                            No services found covered under AMC.
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
+                          </div>
+                        </div>
+
+                        {isExpanded && (
+                          <div className="border-t border-border/60 bg-muted/15 p-4 space-y-2.5">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">
+                              Completed Service History
+                            </span>
+                            {amcCompletedList.length === 0 ? (
+                              <p className="text-xs text-muted-foreground italic py-2">
+                                No completed AMC services recorded yet.
+                              </p>
+                            ) : (
+                              <div className="space-y-2">
+                                {amcCompletedList.map((sr) => (
+                                  <div
+                                    key={sr.serviceRequestId}
+                                    className="rounded-lg border border-border/60 bg-background p-3 text-xs flex flex-wrap items-start justify-between gap-3"
+                                  >
+                                    <div className="space-y-1 min-w-0">
+                                      <div className="flex flex-wrap items-center gap-2">
+                                        <span className="font-mono font-bold text-primary">
+                                          {sr.requestNumber}
+                                        </span>
+                                        <span className="font-semibold text-foreground">
+                                          {sr.serviceCategory}
+                                        </span>
+                                        <StatusBadge
+                                          tone={
+                                            sr.approvalStatus === "rejected"
+                                              ? "destructive"
+                                              : sr.approvalStatus === "pending"
+                                                ? "warning"
+                                                : "success"
+                                          }
+                                        >
+                                          {sr.approvalStatus === "rejected"
+                                            ? "Rejected"
+                                            : sr.approvalStatus === "pending"
+                                              ? "Pending Approval"
+                                              : "Approved"}
+                                        </StatusBadge>
+                                      </div>
+                                      <p className="text-[11px] text-muted-foreground">
+                                        Service Date: <strong className="text-foreground">{formatDate(sr.completedDate || sr.scheduledDate)}</strong>
+                                        {" · "}Staff: <strong className="text-foreground">{sr.technicianName || "—"}</strong>
+                                        {sr.closedBy ? (
+                                          <>
+                                            {" · "}Approved By: <strong className="text-foreground">{sr.closedBy}</strong>
+                                          </>
+                                        ) : null}
+                                        {sr.closureTimestamp ? ` (${formatDate(new Date(sr.closureTimestamp).toISOString())})` : ""}
+                                        {sr.nextServiceDate ? (
+                                          <>
+                                            {" · "}Next Date Set:{" "}
+                                            <strong className="text-primary">
+                                              {formatDate(sr.nextServiceDate)}
+                                            </strong>
+                                          </>
+                                        ) : null}
+                                      </p>
+                                      {sr.completionNotes && (
+                                        <p className="text-[11px] text-muted-foreground italic">
+                                          {sr.completionNotes}
+                                        </p>
+                                      )}
+                                    </div>
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      onClick={() =>
+                                        setSelectedServiceDetailsPopup({
+                                          id: sr.requestNumber,
+                                          type: sr.serviceCategory,
+                                          scheduled: sr.scheduledDate,
+                                          tech: sr.technicianName || "—",
+                                          status: sr.status,
+                                          remarks: sr.completionNotes || sr.complaintRemarks || "",
+                                        })
+                                      }
+                                      className="h-7 w-7 p-0 rounded-full hover:bg-muted shrink-0 cursor-pointer"
+                                      title="View Service Details"
+                                    >
+                                      <Eye className="h-3.5 w-3.5 text-primary" />
+                                    </Button>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </Card>
+                    );
+                  })}
                 </div>
-              </Card>
+              )}
             </TabsContent>
           )}
 
           {/* Warranty History Tab */}
           {!isB2B && (
             <TabsContent value="warranty" className="mt-4">
-              <CustomerWarrantyTab customerId={customer.id} customerName={customer.name} />
+              <CustomerWarrantyTab
+                customerId={customer.id}
+                customerName={customer.name}
+                products={productList}
+                serviceRequests={liveServiceRequests}
+              />
             </TabsContent>
           )}
 
@@ -7360,7 +7644,7 @@ export function CustomerDetailPage() {
                                                           onValueChange={(val) => handleUpdateInlineField(cmp.id, "agent", val)}
                                                         >
                                                           <SelectTrigger disabled={savingAllocationId === cmp.id} className={cn("h-8 text-xs bg-background disabled:opacity-60", isAgentMissing && "border-amber-400 focus:ring-amber-400 ring-1 ring-amber-400/30"
-                                                            )}
+                                                          )}
                                                           >
                                                             <SelectValue placeholder="Select Agent" />
                                                           </SelectTrigger>
@@ -7413,7 +7697,7 @@ export function CustomerDetailPage() {
                                                           onValueChange={(val) => handleUpdateInlineField(cmp.id, "timeSlot", val)}
                                                         >
                                                           <SelectTrigger disabled={savingAllocationId === cmp.id} className={cn("h-8 text-xs bg-background disabled:opacity-60", isTimeSlotMissing && "border-amber-400 focus:ring-amber-400 ring-1 ring-amber-400/30"
-                                                            )}
+                                                          )}
                                                           >
                                                             <SelectValue placeholder="Select Time Slot" />
                                                           </SelectTrigger>
@@ -8220,10 +8504,12 @@ export function CustomerDetailPage() {
                           <SelectValue placeholder="Status" />
                         </SelectTrigger>
                         <SelectContent>
+                          <SelectItem value="Included with Product">Included with Product</SelectItem>
                           <SelectItem value="Installed">Installed</SelectItem>
                           <SelectItem value="Upcoming Due">Upcoming Due</SelectItem>
                           <SelectItem value="Due for Replacement">Due for Replacement</SelectItem>
                           <SelectItem value="Overdue">Overdue</SelectItem>
+                          <SelectItem value="Follow-up Pending">Follow-up Pending</SelectItem>
                           <SelectItem value="Replacement Completed">Replacement Completed</SelectItem>
                         </SelectContent>
                       </Select>
@@ -8397,62 +8683,62 @@ export function CustomerDetailPage() {
                       </Button>
                     </div>
                   ) : (
-                  <table className="w-full text-sm min-w-[700px]">
-                    <thead>
-                      <tr className="border-b bg-muted/40 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                        <th className="px-4 py-3">Date</th>
-                        <th className="px-4 py-3">Reference #</th>
-                        <th className="px-4 py-3">Description</th>
-                        <th className="px-4 py-3 text-right text-rose-600">Debit (Charges)</th>
-                        <th className="px-4 py-3 text-right text-emerald-600">Credit (Payments)</th>
-                        <th className="px-4 py-3 text-right">Running Balance</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredLedgerRows.map((r: LedgerRow, idx: number) => (
-                        <tr key={idx} className="border-b last:border-0 align-middle hover:bg-muted/10">
-                          <td className="px-4 py-3 text-xs text-muted-foreground">{r.date}</td>
-                          <td className="px-4 py-3 font-mono text-xs font-bold text-primary">
-                            {r.ref.startsWith('REC-') ? (
-                              <button
-                                type="button"
-                                className="inline-flex items-center gap-1 hover:underline text-primary cursor-pointer font-bold"
-                                onClick={() => setActiveReceiptNumber(r.ref)}
-                                title="Click to view payment receipt voucher"
-                              >
-                                <Receipt className="h-3 w-3" />
-                                {r.ref}
-                              </button>
-                            ) : r.ref.startsWith('CN-') ? (
-                              <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-bold">
-                                <ReceiptText className="h-3 w-3" />
-                                {r.ref}
-                              </span>
-                            ) : (
-                              r.ref
-                            )}
-                          </td>
-                          <td className="px-4 py-3 text-xs text-foreground/80 truncate max-w-[240px]">{r.description}</td>
-                          <td className="px-4 py-3 text-right font-bold text-rose-600">
-                            {r.debit > 0 ? `₹${Number(r.debit || 0).toLocaleString("en-IN")}` : "—"}
-                          </td>
-                          <td className="px-4 py-3 text-right font-bold text-emerald-600">
-                            {r.credit > 0 ? `₹${Number(r.credit || 0).toLocaleString("en-IN")}` : "—"}
-                          </td>
-                          <td className="px-4 py-3 text-right font-extrabold text-foreground">
-                            ₹{Number(r.runningBalance || 0).toLocaleString("en-IN")}
-                          </td>
+                    <table className="w-full text-sm min-w-[700px]">
+                      <thead>
+                        <tr className="border-b bg-muted/40 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                          <th className="px-4 py-3">Date</th>
+                          <th className="px-4 py-3">Reference #</th>
+                          <th className="px-4 py-3">Description</th>
+                          <th className="px-4 py-3 text-right text-rose-600">Debit (Charges)</th>
+                          <th className="px-4 py-3 text-right text-emerald-600">Credit (Payments)</th>
+                          <th className="px-4 py-3 text-right">Running Balance</th>
                         </tr>
-                      ))}
-                      {filteredLedgerRows.length === 0 && (
-                        <tr>
-                          <td colSpan={6} className="p-10 text-center text-muted-foreground italic">
-                            No ledger transactions logged for the selected period.
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        {filteredLedgerRows.map((r: LedgerRow, idx: number) => (
+                          <tr key={idx} className="border-b last:border-0 align-middle hover:bg-muted/10">
+                            <td className="px-4 py-3 text-xs text-muted-foreground">{r.date}</td>
+                            <td className="px-4 py-3 font-mono text-xs font-bold text-primary">
+                              {r.ref.startsWith('REC-') ? (
+                                <button
+                                  type="button"
+                                  className="inline-flex items-center gap-1 hover:underline text-primary cursor-pointer font-bold"
+                                  onClick={() => setActiveReceiptNumber(r.ref)}
+                                  title="Click to view payment receipt voucher"
+                                >
+                                  <Receipt className="h-3 w-3" />
+                                  {r.ref}
+                                </button>
+                              ) : r.ref.startsWith('CN-') ? (
+                                <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-bold">
+                                  <ReceiptText className="h-3 w-3" />
+                                  {r.ref}
+                                </span>
+                              ) : (
+                                r.ref
+                              )}
+                            </td>
+                            <td className="px-4 py-3 text-xs text-foreground/80 truncate max-w-[240px]">{r.description}</td>
+                            <td className="px-4 py-3 text-right font-bold text-rose-600">
+                              {r.debit > 0 ? `₹${Number(r.debit || 0).toLocaleString("en-IN")}` : "—"}
+                            </td>
+                            <td className="px-4 py-3 text-right font-bold text-emerald-600">
+                              {r.credit > 0 ? `₹${Number(r.credit || 0).toLocaleString("en-IN")}` : "—"}
+                            </td>
+                            <td className="px-4 py-3 text-right font-extrabold text-foreground">
+                              ₹{Number(r.runningBalance || 0).toLocaleString("en-IN")}
+                            </td>
+                          </tr>
+                        ))}
+                        {filteredLedgerRows.length === 0 && (
+                          <tr>
+                            <td colSpan={6} className="p-10 text-center text-muted-foreground italic">
+                              No ledger transactions logged for the selected period.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
                   )}
                 </div>
               </CardContent>
@@ -8628,31 +8914,78 @@ export function CustomerDetailPage() {
       </div>
 
       {/* Product Details & Registration Modal */}
-      <Dialog open={isProductDetailsOpen} onOpenChange={setIsProductDetailsOpen}>
+      <Dialog
+        open={isProductDetailsOpen}
+        onOpenChange={(open) => {
+          setIsProductDetailsOpen(open);
+          if (!open) setIsWarrantyDetailsExpanded(false);
+        }}
+      >
         <DialogContent className="sm:max-w-4xl border-border bg-card max-h-[88dvh] sm:max-h-[90dvh] flex flex-col p-0 overflow-hidden">
-          <div className="p-6 pb-4 border-b border-border/50 shrink-0">
-            <DialogHeader>
-              <div className="flex items-center justify-between pr-6">
+          <div className="px-6 py-4 border-b border-border/60 shrink-0">
+            <DialogHeader className="space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 pr-8">
                 <DialogTitle className="text-xl font-bold flex items-center gap-2 text-foreground">
                   <Package className="h-5 w-5 text-primary" />
                   Product Details & Registration
                 </DialogTitle>
-                {selectedProductAmc.hasAmc ? (
-                  <Badge className={cn(
-                    "text-[11px] font-bold uppercase px-2.5 py-0.5",
-                    selectedProductAmc.status === "Active" && "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
-                    selectedProductAmc.status === "Expiring" && "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30",
-                    selectedProductAmc.status === "Expired" && "bg-destructive/15 text-destructive border-destructive/20",
-                    selectedProductAmc.status === "Upcoming" && "bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30",
-                    selectedProductAmc.status === "Cancelled" && "bg-muted text-muted-foreground border-border"
-                  )}>
-                    AMC • {selectedProductAmc.status}
-                  </Badge>
-                ) : (
-                  <Badge variant="outline" className="text-[11px] font-semibold text-muted-foreground border-border">
-                    No AMC
-                  </Badge>
-                )}
+                <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                  {(() => {
+                    const d = selectedProductDetails;
+                    const noWarr =
+                      !d ||
+                      d.warranty === "No Warranty" ||
+                      d.warrantyTimeline === "No Warranty" ||
+                      d.warrantyTimeline === "None" ||
+                      !d.warrantyEndDate ||
+                      d.warrantyEndDate === "—";
+                    const endParsed = !noWarr && d?.warrantyEndDate ? new Date(d.warrantyEndDate) : null;
+                    if (endParsed && !isNaN(endParsed.getTime())) {
+                      endParsed.setHours(23, 59, 59, 999);
+                    }
+                    const modalWarrantyStatus: "Active" | "Expired" | "No Warranty" =
+                      noWarr || !endParsed || isNaN(endParsed.getTime())
+                        ? "No Warranty"
+                        : endParsed.getTime() >= Date.now()
+                          ? "Active"
+                          : "Expired";
+
+                    return (
+                      <>
+                        {selectedProductAmc.hasAmc ? (
+                          <Badge className={cn(
+                            "text-[11px] font-bold uppercase px-2.5 py-0.5",
+                            selectedProductAmc.status === "Active" && "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
+                            selectedProductAmc.status === "Expiring" && "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30",
+                            selectedProductAmc.status === "Expired" && "bg-destructive/15 text-destructive border-destructive/20",
+                            selectedProductAmc.status === "Upcoming" && "bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30",
+                            selectedProductAmc.status === "Cancelled" && "bg-muted text-muted-foreground border-border"
+                          )}>
+                            AMC • {selectedProductAmc.status}
+                          </Badge>
+                        ) : (
+                          <>
+                            <Badge className={cn(
+                              "text-[11px] font-bold uppercase px-2.5 py-0.5",
+                              modalWarrantyStatus === "Active" && "bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30",
+                              modalWarrantyStatus === "Expired" && "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30",
+                              modalWarrantyStatus === "No Warranty" && "bg-violet-500/15 text-violet-700 dark:text-violet-300 border-violet-500/30"
+                            )}>
+                              {modalWarrantyStatus === "Active"
+                                ? "Warranty Active"
+                                : modalWarrantyStatus === "Expired"
+                                  ? "Warranty Expired"
+                                  : "Paid"}
+                            </Badge>
+                            <Badge variant="outline" className="text-[11px] font-semibold text-muted-foreground border-border">
+                              AMC: N/A
+                            </Badge>
+                          </>
+                        )}
+                      </>
+                    );
+                  })()}
+                </div>
               </div>
               <DialogDescription className="text-muted-foreground">
                 Registered parameters, warranty status, AMC coverage details, and service history.
@@ -8660,532 +8993,516 @@ export function CustomerDetailPage() {
             </DialogHeader>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-6">
-            {selectedProductDetails && (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6 py-2">
-                {/* Left Column: Details (2/3 width on desktop) */}
-                <div className="md:col-span-2 space-y-6">
-                  <div>
-                    <h4 className="text-lg font-bold text-foreground leading-tight">
-                      {selectedProductDetails.name}
-                    </h4>
-                    <p className="text-sm text-muted-foreground mt-1 font-mono">
-                      Serial/Model No: {selectedProductDetails.serialNo}
-                    </p>
+                <div className="flex-1 overflow-y-auto px-6 py-5">
+                  {selectedProductDetails && (
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-start">
+                      {/* Left Column: Persona-Driven Section-by-Section Details (2/3 width on desktop) */}
+                      <div className="md:col-span-2 space-y-4">
+                        <div>
+                          <h4 className="text-lg font-bold text-foreground leading-tight">
+                            {selectedProductDetails.name}
+                          </h4>
+                          <p className="text-sm text-muted-foreground mt-1 font-mono">
+                            Serial/Model No: {selectedProductDetails.serialNo}
+                          </p>
+                        </div>
+
+                        {/* SECTION 1: Product & Registration Overview */}
+                        <div className="rounded-xl border border-border/70 bg-muted/15 p-4 space-y-3">
+                          <h5 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                            1. Product &amp; Registration Overview
+                          </h5>
+                          <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+                            <div>
+                              <span className="text-[11px] font-semibold text-muted-foreground block uppercase tracking-wider">Purchase Date</span>
+                              <span className="text-sm font-bold text-foreground mt-0.5 block">
+                                {formatDate(selectedProductDetails.purchase)}
+                              </span>
+                            </div>
+                            <div>
+                              <span className="text-[11px] font-semibold text-muted-foreground block uppercase tracking-wider">Reference By</span>
+                        <span className="text-sm font-bold text-foreground mt-0.5 block">
+                          {(selectedProductDetails.referenceBy && selectedProductDetails.referenceBy !== "—")
+                            ? selectedProductDetails.referenceBy
+                            : (selectedProductDetails.raw?.referenceBy || "—")}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[11px] font-semibold text-muted-foreground block uppercase tracking-wider">Product Source</span>
+                        <span className="text-sm font-bold text-foreground mt-0.5 block">
+                          {(() => {
+                            const rawType = (selectedProductDetails.productType || selectedProductDetails.raw?.productType || "").trim().toLowerCase();
+                            if (rawType === "catalog") return "Catalog Product";
+                            if (rawType === "existing") return "Existing Product";
+                            if (rawType === "manual") return "Manual Product";
+                            return rawType ? `${rawType.charAt(0).toUpperCase()}${rawType.slice(1)} Product` : "—";
+                          })()}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[11px] font-semibold text-muted-foreground block uppercase tracking-wider">Installation &amp; Setup Stage</span>
+                        <span className="text-sm font-bold text-foreground mt-0.5 block">
+                          {computeOverallSetupStatus(
+                            selectedProductDetails.installationStatus,
+                            selectedProductDetails.registrationStatus,
+                            selectedProductDetails.installationRequired,
+                          )}
+                        </span>
+                      </div>
+                      {((selectedProductDetails.additionalRemark && selectedProductDetails.additionalRemark !== "—") ||
+                        (selectedProductDetails.notes && selectedProductDetails.notes !== "—")) && (
+                          <div className="col-span-2">
+                            <span className="text-[11px] font-semibold text-muted-foreground block uppercase tracking-wider">Additional Remark</span>
+                            <span className="text-sm font-medium text-foreground mt-0.5 block max-h-16 overflow-y-auto whitespace-pre-wrap">
+                              {selectedProductDetails.additionalRemark && selectedProductDetails.additionalRemark !== "—"
+                                ? selectedProductDetails.additionalRemark
+                                : selectedProductDetails.notes}
+                            </span>
+                          </div>
+                        )}
+                    </div>
                   </div>
 
-                  {/* Registration Details Grid */}
-                  <div className="grid grid-cols-2 gap-x-4 gap-y-4 pt-4 border-t border-border/70">
+                  {/* SECTION 2: Coverage Persona (AMC / Warranty / Paid) */}
+                  {(() => {
+                    const noWarr =
+                      selectedProductDetails.warranty === "No Warranty" ||
+                      selectedProductDetails.warrantyTimeline === "No Warranty" ||
+                      selectedProductDetails.warrantyTimeline === "None" ||
+                      !selectedProductDetails.warrantyEndDate ||
+                      selectedProductDetails.warrantyEndDate === "—";
+                    const endParsed = !noWarr && selectedProductDetails.warrantyEndDate
+                      ? new Date(selectedProductDetails.warrantyEndDate)
+                      : null;
+                    if (endParsed && !isNaN(endParsed.getTime())) {
+                      endParsed.setHours(23, 59, 59, 999);
+                    }
+                    const modalWarrStatus: "Active" | "Expired" | "No Warranty" =
+                      noWarr || !endParsed || isNaN(endParsed.getTime())
+                        ? "No Warranty"
+                        : endParsed.getTime() >= Date.now()
+                          ? "Active"
+                          : "Expired";
+
+                    if (selectedProductAmc.hasAmc && selectedProductAmc.latest) {
+                      return (
+                        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-4">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <div className="p-1.5 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                                <ShieldCheck className="h-4 w-4" />
+                              </div>
+                              <div>
+                                <h5 className="font-bold text-xs uppercase tracking-wider text-foreground">
+                                  2. AMC Coverage &amp; Entitlement
+                                </h5>
+                                <p className="text-[11px] text-muted-foreground">
+                                  {selectedProductAmc.latest.planName || "Annual Maintenance Contract"} · {selectedProductAmc.latest.contractNumber}
+                                </p>
+                              </div>
+                            </div>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="text-xs h-7 px-2.5 gap-1.5 text-primary hover:text-primary cursor-pointer"
+                              onClick={() => {
+                                setIsProductDetailsOpen(false);
+                                setActiveTab("amc");
+                              }}
+                            >
+                              <ExternalLink className="h-3 w-3" />
+                              View in AMC
+                            </Button>
+                          </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
                     <div>
-                      <span className="text-xs font-semibold text-muted-foreground block uppercase tracking-wider">Purchase Date</span>
-                      <span className="text-sm font-bold text-foreground mt-1 block">
-                        {formatDate(selectedProductDetails.purchase)}
+                      <span className="text-[10px] font-semibold text-muted-foreground uppercase block">Taken / Start Date</span>
+                      <span className="font-bold text-foreground mt-0.5 block">{formatDate(selectedProductAmc.latest.startDate)}</span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-semibold text-muted-foreground uppercase block">Expiry Date</span>
+                      <span className={cn(
+                        "font-bold mt-0.5 block",
+                        selectedProductAmc.status === "Expired" ? "text-destructive" : "text-foreground"
+                      )}>
+                        {formatDate(selectedProductAmc.latest.endDate)}
                       </span>
                     </div>
                     <div>
-                      <span className="text-xs font-semibold text-muted-foreground block uppercase tracking-wider">Reference By</span>
-                      <span className="text-sm font-bold text-foreground mt-1 block">
-                        {(selectedProductDetails.referenceBy && selectedProductDetails.referenceBy !== "—")
-                          ? selectedProductDetails.referenceBy
-                          : (selectedProductDetails.raw?.referenceBy || "—")}
-                      </span>
+                      <span className="text-[10px] font-semibold text-muted-foreground uppercase block">Duration</span>
+                      <span className="font-bold text-foreground mt-0.5 block">{selectedProductAmc.durationText}</span>
                     </div>
                     <div>
-                      <span className="text-xs font-semibold text-muted-foreground block uppercase tracking-wider">Warranty Code</span>
-                      <span className="text-sm font-bold text-foreground mt-1 block">
-                        {selectedProductDetails.warrantyCode && selectedProductDetails.warrantyCode !== "—" ? selectedProductDetails.warrantyCode : "—"}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-xs font-semibold text-muted-foreground block uppercase tracking-wider">Warranty Timeline</span>
-                      <span className="text-sm font-bold text-foreground mt-1 block">
-                        {(selectedProductDetails.warrantyTimeline && selectedProductDetails.warrantyTimeline !== "—" && selectedProductDetails.warrantyTimeline !== "None")
-                          ? selectedProductDetails.warrantyTimeline
-                          : ((selectedProductDetails.serviceTimeline && selectedProductDetails.serviceTimeline !== "—" && selectedProductDetails.serviceTimeline !== "None")
-                              ? selectedProductDetails.serviceTimeline
-                              : "No Warranty")}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-xs font-semibold text-muted-foreground block uppercase tracking-wider">Warranty Start</span>
-                      <span className="text-sm font-bold text-foreground mt-1 block">
-                        {selectedProductDetails.warrantyTimeline !== "None" &&
-                        selectedProductDetails.warrantyTimeline !== "No Warranty" &&
-                        selectedProductDetails.warranty !== "No Warranty" &&
-                        selectedProductDetails.warrantyStartDate &&
-                        selectedProductDetails.warrantyStartDate !== "—"
-                          ? formatDate(selectedProductDetails.warrantyStartDate)
-                          : "—"}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-xs font-semibold text-muted-foreground block uppercase tracking-wider">Warranty End</span>
-                      <span className="text-sm font-bold text-foreground mt-1 block">
-                        {selectedProductDetails.warrantyTimeline !== "None" &&
-                        selectedProductDetails.warrantyTimeline !== "No Warranty" &&
-                        selectedProductDetails.warranty !== "No Warranty" &&
-                        selectedProductDetails.warrantyEndDate &&
-                        selectedProductDetails.warrantyEndDate !== "—"
-                          ? formatDate(selectedProductDetails.warrantyEndDate)
-                          : "—"}
+                      <span className="text-[10px] font-semibold text-muted-foreground uppercase block">Contract Amount</span>
+                      <span className="font-bold text-foreground mt-0.5 block">
+                        ₹{Number(selectedProductAmc.latest.grandTotal || 0).toLocaleString("en-IN")}
                       </span>
                     </div>
                     <div className="col-span-2">
-                      <span className="text-xs font-semibold text-muted-foreground block uppercase tracking-wider">Additional Remark</span>
-                      <span className="text-sm font-medium text-foreground mt-1 block max-h-16 overflow-y-auto whitespace-pre-wrap">
-                        {selectedProductDetails.additionalRemark && selectedProductDetails.additionalRemark !== "—"
-                          ? selectedProductDetails.additionalRemark
-                          : (selectedProductDetails.notes && selectedProductDetails.notes !== "—" ? selectedProductDetails.notes : "—")}
+                      <span className="text-[10px] font-semibold text-muted-foreground uppercase block">Coverage Scope</span>
+                      <span className="font-medium text-foreground mt-0.5 block">
+                        {selectedProductAmc.latest.planCoverage || "Preventive Maintenance & Labor Coverage"}
                       </span>
                     </div>
                   </div>
 
-                  {/* Service History Details */}
-                  <div className="pt-4 border-t border-border/70 space-y-3">
-                    <h5 className="font-bold text-sm text-foreground uppercase tracking-wide">Service Statistics</h5>
-                    <div className="grid grid-cols-3 gap-4">
-                      <div className="bg-muted/30 p-2.5 rounded-lg border border-border/50 text-center">
-                        <span className="text-[10px] font-semibold text-muted-foreground block uppercase">Completed</span>
-                        <span className="text-base font-bold text-foreground block mt-0.5">
-                          {selectedProductDetails.completedServicesCount} Completed
-                        </span>
-                      </div>
-                      <div className="bg-muted/30 p-2.5 rounded-lg border border-border/50 text-center">
-                        <span className="text-[10px] font-semibold text-muted-foreground block uppercase">Last Service</span>
-                        <span className="text-xs font-bold text-foreground block mt-1">
-                          {formatDate(selectedProductDetails.lastServiceDate)}
-                        </span>
-                      </div>
-                      <div className="bg-muted/30 p-2.5 rounded-lg border border-border/50 text-center">
-                        <span className="text-[10px] font-semibold text-muted-foreground block uppercase">Next Service</span>
-                        <span className="text-xs font-bold text-foreground block mt-1">
-                          {selectedProductDetails.nextServiceDate
-                            ? formatDate(selectedProductDetails.nextServiceDate)
-                            : (selectedProductDetails.firstServiceDate && selectedProductDetails.firstServiceDate !== "—" ? formatDate(selectedProductDetails.firstServiceDate) : "—")}
-                        </span>
-                      </div>
+                  <div className="grid grid-cols-3 gap-2.5 pt-2 border-t border-emerald-500/20">
+                    <div className="bg-background/90 p-2.5 rounded-md border border-border/60 text-center">
+                      <span className="text-[10px] font-semibold text-muted-foreground block uppercase">Included Visits</span>
+                      <span className="text-sm font-bold text-foreground block mt-0.5">{selectedProductAmc.latest.totalVisits || 0}</span>
+                    </div>
+                    <div className="bg-background/90 p-2.5 rounded-md border border-border/60 text-center">
+                      <span className="text-[10px] font-semibold text-muted-foreground block uppercase">Completed Visits</span>
+                      <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400 block mt-0.5">{selectedProductAmc.latest.completedVisits || 0}</span>
+                    </div>
+                    <div className="bg-background/90 p-2.5 rounded-md border border-border/60 text-center">
+                      <span className="text-[10px] font-semibold text-muted-foreground block uppercase">Remaining Visits</span>
+                      <span className="text-sm font-bold text-primary block mt-0.5">{selectedProductAmc.remainingVisits}</span>
                     </div>
                   </div>
 
-                  {/* Editable Paid Service Timeline (for Expired Warranty, Expired AMC, or Paid Service) */}
-                  {(() => {
-                    const hasActiveAmc =
-                      selectedProductDetails.amcStatus === "Active" ||
-                      selectedProductDetails.amcStatus === "Expiring";
-                    const hasActiveWarranty = selectedProductDetails.warranty === "Active";
-                    if (hasActiveAmc || hasActiveWarranty || !selectedProductDetails.id) return null;
-
-                    const coverageLabel =
-                      selectedProductDetails.amcStatus === "Expired"
-                        ? "AMC Expired — Paid Service"
-                        : selectedProductDetails.warranty === "Expired"
-                          ? "Warranty Expired — Paid Service"
-                          : "Paid Service Product";
-
-                    return (
-                      <div className="pt-4 border-t border-border/70 space-y-3">
-                        <div className="flex items-center justify-between">
-                          <div>
-                            <h5 className="font-bold text-sm text-foreground uppercase tracking-wide">
-                              Paid Service Timeline
-                            </h5>
-                            <p className="text-[11px] text-muted-foreground">
-                              {coverageLabel} · Updates Customer Profile &amp; Service List
-                            </p>
-                          </div>
-                        </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          <div className="space-y-1">
-                            <label className="text-xs font-semibold text-foreground">
-                              Service Timeline
-                            </label>
-                            <Select
-                              value={editServiceIntervalMonths}
-                              onValueChange={setEditServiceIntervalMonths}
-                            >
-                              <SelectTrigger className="h-9 text-xs bg-background">
-                                <SelectValue placeholder="Select Service Timeline" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="none">None / Not Scheduled</SelectItem>
-                                <SelectItem value="3">Every 3 Months (4 Services / Year)</SelectItem>
-                                <SelectItem value="4">Every 4 Months (3 Services / Year)</SelectItem>
-                                <SelectItem value="6">Every 6 Months (2 Services / Year)</SelectItem>
-                                <SelectItem value="12">Every 12 Months (1 Service / Year)</SelectItem>
-                              </SelectContent>
-                            </Select>
-                          </div>
-                          <div className="space-y-1">
-                            <label className="text-xs font-semibold text-foreground">
-                              Next Service Date
-                            </label>
-                            <Input
-                              type="date"
-                              value={editNextServiceDate}
-                              onChange={(e) => setEditNextServiceDate(e.target.value)}
-                              className="h-9 text-xs bg-background"
-                            />
-                          </div>
-                        </div>
-                        <div className="flex justify-end">
-                          <Button
-                            type="button"
-                            size="sm"
-                            disabled={isSavingTimeline}
-                            onClick={async () => {
-                              const parsedInterval =
-                                editServiceIntervalMonths !== "none"
-                                  ? Number(editServiceIntervalMonths)
-                                  : null;
-                              setIsSavingTimeline(true);
-                              try {
-                                await customerProductService.update(selectedProductDetails.id, {
-                                  serviceIntervalMonths:
-                                    parsedInterval && parsedInterval > 0 ? parsedInterval : null,
-                                  firstServiceDate: editNextServiceDate || null,
-                                });
-                                const newLabel =
-                                  parsedInterval && parsedInterval > 0
-                                    ? `Every ${parsedInterval} Months`
-                                    : "Not Configured";
-                                setSelectedProductDetails((curr) =>
-                                  curr
-                                    ? {
-                                        ...curr,
-                                        serviceTimeline: newLabel,
-                                        firstServiceDate: editNextServiceDate || "—",
-                                        nextServiceDate: editNextServiceDate || undefined,
-                                        raw: curr.raw
-                                          ? {
-                                              ...curr.raw,
-                                              serviceIntervalMonths: parsedInterval,
-                                              firstServiceDate: editNextServiceDate || null,
-                                            }
-                                          : curr.raw,
-                                      }
-                                    : curr,
-                                );
-                                await loadCustomerProducts();
-                                toast.success("Service timeline updated");
-                              } catch (err: unknown) {
-                                toast.error(
-                                  err instanceof Error
-                                    ? err.message
-                                    : "Failed to update service timeline",
-                                );
-                              } finally {
-                                setIsSavingTimeline(false);
-                              }
-                            }}
-                            className="h-8 text-xs font-semibold"
-                          >
-                            {isSavingTimeline ? (
-                              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                            ) : null}
-                            Save Timeline
-                          </Button>
-                        </div>
-                      </div>
-                    );
-                  })()}
-
-                  {/* Installation Details */}
-                  {(selectedProductDetails.installationDate || selectedProductDetails.serviceAgent) && (
-                    <div className="pt-4 border-t border-border/70 space-y-2">
-                      <h5 className="font-bold text-sm text-foreground uppercase tracking-wide">Installation Parameters</h5>
-                      <div className="grid grid-cols-2 gap-4 text-xs">
-                        <div>
-                          <span className="text-muted-foreground mr-1">Date:</span>
-                          <span className="font-semibold text-foreground">{formatDate(selectedProductDetails.installationDate)}</span>
-                        </div>
-                        <div>
-                          <span className="text-muted-foreground mr-1">Time Slot:</span>
-                          <span className="font-semibold text-foreground">{selectedProductDetails.timeSlot || "—"}</span>
-                        </div>
-                        {selectedProductDetails.installationStatus === "Completed" && (
-                          <div className="col-span-2">
-                            <span className="text-muted-foreground mr-1">Completed Date &amp; Time:</span>
-                            <span className="font-semibold text-emerald-700 dark:text-emerald-300">
-                              {selectedProductDetails.installationCompletedAt
-                                ? new Date(
-                                    Number(selectedProductDetails.installationCompletedAt) * 1000
-                                  ).toLocaleString("en-IN", {
-                                    day: "2-digit",
-                                    month: "short",
-                                    year: "numeric",
-                                    hour: "2-digit",
-                                    minute: "2-digit",
-                                  })
-                                : `${formatDate(selectedProductDetails.installationDate)}${selectedProductDetails.timeSlot && selectedProductDetails.timeSlot !== "—" ? ` · ${selectedProductDetails.timeSlot}` : ""}`}
-                            </span>
-                          </div>
-                        )}
-                        <div>
-                          <span className="text-muted-foreground mr-1">Agent:</span>
-                          <span className="font-semibold text-foreground">{selectedProductDetails.serviceAgent || "—"}</span>
-                        </div>
-                        {selectedProductDetails.serviceNote && (
-                          <div className="col-span-2">
-                            <span className="text-muted-foreground mr-1">Note:</span>
-                            <span className="text-foreground">{selectedProductDetails.serviceNote}</span>
-                          </div>
-                        )}
-                      </div>
+                  {modalWarrStatus !== "No Warranty" && (
+                    <div className="pt-2 border-t border-emerald-500/20 flex items-center justify-between text-xs">
+                      <span className="text-muted-foreground">Underlying Product Warranty:</span>
+                      <span className="font-semibold text-foreground">
+                        {modalWarrStatus} (Ends {formatDate(selectedProductDetails.warrantyEndDate)})
+                      </span>
                     </div>
                   )}
 
-                  {/* Dedicated Annual Maintenance Contract (AMC) Details Section */}
-                  <div className="pt-4 border-t border-border/70 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <div className="p-1.5 rounded-md bg-primary/10 text-primary">
-                          <ShieldCheck className="h-4.5 w-4.5" />
-                        </div>
-                        <div>
-                          <h5 className="font-bold text-sm text-foreground tracking-wide flex items-center gap-2">
-                            Annual Maintenance Contract (AMC)
-                            {selectedProductAmc.hasAmc ? (
-                              <Badge className={cn(
-                                "text-[10px] font-bold uppercase px-2 py-0.5",
-                                selectedProductAmc.status === "Active" && "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
-                                selectedProductAmc.status === "Expiring" && "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30",
-                                selectedProductAmc.status === "Expired" && "bg-destructive/15 text-destructive border-destructive/20",
-                                selectedProductAmc.status === "Upcoming" && "bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30",
-                                selectedProductAmc.status === "Cancelled" && "bg-muted text-muted-foreground border-border"
-                              )}>
-                                {selectedProductAmc.status}
-                              </Badge>
-                            ) : (
-                              <Badge variant="outline" className="text-[10px] font-semibold text-muted-foreground border-border">
-                                No AMC
-                              </Badge>
-                            )}
-                          </h5>
-                          <p className="text-[11px] text-muted-foreground">
-                            SLA agreement, service visit entitlement, and renewal history
-                          </p>
-                        </div>
+                  {selectedProductAmc.history.length > 0 && (
+                    <div className="pt-2 border-t border-emerald-500/20 space-y-1.5">
+                      <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1">
+                        <RotateCw className="h-3 w-3" />
+                        Contract Renewal History ({selectedProductAmc.history.length})
+                      </span>
+                      <div className="space-y-1 max-h-28 overflow-y-auto pr-1">
+                        {selectedProductAmc.history.map((hist) => (
+                          <div key={hist.amcContractId} className="flex items-center justify-between p-2 rounded bg-background/70 border border-border/40 text-xs text-muted-foreground">
+                            <span className="font-mono font-medium text-foreground">{hist.contractNumber} · {hist.planName || "AMC"}</span>
+                            <span>{formatDate(hist.startDate)} – {formatDate(hist.endDate)} ({hist.status})</span>
+                          </div>
+                        ))}
                       </div>
-                      {selectedProductAmc.hasAmc ? (
+                    </div>
+                  )}
+                </div>
+              );
+            }
+
+            if (modalWarrStatus === "Active" || modalWarrStatus === "Expired") {
+              return (
+                <div className={cn(
+                  "rounded-xl border p-4 space-y-3",
+                  modalWarrStatus === "Active"
+                    ? "border-blue-500/30 bg-blue-500/5"
+                    : "border-rose-500/30 bg-rose-500/5"
+                )}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <div className={cn(
+                        "p-1.5 rounded-md",
+                        modalWarrStatus === "Active"
+                          ? "bg-blue-500/15 text-blue-700 dark:text-blue-300"
+                          : "bg-rose-500/15 text-rose-700 dark:text-rose-300"
+                      )}>
+                        <ShieldCheck className="h-4 w-4" />
+                      </div>
+                      <div>
+                        <h5 className="font-bold text-xs uppercase tracking-wider text-foreground">
+                          2. Warranty Coverage ({modalWarrStatus})
+                        </h5>
+                        <p className="text-[11px] text-muted-foreground">
+                          AMC: N/A · Covered under product warranty
+                        </p>
+                      </div>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setIsProductDetailsOpen(false);
+                        handleAddNewAmcForCustomer(selectedProductDetails);
+                      }}
+                      className="h-7 text-xs px-2.5 gap-1 cursor-pointer font-semibold"
+                    >
+                      <Plus className="h-3 w-3" />
+                      Enroll in AMC
+                    </Button>
+                  </div>
+
+                  {modalWarrStatus === "Expired" ? (
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-500/25 bg-background/80 px-3 py-2">
+                        <div>
+                          <span className="text-[11px] font-semibold text-rose-700 dark:text-rose-300 block uppercase tracking-wider">
+                            Warranty Expiry Date
+                          </span>
+                          <span className="text-sm font-bold text-foreground mt-0.5 block">
+                            {formatDate(selectedProductDetails.warrantyEndDate)} (Expired)
+                          </span>
+                        </div>
                         <Button
+                          type="button"
                           variant="outline"
                           size="sm"
-                          className="text-xs h-7 px-2.5 gap-1.5 text-primary hover:text-primary cursor-pointer"
-                          onClick={() => {
-                            setIsProductDetailsOpen(false);
-                            setActiveTab("amc");
-                          }}
+                          onClick={() => setIsWarrantyDetailsExpanded((prev) => !prev)}
+                          className="h-7 text-xs px-2.5 cursor-pointer"
                         >
-                          <ExternalLink className="h-3 w-3" />
-                          View in AMC
+                          {isWarrantyDetailsExpanded ? (
+                            <>
+                              <ChevronUp className="h-3.5 w-3.5 mr-1" />
+                              Hide Warranty Info
+                            </>
+                          ) : (
+                            <>
+                              <ChevronDown className="h-3.5 w-3.5 mr-1" />
+                              More Warranty Info
+                            </>
+                          )}
                         </Button>
-                      ) : (
-                        <Button
-                          size="sm"
-                          className="text-xs h-7 px-2.5 gap-1 bg-primary text-primary-foreground font-bold shadow-xs hover:bg-primary/90 cursor-pointer"
-                          onClick={() => {
-                            setIsProductDetailsOpen(false);
-                            handleAddNewAmcForCustomer(selectedProductDetails);
-                          }}
-                        >
-                          <Plus className="h-3 w-3" />
-                          Enroll in AMC
-                        </Button>
+                      </div>
+                      {isWarrantyDetailsExpanded && (
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs pt-1">
+                          {selectedProductDetails.warrantyCode && selectedProductDetails.warrantyCode !== "—" && (
+                            <div>
+                              <span className="text-[10px] font-semibold text-muted-foreground block uppercase">Warranty Code</span>
+                              <span className="font-bold text-foreground mt-0.5 block">{selectedProductDetails.warrantyCode}</span>
+                            </div>
+                          )}
+                          <div>
+                            <span className="text-[10px] font-semibold text-muted-foreground block uppercase">Warranty Timeline</span>
+                            <span className="font-bold text-foreground mt-0.5 block">
+                              {(selectedProductDetails.warrantyTimeline && selectedProductDetails.warrantyTimeline !== "—" && selectedProductDetails.warrantyTimeline !== "None")
+                                ? selectedProductDetails.warrantyTimeline
+                                : (selectedProductDetails.serviceTimeline && selectedProductDetails.serviceTimeline !== "—" && selectedProductDetails.serviceTimeline !== "None"
+                                  ? selectedProductDetails.serviceTimeline
+                                  : "—")}
+                            </span>
+                          </div>
+                          {selectedProductDetails.warrantyStartDate && selectedProductDetails.warrantyStartDate !== "—" && (
+                            <div>
+                              <span className="text-[10px] font-semibold text-muted-foreground block uppercase">Warranty Start</span>
+                              <span className="font-bold text-foreground mt-0.5 block">{formatDate(selectedProductDetails.warrantyStartDate)}</span>
+                            </div>
+                          )}
+                        </div>
                       )}
                     </div>
-
-                    {selectedProductAmc.hasAmc && selectedProductAmc.latest ? (
-                      <div className="bg-muted/20 rounded-lg border border-border/70 p-4 space-y-4 shadow-2xs">
-                        {/* Contract Core Info Grid */}
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-3 text-xs">
-                          <div>
-                            <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider block">Contract Number</span>
-                            <span className="font-bold font-mono text-foreground mt-0.5 block">{selectedProductAmc.latest.contractNumber}</span>
-                          </div>
-                          <div>
-                            <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider block">Plan Name</span>
-                            <span className="font-bold text-foreground mt-0.5 flex items-center gap-1">
-                              <Crown className="h-3 w-3 text-amber-500" />
-                              {selectedProductAmc.latest.planName || "Standard Plan"}
-                            </span>
-                          </div>
-                          <div>
-                            <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider block">Duration</span>
-                            <span className="font-semibold text-foreground mt-0.5 block">{selectedProductAmc.durationText}</span>
-                          </div>
-                          <div>
-                            <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider block">AMC Start Date</span>
-                            <span className="font-semibold text-foreground mt-0.5 block">{formatDate(selectedProductAmc.latest.startDate)}</span>
-                          </div>
-                          <div>
-                            <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider block">AMC Expiry Date</span>
-                            <span className={cn(
-                              "font-semibold mt-0.5 block",
-                              selectedProductAmc.status === "Expired" ? "text-destructive font-bold" : "text-foreground"
-                            )}>
-                              {formatDate(selectedProductAmc.latest.endDate)}
-                            </span>
-                          </div>
-                          <div>
-                            <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider block">Contract Amount</span>
-                            <span className="font-bold text-slate-900 dark:text-slate-100 mt-0.5 block">
-                              ₹{Number(selectedProductAmc.latest.grandTotal || 0).toLocaleString("en-IN")}
-                            </span>
-                          </div>
-                          <div className="col-span-2 sm:col-span-3">
-                            <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider block">Coverage Scope</span>
-                            <span className="text-xs font-medium text-foreground mt-0.5 block bg-background/80 p-2 rounded border border-border/50">
-                              {selectedProductAmc.latest.planCoverage || "Preventive Maintenance, Routine Inspections, and Labor Coverage"}
-                            </span>
-                          </div>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-3 text-xs">
+                      {selectedProductDetails.warrantyCode && selectedProductDetails.warrantyCode !== "—" && (
+                        <div>
+                          <span className="text-[10px] font-semibold text-muted-foreground block uppercase">Warranty Code</span>
+                          <span className="font-bold text-foreground mt-0.5 block">{selectedProductDetails.warrantyCode}</span>
                         </div>
-
-                        {/* Service Visits Counters (3 Tiles) */}
-                        <div className="grid grid-cols-3 gap-2.5 pt-2 border-t border-border/50">
-                          <div className="bg-background/90 p-2.5 rounded-md border border-border/60 text-center">
-                            <span className="text-[10px] font-semibold text-muted-foreground block uppercase">Included Visits</span>
-                            <span className="text-sm font-bold text-foreground block mt-0.5">
-                              {selectedProductAmc.latest.totalVisits || 0}
-                            </span>
-                            <span className="text-[9px] text-muted-foreground block">Plan Entitlement</span>
-                          </div>
-                          <div className="bg-background/90 p-2.5 rounded-md border border-border/60 text-center">
-                            <span className="text-[10px] font-semibold text-muted-foreground block uppercase">Completed Visits</span>
-                            <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400 block mt-0.5">
-                              {selectedProductAmc.latest.completedVisits || 0}
-                            </span>
-                            <span className="text-[9px] text-muted-foreground block">Services Done</span>
-                          </div>
-                          <div className="bg-background/90 p-2.5 rounded-md border border-border/60 text-center">
-                            <span className="text-[10px] font-semibold text-muted-foreground block uppercase">Remaining Visits</span>
-                            <span className={cn(
-                              "text-sm font-bold block mt-0.5",
-                              selectedProductAmc.remainingVisits > 0 ? "text-primary" : "text-muted-foreground"
-                            )}>
-                              {selectedProductAmc.remainingVisits}
-                            </span>
-                            <span className="text-[9px] text-muted-foreground block">Remaining Services</span>
-                          </div>
-                        </div>
-
-                        {/* Scheduled / Assigned Visits List */}
-                        {selectedProductAmc.latest.visits && selectedProductAmc.latest.visits.length > 0 && (
-                          <div className="pt-2 border-t border-border/50 space-y-1.5">
-                            <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">
-                              Scheduled Service Visits ({selectedProductAmc.latest.visits.length})
-                            </span>
-                            <div className="space-y-1 max-h-36 overflow-y-auto pr-1">
-                              {selectedProductAmc.latest.visits.map((v, idx) => (
-                                <div
-                                  key={v.amcServiceVisitId || idx}
-                                  className="flex items-center justify-between p-2 rounded bg-background/80 border border-border/40 text-xs"
-                                >
-                                  <div className="flex items-center gap-2">
-                                    <Badge variant="outline" className="text-[10px] font-mono px-1.5 py-0">
-                                      Visit #{v.sequenceNumber || idx + 1}
-                                    </Badge>
-                                    <span className="font-medium text-foreground">{v.serviceType || "Preventive Maintenance"}</span>
-                                    {v.invoiceNumber && (
-                                      <Badge variant="secondary" className="text-[10px] font-mono px-1.5 py-0">
-                                        {v.invoiceNumber}
-                                      </Badge>
-                                    )}
-                                  </div>
-                                  <div className="flex items-center gap-2">
-                                    <span className="text-muted-foreground text-[11px] flex items-center gap-1">
-                                      <Calendar className="h-3 w-3" />
-                                      {formatDate(v.scheduledDate)}
-                                    </span>
-                                    <Badge
-                                      className={cn(
-                                        "text-[9px] uppercase px-1.5 py-0",
-                                        v.status === "Completed" && "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
-                                        v.status === "In Progress" && "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30",
-                                        v.status === "Assigned" && "bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30",
-                                        v.status === "Upcoming" && "bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30",
-                                        v.status === "Cancelled" && "bg-muted text-muted-foreground border-border"
-                                      )}
-                                    >
-                                      {v.status}
-                                    </Badge>
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Contract Renewal History */}
-                        {selectedProductAmc.history.length > 0 && (
-                          <div className="pt-2 border-t border-border/50 space-y-1.5">
-                            <div className="flex items-center justify-between">
-                              <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1">
-                                <RotateCw className="h-3 w-3" />
-                                Contract Renewal History ({selectedProductAmc.history.length})
-                              </span>
-                            </div>
-                            <div className="space-y-1 max-h-32 overflow-y-auto pr-1">
-                              {selectedProductAmc.history.map((hist) => (
-                                <div
-                                  key={hist.amcContractId}
-                                  className="flex items-center justify-between p-2 rounded bg-background/50 border border-border/40 text-xs text-muted-foreground"
-                                >
-                                  <div className="flex items-center gap-2">
-                                    <span className="font-mono font-medium text-foreground">{hist.contractNumber}</span>
-                                    <span>·</span>
-                                    <span>{hist.planName || "AMC"}</span>
-                                  </div>
-                                  <div className="flex items-center gap-3">
-                                    <span>{formatDate(hist.startDate)} to {formatDate(hist.endDate)}</span>
-                                    <Badge variant="outline" className="text-[9px] uppercase px-1.5 py-0">
-                                      {hist.status}
-                                    </Badge>
-                                    <span className="font-semibold text-foreground">₹{Number(hist.grandTotal || 0).toLocaleString("en-IN")}</span>
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        )}
+                      )}
+                      <div>
+                        <span className="text-[10px] font-semibold text-muted-foreground block uppercase">Warranty Timeline</span>
+                        <span className="font-bold text-foreground mt-0.5 block">
+                          {(selectedProductDetails.warrantyTimeline && selectedProductDetails.warrantyTimeline !== "—" && selectedProductDetails.warrantyTimeline !== "None")
+                            ? selectedProductDetails.warrantyTimeline
+                            : (selectedProductDetails.serviceTimeline && selectedProductDetails.serviceTimeline !== "—" && selectedProductDetails.serviceTimeline !== "None"
+                              ? selectedProductDetails.serviceTimeline
+                              : "—")}
+                        </span>
                       </div>
-                    ) : (
-                      /* No AMC Banner */
-                      <div className="bg-muted/15 rounded-lg border border-dashed border-border/80 p-4 flex items-center justify-between gap-4">
-                        <div className="flex items-start gap-3">
-                          <div className="p-2 rounded-full bg-muted text-muted-foreground mt-0.5">
-                            <ShieldAlert className="h-5 w-5" />
-                          </div>
-                          <div>
-                            <span className="font-bold text-sm text-foreground block">No AMC Coverage</span>
-                            <p className="text-xs text-muted-foreground mt-0.5">
-                              This product is not currently enrolled in an Annual Maintenance Contract. Enroll this unit to unlock scheduled preventive checkups and priority repair support.
-                            </p>
-                          </div>
+                      {selectedProductDetails.warrantyStartDate && selectedProductDetails.warrantyStartDate !== "—" && (
+                        <div>
+                          <span className="text-[10px] font-semibold text-muted-foreground block uppercase">Warranty Start</span>
+                          <span className="font-bold text-foreground mt-0.5 block">{formatDate(selectedProductDetails.warrantyStartDate)}</span>
                         </div>
-                        <Button
-                          size="sm"
-                          onClick={() => {
-                            setIsProductDetailsOpen(false);
-                            handleAddNewAmcForCustomer(selectedProductDetails);
-                          }}
-                          className="shrink-0 gap-1.5 text-xs font-bold shadow-xs bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer"
-                        >
-                          <Plus className="h-3.5 w-3.5" />
-                          Enroll in AMC
-                        </Button>
+                      )}
+                      <div>
+                        <span className="text-[10px] font-semibold text-muted-foreground block uppercase">Warranty End</span>
+                        <span className="font-bold text-foreground mt-0.5 block">{formatDate(selectedProductDetails.warrantyEndDate)}</span>
                       </div>
-                    )}
+                    </div>
+                  )}
+                </div>
+              );
+            }
+
+            // Paid Persona (No Warranty & No AMC)
+            return (
+              <div className="rounded-xl border border-violet-500/30 bg-violet-500/5 p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-start gap-2.5">
+                  <div className="p-1.5 rounded-md bg-violet-500/15 text-violet-700 dark:text-violet-300 mt-0.5">
+                    <Wrench className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <h5 className="font-bold text-xs uppercase tracking-wider text-foreground">
+                      2. Paid Service Coverage
+                    </h5>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      No Warranty · AMC: N/A — Services are billed on a per-visit paid basis.
+                    </p>
+                  </div>
+                </div>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setIsProductDetailsOpen(false);
+                    handleAddNewAmcForCustomer(selectedProductDetails);
+                  }}
+                  className="shrink-0 gap-1.5 text-xs font-bold shadow-xs bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Enroll in AMC
+                </Button>
+              </div>
+            );
+          })()}
+
+          {/* SECTION 3: Service & Next Service Date Tracking */}
+          <div className="rounded-xl border border-border/70 bg-muted/15 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h5 className="font-bold text-xs text-foreground uppercase tracking-wider flex items-center gap-1.5">
+                  <Calendar className="h-4 w-4 text-primary" />
+                  3. Service &amp; Next Service Date Tracking
+                </h5>
+                <p className="text-[11px] text-muted-foreground">
+                  Manual next service schedule synced with Service List &amp; change history.
+                </p>
+              </div>
+              {selectedProductDetails.id && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setEditNextServiceDateOpen(true);
+                    if (selectedProductDetails.id) {
+                      customerProductService
+                        .getNextServiceDateHistory(selectedProductDetails.id)
+                        .then(setProductDateHistory)
+                        .catch(() => { });
+                    }
+                  }}
+                  className="h-7 text-xs font-semibold gap-1.5 cursor-pointer"
+                >
+                  <Calendar className="h-3.5 w-3.5 text-primary" />
+                  Edit Next Service Date
+                </Button>
+              )}
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              <div className="bg-background p-2.5 rounded-lg border border-border/50 text-center">
+                <span className="text-[10px] font-semibold text-muted-foreground block uppercase">Completed</span>
+                <span className="text-sm font-bold text-foreground block mt-0.5">
+                  {selectedProductDetails.completedServicesCount} Completed
+                </span>
+              </div>
+              <div className="bg-background p-2.5 rounded-lg border border-border/50 text-center">
+                <span className="text-[10px] font-semibold text-muted-foreground block uppercase">Last Service</span>
+                <span className="text-xs font-bold text-foreground block mt-1">
+                  {formatDate(selectedProductDetails.lastServiceDate)}
+                </span>
+              </div>
+              <div className="bg-background p-2.5 rounded-lg border border-border/50 text-center">
+                <span className="text-[10px] font-semibold text-muted-foreground block uppercase">Next Service</span>
+                <span className="text-xs font-bold text-primary block mt-1">
+                  {selectedProductDetails.nextServiceDate
+                    ? formatDate(selectedProductDetails.nextServiceDate)
+                    : (selectedProductDetails.firstServiceDate && selectedProductDetails.firstServiceDate !== "—" ? formatDate(selectedProductDetails.firstServiceDate) : "No Next Date")}
+                </span>
+              </div>
+            </div>
+            {productDateHistory.length > 0 && (
+              <div className="rounded-lg border border-border/60 bg-background/80 p-2.5 text-[11px] space-y-1.5">
+                <span className="font-semibold text-muted-foreground uppercase text-[10px] block">
+                  Next Service Date Change History
+                </span>
+                <div className="max-h-24 overflow-y-auto space-y-1">
+                  {productDateHistory.slice(0, 5).map((h) => (
+                    <div key={h.historyId} className="flex items-center justify-between gap-2">
+                      <span className="text-foreground">
+                        {h.previousDate || "None"} → <strong>{h.newDate}</strong>
+                        {h.reason ? ` (${h.reason})` : ""}
+                      </span>
+                      <span className="text-muted-foreground shrink-0 text-[10px]">
+                        {h.changeSource}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* SECTION 4: Installation Parameters */}
+          <div className="rounded-xl border border-border/70 bg-muted/15 p-4 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <h5 className="font-bold text-xs text-foreground uppercase tracking-wider">
+                4. Installation Parameters
+              </h5>
+              <Badge
+                variant="outline"
+                className={cn(
+                  "text-[10px] font-semibold",
+                  selectedProductDetails.installationStatus === "Completed"
+                    ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                    : "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30",
+                )}
+              >
+                {selectedProductDetails.installationStatus || "Pending"}
+              </Badge>
+            </div>
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div>
+                <span className="text-muted-foreground mr-1">Date:</span>
+                <span className="font-semibold text-foreground">
+                  {selectedProductDetails.installationDate && selectedProductDetails.installationDate !== "—"
+                    ? formatDate(selectedProductDetails.installationDate)
+                    : "—"}
+                </span>
+              </div>
+              <div>
+                <span className="text-muted-foreground mr-1">Time Slot:</span>
+                <span className="font-semibold text-foreground">{selectedProductDetails.timeSlot || "—"}</span>
+              </div>
+              {selectedProductDetails.installationStatus === "Completed" && (
+                <div className="col-span-2">
+                  <span className="text-muted-foreground mr-1">Completed Date &amp; Time:</span>
+                  <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+                    {selectedProductDetails.installationCompletedAt
+                      ? new Date(
+                        Number(selectedProductDetails.installationCompletedAt) * 1000
+                      ).toLocaleString("en-IN", {
+                        day: "2-digit",
+                        month: "short",
+                        year: "numeric",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })
+                              : `${formatDate(selectedProductDetails.installationDate)}${selectedProductDetails.timeSlot && selectedProductDetails.timeSlot !== "—" ? ` · ${selectedProductDetails.timeSlot}` : ""}`}
+                          </span>
+                        </div>
+                      )}
+                      <div>
+                        <span className="text-muted-foreground mr-1">Agent:</span>
+                        <span className="font-semibold text-foreground">{selectedProductDetails.serviceAgent || "—"}</span>
+                      </div>
+                      {selectedProductDetails.serviceNote && (
+                        <div className="col-span-2">
+                          <span className="text-muted-foreground mr-1">Note:</span>
+                          <span className="text-foreground">{selectedProductDetails.serviceNote}</span>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
 
                 {/* Right Column: Media, QR, and Upload (1/3 width on desktop) */}
-                <div className="space-y-6 flex flex-col items-center border-l border-border/70 pl-6">
+                <div className="space-y-5 flex flex-col md:border-l md:border-border/70 md:pl-6">
                   {/* Product Image Section */}
                   <div className="w-full space-y-2">
-                    <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider block text-center md:text-left">
+                    <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider block">
                       Product Image
                     </label>
-                    <div className="relative h-44 w-full bg-muted/20 border border-border/70 rounded-lg flex items-center justify-center overflow-hidden shadow-sm">
+                    <div className="relative h-44 w-full bg-muted/20 border border-border/70 rounded-lg flex items-center justify-center overflow-hidden shadow-xs">
                       {selectedProductDetails.image ? (
                         <img
                           src={selectedProductDetails.image}
@@ -9196,36 +9513,32 @@ export function CustomerDetailPage() {
                         <Package className="h-12 w-12 text-muted-foreground/30" />
                       )}
                     </div>
-
-                    {/* Image re-upload option */}
-                    <div className="flex flex-col items-center w-full gap-2 mt-2">
-                      <input
-                        type="file"
-                        id="product-img-reupload"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (file) {
-                            const reader = new FileReader();
-                            reader.onload = (event) => {
-                              const base64Data = event.target?.result as string;
-                              if (selectedProductIndex !== null) {
-                                handleImageUpdate(selectedProductIndex, base64Data);
-                              }
-                            };
-                            reader.readAsDataURL(file);
-                          }
-                        }}
-                      />
-                      <label
-                        htmlFor="product-img-reupload"
-                        className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded border border-border bg-card text-foreground hover:bg-muted cursor-pointer transition-colors shadow-xs w-full text-center"
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                        Re-upload Image
-                      </label>
-                    </div>
+                    <input
+                      type="file"
+                      id="product-img-reupload"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) {
+                          const reader = new FileReader();
+                          reader.onload = (event) => {
+                            const base64Data = event.target?.result as string;
+                            if (selectedProductIndex !== null) {
+                              handleImageUpdate(selectedProductIndex, base64Data);
+                            }
+                          };
+                          reader.readAsDataURL(file);
+                        }
+                      }}
+                    />
+                    <label
+                      htmlFor="product-img-reupload"
+                      className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded border border-border bg-card text-foreground hover:bg-muted cursor-pointer transition-colors shadow-xs w-full text-center"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Re-upload Image
+                    </label>
                   </div>
 
                   {/* QR / Barcode Section */}
@@ -9242,7 +9555,7 @@ export function CustomerDetailPage() {
 
                   {/* Installed Product Photo Section */}
                   <div className="w-full border-t border-border/70 pt-4 space-y-2">
-                    <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider block text-center md:text-left">
+                    <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider block">
                       Installed Product Photo
                     </span>
                     <div className="relative h-36 w-full bg-muted/20 border border-border/70 rounded-lg flex items-center justify-center overflow-hidden shadow-xs">
@@ -9261,41 +9574,39 @@ export function CustomerDetailPage() {
                         </div>
                       )}
                     </div>
-                    <div className="flex flex-col items-center w-full gap-2 mt-1">
-                      <input
-                        type="file"
-                        id="installed-img-reupload"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (file) {
-                            const reader = new FileReader();
-                            reader.onload = (event) => {
-                              const base64Data = event.target?.result as string;
-                              if (selectedProductIndex !== null) {
-                                void handleInstalledImageUpdate(selectedProductIndex, base64Data);
-                              }
-                            };
-                            reader.readAsDataURL(file);
-                          }
-                        }}
-                      />
-                      <label
-                        htmlFor="installed-img-reupload"
-                        className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded border border-border bg-card text-foreground hover:bg-muted cursor-pointer transition-colors shadow-xs w-full text-center"
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                        Re-upload Installed Photo
-                      </label>
-                    </div>
+                    <input
+                      type="file"
+                      id="installed-img-reupload"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) {
+                          const reader = new FileReader();
+                          reader.onload = (event) => {
+                            const base64Data = event.target?.result as string;
+                            if (selectedProductIndex !== null) {
+                              void handleInstalledImageUpdate(selectedProductIndex, base64Data);
+                            }
+                          };
+                          reader.readAsDataURL(file);
+                        }
+                      }}
+                    />
+                    <label
+                      htmlFor="installed-img-reupload"
+                      className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded border border-border bg-card text-foreground hover:bg-muted cursor-pointer transition-colors shadow-xs w-full text-center"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Re-upload Installed Photo
+                    </label>
                   </div>
                 </div>
               </div>
             )}
           </div>
 
-          <div className="p-6 pt-4 border-t border-border/50 shrink-0">
+          <div className="px-6 py-4 border-t border-border/60 shrink-0">
             <DialogFooter className="mt-0 flex items-center justify-between gap-2 sm:justify-between">
               <Button
                 variant="outline"
@@ -9321,7 +9632,7 @@ export function CustomerDetailPage() {
                 }}
               >
                 <Settings className="h-3.5 w-3.5" />
-                Edit Setup & Registration
+                Edit Setup &amp; Registration
               </Button>
             </DialogFooter>
           </div>
@@ -9340,10 +9651,37 @@ export function CustomerDetailPage() {
         }}
       />
 
+      {/* Edit Next Service Date Modal */}
+      {selectedProductDetails?.id && (
+        <EditNextServiceDateModal
+          open={editNextServiceDateOpen}
+          onOpenChange={setEditNextServiceDateOpen}
+          customerProductId={selectedProductDetails.id}
+          productName={selectedProductDetails.name}
+          currentNextServiceDate={
+            selectedProductDetails.nextServiceDate ||
+            (selectedProductDetails.firstServiceDate !== "—"
+              ? selectedProductDetails.firstServiceDate
+              : null)
+          }
+          onSaved={async (newDate) => {
+            setSelectedProductDetails((curr) =>
+              curr ? { ...curr, nextServiceDate: newDate } : curr
+            );
+            await loadCustomerProducts();
+            if (selectedProductDetails.id) {
+              customerProductService
+                .getNextServiceDateHistory(selectedProductDetails.id)
+                .then(setProductDateHistory)
+                .catch(() => {});
+            }
+          }}
+        />
+      )}
+
       {/* Sales Invoice Document Modal (Reusing standard SalesInvoiceDocumentCard from Billing) */}
       <Dialog open={isInvoiceOpen} onOpenChange={setIsInvoiceOpen}>
         <DialogContent className="w-[calc(100vw-1rem)] sm:w-[calc(100vw-2rem)] sm:max-w-4xl border-border bg-card max-h-[88dvh] sm:max-h-[92dvh] flex flex-col p-0 overflow-hidden shadow-2xl">
-          {/* Modal Header & Actions Bar */}
           <div className="p-3 sm:p-4 pr-12 border-b flex flex-wrap justify-between items-center bg-muted/20 shrink-0 no-print gap-2 sm:gap-3">
             <div className="flex items-center gap-2">
               <div className="p-1.5 rounded-lg bg-primary/10 text-primary">
@@ -9362,7 +9700,6 @@ export function CustomerDetailPage() {
               </div>
             </div>
 
-            {/* Actions: Print, View Full Page, Close */}
             <div className="flex items-center gap-2">
               <Button
                 variant="outline"
@@ -9399,7 +9736,6 @@ export function CustomerDetailPage() {
             </div>
           </div>
 
-          {/* Scrollable Modal Content */}
           <div className="flex-1 overflow-y-auto p-2 sm:p-5 bg-slate-100/70 dark:bg-slate-950/40">
             {isInvoiceLoading ? (
               <div className="flex flex-col items-center justify-center p-16 space-y-3">
@@ -9431,8 +9767,6 @@ export function CustomerDetailPage() {
 
           {viewWarranty && (
             <div className="space-y-3 text-xs text-slate-800">
-
-              {/* ID & Status Banner */}
               <div className="flex justify-between items-center rounded-lg bg-muted/40 p-3 border">
                 <div>
                   <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block">Warranty ID</span>
@@ -9454,7 +9788,6 @@ export function CustomerDetailPage() {
                 </div>
               </div>
 
-              {/* Info rows */}
               <div className="space-y-3">
                 <div className="flex gap-2.5 items-start">
                   <User className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
@@ -9463,7 +9796,6 @@ export function CustomerDetailPage() {
                     <span className="font-semibold text-slate-900">{viewWarranty.customer}</span>
                   </div>
                 </div>
-
                 <div className="flex gap-2.5 items-start">
                   <Phone className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
                   <div>
@@ -9471,7 +9803,6 @@ export function CustomerDetailPage() {
                     <span className="font-semibold text-slate-900">{viewWarranty.phone}</span>
                   </div>
                 </div>
-
                 <div className="flex gap-2.5 items-start">
                   <Building className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
                   <div>
@@ -9479,7 +9810,6 @@ export function CustomerDetailPage() {
                     <span className="font-semibold text-slate-900">{viewWarranty.address}</span>
                   </div>
                 </div>
-
                 <div className="flex gap-2.5 items-start border-t pt-3">
                   <Package className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
                   <div>
@@ -9487,7 +9817,6 @@ export function CustomerDetailPage() {
                     <span className="font-semibold text-slate-900">{viewWarranty.product}</span>
                   </div>
                 </div>
-
                 <div className="flex gap-2.5 items-start">
                   <FileText className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
                   <div>
@@ -9495,7 +9824,6 @@ export function CustomerDetailPage() {
                     <span className="font-semibold text-slate-900 font-mono">{viewWarranty.serial}</span>
                   </div>
                 </div>
-
                 <div className="flex gap-2.5 items-start border-t pt-3">
                   <Calendar className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
                   <div className="grid grid-cols-2 gap-x-8">
@@ -9509,8 +9837,6 @@ export function CustomerDetailPage() {
                     </div>
                   </div>
                 </div>
-
-                {/* Days pill */}
                 <div className="bg-primary/5 border border-primary/10 rounded-lg p-3 flex justify-between items-center">
                   <span className="font-bold text-slate-700">Days Remaining</span>
                   <span className={`font-black text-sm ${viewWarranty.days <= 0
@@ -9525,35 +9851,6 @@ export function CustomerDetailPage() {
                     }
                   </span>
                 </div>
-
-                {/* WhatsApp Reminder — only for Expired */}
-                {viewWarranty.status === "Expired" && (
-                  <div className="bg-green-50 border border-green-200 rounded-lg p-3 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-green-800 flex items-center gap-1.5 text-[11px]">
-                        <svg className="h-4 w-4 fill-green-600 shrink-0" viewBox="0 0 24 24">
-                          <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946C.06 5.348 5.397.01 12.008.01c3.202.001 6.212 1.246 8.477 3.513 2.262 2.268 3.507 5.28 3.505 8.484-.004 6.657-5.34 11.997-11.953 11.997-2.005-.001-3.973-.502-5.724-1.457L0 24zm6.59-4.846c1.6.95 3.498 1.453 5.418 1.454 5.761 0 10.449-4.686 10.453-10.448.002-2.792-1.08-5.415-3.048-7.387C17.495 1.792 14.887.712 12.1.712 6.342.712 1.655 5.399 1.65 11.162c-.001 1.951.509 3.858 1.478 5.484L2.14 20.88l4.507-1.726zM17.486 14.4c-.299-.149-1.768-.872-2.04-.971-.272-.099-.471-.148-.67.15-.199.297-.768.97-.942 1.168-.173.199-.347.223-.646.074-.3-.149-1.264-.465-2.41-1.487-.892-.795-1.493-1.777-1.668-2.075-.173-.299-.018-.461.13-.61.135-.133.3-.347.449-.52.149-.173.199-.297.298-.495.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.569-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.768-.722 2.016-1.42.248-.699.248-1.299.173-1.42-.075-.122-.272-.196-.57-.345z" />
-                        </svg>
-                        WhatsApp Reminder
-                      </span>
-                      <span className="text-[9px] font-black text-green-700 bg-green-100 px-1.5 py-0.5 rounded uppercase">Direct API</span>
-                    </div>
-                    <p className="text-[10px] text-slate-500">Pre-fills customer name, product & expiry — opens WhatsApp chat instantly.</p>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => handleWhatsAppReminder(viewWarranty)}
-                      className="w-full h-8 border-green-300 bg-white text-green-800 hover:bg-green-50 font-bold text-xs gap-1.5 cursor-pointer"
-                    >
-                      <svg className="h-3.5 w-3.5 fill-green-600" viewBox="0 0 24 24">
-                        <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946C.06 5.348 5.397.01 12.008.01c3.202.001 6.212 1.246 8.477 3.513 2.262 2.268 3.507 5.28 3.505 8.484-.004 6.657-5.34 11.997-11.953 11.997-2.005-.001-3.973-.502-5.724-1.457L0 24zm6.59-4.846c1.6.95 3.498 1.453 5.418 1.454 5.761 0 10.449-4.686 10.453-10.448.002-2.792-1.08-5.415-3.048-7.387C17.495 1.792 14.887.712 12.1.712 6.342.712 1.655 5.399 1.65 11.162c-.001 1.951.509 3.858 1.478 5.484L2.14 20.88l4.507-1.726zM17.486 14.4c-.299-.149-1.768-.872-2.04-.971-.272-.099-.471-.148-.67.15-.199.297-.768.97-.942 1.168-.173.199-.347.223-.646.074-.3-.149-1.264-.465-2.41-1.487-.892-.795-1.493-1.777-1.668-2.075-.173-.299-.018-.461.13-.61.135-.133.3-.347.449-.52.149-.173.199-.297.298-.495.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.569-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.768-.722 2.016-1.42.248-.699.248-1.299.173-1.42-.075-.122-.272-.196-.57-.345z" />
-                      </svg>
-                      Send Reminder on WhatsApp
-                    </Button>
-                  </div>
-                )}
-
-                {/* Action buttons */}
                 <div className="flex gap-2 pt-3 border-t">
                   <Button
                     size="sm"
@@ -9573,7 +9870,6 @@ export function CustomerDetailPage() {
                     Convert to AMC
                   </Button>
                 </div>
-
               </div>
             </div>
           )}
@@ -9728,4 +10024,3 @@ export function CustomerDetailPage() {
     </AppShell>
   );
 }
-

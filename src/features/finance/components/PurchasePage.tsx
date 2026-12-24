@@ -83,6 +83,7 @@ export function PurchasePage() {
 
   // Filters & Search
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [supplierFilter, setSupplierFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [paymentFilter, setPaymentFilter] = useState("all");
@@ -139,7 +140,7 @@ export function PurchasePage() {
     if (statusFilter !== "all") {
       chips.push({
         id: "statusFilter",
-        label: "Delivery",
+        label: "Order Status",
         value: statusFilter,
         onRemove: () => {
           setStatusFilter("all");
@@ -172,6 +173,13 @@ export function PurchasePage() {
     return chips;
   }, [supplierFilter, statusFilter, paymentFilter, sortOrder, suppliers]);
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(searchQuery.trim());
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
+
   /**
    * Load data from GET /api/purchase-orders
    */
@@ -184,7 +192,7 @@ export function PurchasePage() {
         purchaseService.list({
           page: poPage,
           limit: poPageSize,
-          search: searchQuery.trim() || undefined,
+          search: debouncedSearch || undefined,
           status: statusFilter !== "all" ? statusFilter : undefined,
           supplierId: supplierFilter !== "all" ? supplierFilter : undefined,
           sortBy: sortOrder ? "poDate" : undefined,
@@ -208,7 +216,7 @@ export function PurchasePage() {
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, [poPage, poPageSize, searchQuery, statusFilter, supplierFilter, sortOrder]);
+  }, [poPage, poPageSize, debouncedSearch, statusFilter, supplierFilter, sortOrder]);
 
   useEffect(() => {
     loadData();
@@ -267,7 +275,11 @@ export function PurchasePage() {
   }, [purchaseOrders, searchQuery, supplierFilter, statusFilter, paymentFilter]);
 
   // Pagination calculations
-  const poTotalItems = serverTotal !== null && serverTotal > filteredPOs.length ? serverTotal : filteredPOs.length;
+  const hasClientOnlyFilter = paymentFilter !== "all";
+  const poTotalItems =
+    !hasClientOnlyFilter && serverTotal !== null && serverTotal > filteredPOs.length
+      ? serverTotal
+      : filteredPOs.length;
   const poTotalPages = Math.ceil(poTotalItems / poPageSize) || 1;
   const poActivePage = Math.min(poPage, poTotalPages);
   const poStartIndex = (poActivePage - 1) * poPageSize;

@@ -674,7 +674,10 @@ export function MastersPage() {
                   {g.items.map((m) => {
                     const isActive = m.key === activeKey;
                     const isItemApi = mastersService.isApiResource(m.key);
-                    const itemCount = getCount(m.key, isActive ? totalCount : m.rows.length);
+                    const itemCount = getCount(
+                      m.key,
+                      mastersService.isApiResource(m.key) ? 0 : (isActive ? totalCount : m.rows.length)
+                    );
                     return (
                       <button
                         key={m.key}
@@ -1262,20 +1265,20 @@ function MasterTable({
                 {master.kind === "barcode" && (
                   <>
                     <td className="px-3 py-3 text-sm font-semibold font-mono text-slate-800">
-                      <div className="flex flex-col gap-0.5">
-                        <span>{renderSafe(r.meta?.productSku)}</span>
-                        {r.meta?.itemType && (
-                          <span className="text-[10px] font-sans font-medium text-muted-foreground">
-                            {r.meta.itemType === "spare_part" ? "Spare Part" : "Product"}
-                          </span>
-                        )}
-                      </div>
+                      {renderSafe(r.meta?.productSku)}
                     </td>
                     <td className="px-3 py-3 text-sm font-semibold font-mono text-slate-700">{renderSafe(r.meta?.barcode)}</td>
                     <td className="px-3 py-3 text-sm">
-                      <Badge variant={r.meta?.type === "Auto Generated" ? "secondary" : "outline"} className="font-semibold text-[10px]">
-                        {renderSafe(r.meta?.type, "Auto Generated")}
-                      </Badge>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {r.meta?.itemType && (
+                          <Badge variant="outline" className="font-semibold text-[10px]">
+                            {r.meta.itemType === "spare_part" ? "Spare Part" : "Product"}
+                          </Badge>
+                        )}
+                        <Badge variant={r.meta?.type === "Auto Generated" ? "secondary" : "outline"} className="font-semibold text-[10px]">
+                          {renderSafe(r.meta?.type, "Auto Generated")}
+                        </Badge>
+                      </div>
                     </td>
                   </>
                 )}

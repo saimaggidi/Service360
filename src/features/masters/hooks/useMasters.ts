@@ -380,6 +380,9 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
 
         toast.success(`Created "${newRow.name}" successfully`);
         invalidateMasterOptionCache(resourceKey);
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("masters-counts-dirty"));
+        }
         await loadData(1, searchQuery);
         return newRow;
       } catch (err: unknown) {
@@ -552,6 +555,9 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
         await mastersService.delete(resourceKey, id);
         toast.success(`Deleted "${name || "entry"}" successfully`);
         invalidateMasterOptionCache(resourceKey);
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("masters-counts-dirty"));
+        }
         await loadData(page, searchQuery);
         return true;
       } catch (err: unknown) {
@@ -637,6 +643,12 @@ export function useAllMasterCounts() {
 
   useEffect(() => {
     fetchAllCounts(false);
+    if (typeof window === "undefined") return;
+    const onDirty = () => {
+      void fetchAllCounts(true);
+    };
+    window.addEventListener("masters-counts-dirty", onDirty);
+    return () => window.removeEventListener("masters-counts-dirty", onDirty);
   }, [fetchAllCounts]);
 
   const getCount = useCallback(

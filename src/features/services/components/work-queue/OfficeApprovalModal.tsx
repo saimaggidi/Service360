@@ -31,6 +31,7 @@ import type {
 } from "@/types/service-work-queue.types";
 import { CompletedServiceDetailsModal } from "../CompletedServiceDetailsModal";
 import { ServiceVerificationBadges } from "../ServiceVerificationBadges";
+import { NextServiceDateSelector, getTodayIstIso } from "@/components/shared";
 
 const SHORTFALL_REASONS = [
   "Technician Retention / Balance Pending",
@@ -89,6 +90,7 @@ export function OfficeApprovalModal({
   const [customerDueCollected, setCustomerDueCollected] = useState("0");
   const [shortfallReason, setShortfallReason] = useState(SHORTFALL_REASONS[0]);
   const [notes, setNotes] = useState("");
+  const [nextServiceDate, setNextServiceDate] = useState("");
   const [rejectReason, setRejectReason] = useState("");
   const [saving, setSaving] = useState(false);
   const [fullService, setFullService] = useState<CustomerServiceRequest | null>(null);
@@ -106,6 +108,7 @@ export function OfficeApprovalModal({
       setLoadingFullService(false);
       return;
     }
+    setNextServiceDate("");
     let cancelled = false;
     setLoadingFullService(true);
     const isInstall = item.serviceCategory?.trim().toLowerCase() === "installation";
@@ -235,6 +238,10 @@ export function OfficeApprovalModal({
   };
 
   const handleSubmitApprove = async () => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(nextServiceDate)) {
+      toast.error("Please select a valid Next Service Date before approving");
+      return;
+    }
     if (
       (channel === "tech_handover" || channel === "mixed") &&
       techCollected > 0 &&
@@ -266,6 +273,7 @@ export function OfficeApprovalModal({
           channel === "tech_handover" || channel === "mixed" ? parsedDueCollected : 0,
         shortfallReason: shortfall > 0 ? shortfallReason : undefined,
         notes: notes.trim() || undefined,
+        nextServiceDate,
         ...(isInstallation
           ? {
               saveInstalledImage: saveInstalledImage && hasInstalledPhotoSource,
@@ -857,6 +865,17 @@ export function OfficeApprovalModal({
                 )}
               </>
             )}
+
+            <div className="rounded-lg border border-primary/20 bg-primary/5 p-3">
+              <NextServiceDateSelector
+                value={nextServiceDate}
+                onChange={setNextServiceDate}
+                anchorDate={getTodayIstIso()}
+                label="Next Service Date"
+                required
+                helperText="Mandatory: choose a quick duration or pick an exact Next Service Date before approving."
+              />
+            </div>
 
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold">Verification Notes (optional)</Label>

@@ -813,7 +813,7 @@ export function DashboardPage() {
               <div className="flex items-center justify-between rounded-xl border border-destructive/25 bg-destructive/5 p-3.5">
                 <div>
                   <div className="text-xs font-semibold uppercase tracking-wide text-destructive">
-                    Overdue Receivables
+                    Pending Receivables
                   </div>
                   <div className="mt-1 text-lg font-bold tabular-nums">
                     {formatCompactInr(data?.actionAlerts.overdueDuesAmount ?? 0)}

@@ -1179,7 +1179,7 @@ export function NewPurchasePage() {
   /* ── Submit Purchase Order via POST /api/purchase-orders ── */
   const submitPurchaseOrder = async (status: "Draft" | "Completed") => {
     if (!supplierId) {
-      toast.error("Please select a Supplier / Vendor or choose 'As a Guest'.");
+      toast.error("Please select a Supplier / Vendor.");
       return;
     }
     if (isGuest && !guestName.trim()) {
@@ -1204,6 +1204,9 @@ export function NewPurchasePage() {
       taxOptions.filter((t) => t.id && t.rate !== undefined).map((t) => [t.rate, t.id])
     );
 
+    const cgstAmt = Math.round((gstAmt / 2) * 100) / 100;
+    const sgstAmt = Math.round((gstAmt - cgstAmt) * 100) / 100;
+
     const inputPayload: CreatePurchaseOrderInput = {
       supplierId: isGuest ? null : supplierObj.id,
       supplierName: supplierObj.name,
@@ -1211,8 +1214,13 @@ export function NewPurchasePage() {
       poDate: poDateTimestamp,
       status,
       notes: notes.trim() || undefined,
+      grossAmount: Math.round(grossProductTotal),
       discountAmount: discountAmt,
+      taxableAmount: taxableAmt,
       taxAmount: gstAmt,
+      cgstAmount: cgstAmt,
+      sgstAmount: sgstAmt,
+      igstAmount: 0,
       otherCharges: otherAmt,
       grandTotal,
       items: validItems.map((i) => {
@@ -1233,7 +1241,7 @@ export function NewPurchasePage() {
           quantity: i.qty,
           unitCost: i.cost,
           unitMrp: i.mrp || undefined,
-          discountAmount: i.mrp > i.cost ? i.mrp - i.cost : 0,
+          discountAmount: 0,
           taxId: resolvedTaxId || undefined,
           taxableAmount: i.subtotal,
           taxAmount: i.taxAmount,
@@ -1377,11 +1385,6 @@ export function NewPurchasePage() {
                   <SelectValue placeholder={loadingSuppliers ? "Loading suppliers..." : "Select supplier…"} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="__guest__">
-                    <span className="flex items-center gap-2 font-semibold text-primary">
-                      <User className="h-3.5 w-3.5" /> As a Guest
-                    </span>
-                  </SelectItem>
                   {suppliers.map((s) => (
                     <SelectItem key={s.id} value={s.id}>
                       {s.name}{s.city ? ` — ${s.city}` : ""}
