@@ -213,6 +213,24 @@ export function FollowUpsPage() {
             const compDate = new Date(dObj);
             compDate.setHours(0, 0, 0, 0);
             if (compDate.getTime() !== today.getTime()) matchDate = false;
+          } else if (datePreset === "upcoming") {
+            const compDate = new Date(dObj);
+            compDate.setHours(0, 0, 0, 0);
+            if (
+              compDate.getTime() <= today.getTime() ||
+              r.status === "Completed" ||
+              r.status === "Cancelled"
+            )
+              matchDate = false;
+          } else if (datePreset === "overdue") {
+            const compDate = new Date(dObj);
+            compDate.setHours(0, 0, 0, 0);
+            if (
+              compDate.getTime() >= today.getTime() ||
+              r.status === "Completed" ||
+              r.status === "Cancelled"
+            )
+              matchDate = false;
           } else if (datePreset === "yesterday") {
             const yesterday = new Date(today);
             yesterday.setDate(yesterday.getDate() - 1);
@@ -524,6 +542,34 @@ export function FollowUpsPage() {
           </div>
 
           <div className="flex items-center gap-2 flex-wrap justify-end">
+            <div className="inline-flex items-center rounded-full border border-border/70 bg-muted/40 p-0.5 text-xs">
+              {[
+                { id: "all", label: "All" },
+                { id: "today", label: "Today" },
+                { id: "upcoming", label: "Upcoming" },
+                { id: "overdue", label: "Overdue" },
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    setDatePreset(tab.id);
+                    if (tab.id !== "custom") {
+                      setStartDate("");
+                      setEndDate("");
+                    }
+                  }}
+                  className={cn(
+                    "rounded-full px-3 py-1 font-medium transition-colors cursor-pointer",
+                    datePreset === tab.id
+                      ? "bg-background text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
             <FilterToggleButton
               isOpen={showFilters}
               onToggle={() => setShowFilters(!showFilters)}
@@ -587,6 +633,8 @@ export function FollowUpsPage() {
               <SelectContent>
                 <SelectItem value="all">All Dates</SelectItem>
                 <SelectItem value="today">Today</SelectItem>
+                <SelectItem value="upcoming">Upcoming</SelectItem>
+                <SelectItem value="overdue">Overdue</SelectItem>
                 <SelectItem value="yesterday">Yesterday</SelectItem>
                 <SelectItem value="this_week">This Week</SelectItem>
                 <SelectItem value="custom">Custom Date Range</SelectItem>
@@ -670,7 +718,7 @@ export function FollowUpsPage() {
             <DialogDescription>
               Record the outcome of call{" "}
               <span className="font-bold font-mono text-primary">
-                {activeLogItem?.id}
+                {activeLogItem?.code || activeLogItem?.id}
               </span>
               .
             </DialogDescription>
@@ -678,7 +726,7 @@ export function FollowUpsPage() {
 
           <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 sm:px-5 space-y-4 text-xs">
             <div className="space-y-1">
-              <Label>Lead Name</Label>
+              <Label>Customer / Lead</Label>
               <Input
                 value={activeLogItem?.customerName || ""}
                 disabled

@@ -4,8 +4,8 @@ import { UserDetailPage } from "@/features/users/components/UserDetailPage";
 export const Route = createFileRoute("/users_/$id")({
   head: ({ params }) => ({
     meta: [
-      { title: `Employee Profile (${params.id}) — Service360` },
-      { name: "description", content: "ERP Employee user account, accesses, attendance records, TA/DA, and service statistics." },
+      { title: "User Profile — Service360" },
+      { name: "description", content: "ERP user account, role-based access, and activity." },
     ],
   }),
   component: UserDetailPage,

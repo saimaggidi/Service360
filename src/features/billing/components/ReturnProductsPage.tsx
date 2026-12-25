@@ -156,7 +156,7 @@ export function ReturnProductsPage() {
 
             initialSelection[key] = false;
             initialQtys[key] = available > 0 ? 1 : 0;
-            initialReasons[key] = "Defective / Not Working";
+            initialReasons[key] = "Customer Changed Mind";
             initialConditions[key] = "Good Condition";
           });
 
@@ -889,7 +889,11 @@ export function ReturnProductsPage() {
                     Inventory Restock Impact:
                   </span>
                   <p className="text-[10.5px] text-muted-foreground leading-relaxed">
-                    {restockableItemsCount > 0 ? (
+                    {itemsToReturnCount === 0 ? (
+                      <span className="text-muted-foreground">
+                        Select items above to preview inventory restock impact.
+                      </span>
+                    ) : restockableItemsCount > 0 ? (
                       <span className="text-emerald-700 dark:text-emerald-400 font-medium">
                         ✓ {restockableItemsCount} unit(s) in Good/New condition will be automatically added back to sellable stock.
                       </span>

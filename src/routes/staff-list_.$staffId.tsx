@@ -7,7 +7,7 @@ export const Route = createFileRoute("/staff-list_/$staffId")({
   },
   head: ({ params }) => {
     return { meta: [
-      { title: `Staff Profile (${params.staffId}) — Nexus ERP` },
+      { title: `Staff Profile — Service360` },
     ]};
   },
   component: StaffDetailPage,

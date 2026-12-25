@@ -400,6 +400,12 @@ export function NewCalendarEventDrawer({
                         })}
                       </SelectContent>
                     </Select>
+                    {!isLoading && categories.length === 0 && (
+                      <p className="text-[11px] text-amber-600 dark:text-amber-400">
+                        Add at least one entry in Masters → Service Types to
+                        enable scheduling.
+                      </p>
+                    )}
                   </div>
 
                   {/* Assigned Technician from /api/staff/options?staffType=Field%20Agent */}

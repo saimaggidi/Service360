@@ -157,7 +157,19 @@ export function ExpensesPage() {
 
   // Dynamic categories available in current records
   const availableCategories = useMemo(() => {
-    const defaultCats = ["Travel & Fuel", "Spare Parts", "Consumables", "Operations", "Marketing", "Rent & Utilities"];
+    const defaultCats = [
+      "Fuel",
+      "Travel",
+      "Travel & Fuel",
+      "Salaries",
+      "Rent",
+      "Utilities",
+      "Rent & Utilities",
+      "Spare Parts",
+      "Consumables",
+      "Operations",
+      "Marketing",
+    ];
     const set = new Set<string>(defaultCats);
     expenses.forEach((e) => {
       if (e.category) set.add(e.category);
@@ -216,6 +228,12 @@ export function ExpensesPage() {
         }
         setExpenses((prev) => prev.map((e) => (e.id === editId ? updated : e)));
         setSelectedExpense(updated);
+        void expenseService
+          .getOverview()
+          .then((ov) => {
+            if (ov) setOverview(ov);
+          })
+          .catch(() => {});
         toast.success(`Expense claim "${updated.code || editId}" updated successfully!`);
       } else {
         const created = await expenseService.create({
@@ -231,6 +249,12 @@ export function ExpensesPage() {
           );
         }
         setExpenses((prev) => [created, ...prev]);
+        void expenseService
+          .getOverview()
+          .then((ov) => {
+            if (ov) setOverview(ov);
+          })
+          .catch(() => {});
         toast.success(`Expense claim "${created.code || created.id}" recorded successfully!`);
       }
     } catch (err: unknown) {
@@ -279,7 +303,7 @@ export function ExpensesPage() {
         <StatCard
           label="Total Logged"
           value={`₹${stats.totalAmount.toLocaleString("en-IN")}`}
-          hint={`${stats.totalCount} expense claims`}
+          hint={`${stats.totalCount} ${stats.totalCount === 1 ? "expense claim" : "expense claims"}`}
           icon={Wallet}
           tone="primary"
         />

@@ -325,7 +325,7 @@ export function DashboardPage() {
                 hint="Due in 30 days"
               />
             </PermittedCardLink>
-            <PermittedCardLink to="/customers" permission="customers:view" className="block transition-transform hover:-translate-y-0.5">
+            <PermittedCardLink to="/warranty" permission="customers:view" className="block transition-transform hover:-translate-y-0.5">
               <KpiCard
                 label="Warranty Expiry"
                 value={String(k?.warrantyExpiring.value ?? 0)}

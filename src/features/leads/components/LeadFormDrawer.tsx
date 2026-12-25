@@ -235,6 +235,10 @@ export function LeadFormDrawer({
       toast.error("Address / Location is required");
       return;
     }
+    if (formProductIds.length === 0) {
+      toast.error("Please select at least one Product Interest");
+      return;
+    }
 
     if (isReferencePersonSource && (!formRefName.trim() || !formRefPhone.trim())) {
       toast.error("Referrer Name and Phone are required when Source is Reference Person");
@@ -471,7 +475,7 @@ export function LeadFormDrawer({
 
           {/* Product Interest & Next Follow-up Date */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Field label="Product Interest">
+            <Field label="Product Interest" required>
               <ProductSelectCombobox
                 multiple
                 values={formProductIds}

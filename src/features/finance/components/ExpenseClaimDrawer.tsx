@@ -247,7 +247,7 @@ export function ExpenseClaimDrawer({
   const activeCategory =
     newCategory ||
     expenseCategories[0]?.name ||
-    "Travel & Fuel";
+    (newExpenseFor === "Office" ? "Utilities" : "Travel & Fuel");
 
   const isStaffExpenseTarget = newExpenseFor === "Technician" || newExpenseFor === "Office";
   const staffOptions = newExpenseFor === "Technician" ? technicians : officeStaff;

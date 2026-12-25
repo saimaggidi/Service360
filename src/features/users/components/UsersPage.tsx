@@ -71,6 +71,8 @@ const MODULE_META: Array<{ key: string; label: string; dotClass: string }> = [
   { key: "contracts", label: "Contracts & Support", dotClass: "bg-amber-500" },
   { key: "finance", label: "Billing & Finance Ledger", dotClass: "bg-success" },
   { key: "admin", label: "Administration & Security", dotClass: "bg-destructive" },
+  { key: "roles", label: "Security Roles (RBAC)", dotClass: "bg-purple-500" },
+  { key: "users", label: "User Accounts & Access", dotClass: "bg-indigo-500" },
 ];
 
 function formatLastLogin(epochSeconds: number | null): string {
@@ -613,7 +615,7 @@ export function UsersPage() {
 
                     <div className="pt-4 border-t border-border/60 flex items-center justify-between mt-4 gap-2">
                       <span className="text-[11px] text-muted-foreground font-medium">
-                        {r.permissions.length} Active Permissions
+                        {r.permissions.length} Active {r.permissions.length === 1 ? "Permission" : "Permissions"}
                       </span>
                       <div className="flex items-center gap-1.5">
                         {canManageRoles && !r.isPermanent && (
