@@ -4,6 +4,7 @@ import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { StatusBadge, type StatusTone } from "@/components/data-primitives";
 import { BackButton } from "@/components/shared";
+import { EntityAuditButton } from "@/features/audit/components/EntityAuditDialog";
 import { ArrowLeft, Printer, Download, Loader2, Share2, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { useCompanyBranding } from "@/features/settings";
@@ -143,6 +144,12 @@ export function PurchaseOrderDetailPage() {
               variant="compact"
               entityType="purchase_invoice_attachment"
               entityId={po.id}
+            />
+
+            <EntityAuditButton
+              entityType="purchase_order"
+              entityId={po.code || po.id}
+              entityLabel={po.code || po.id}
             />
 
             <Button

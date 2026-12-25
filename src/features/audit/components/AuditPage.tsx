@@ -1,495 +1,537 @@
-import { useSearch } from "@tanstack/react-router";
-import { useState, useMemo } from "react";
+import { useMemo, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { StatCard, StatusBadge } from "@/components/data-primitives";
-import { FilterToggleButton, FilterExpandablePanel, FilterField, ActiveFilterChips, formatFilterDateLabel, type ActiveFilterChipItem } from "@/components/shared";
-import { Card, CardContent } from "@/components/ui/card";
+import {
+  ActiveFilterChips,
+  FilterExpandablePanel,
+  FilterField,
+  FilterToggleButton,
+  formatFilterDateLabel,
+  type ActiveFilterChipItem,
+} from "@/components/shared";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { Card, CardContent } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
-  DialogDescription,
 } from "@/components/ui/dialog";
-import { History, ShieldAlert, Fingerprint, FileClock, Search, UserRound, MapPin, Eye } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Eye,
+  FileClock,
+  Fingerprint,
+  History,
+  Loader2,
+  RefreshCw,
+  Search,
+  ShieldAlert,
+  UserRound,
+} from "lucide-react";
+import { useAudit } from "../hooks/useAudit";
+import type { AuditLogDto } from "../services/audit.service";
 
-const events = [
-  {
-    who: "Anika Kapoor",
-    role: "Administrator",
-    action: "Updated",
-    module: "Masters",
-    entity: "Tax Master — GST 18%",
-    description: "Updated GST rate from 14% to 18% on Tax Master",
-    ip: "10.14.2.10",
-    when: "2 min ago",
-    date: "2026-08-05",
-    severity: "info" as const,
-    employeeId: "EMP-001",
-    branch: "Mumbai HQ",
-    device: "Windows Desktop",
-    browser: "Chrome 122.0",
-    status: "Success",
-    oldValue: JSON.stringify({ name: "GST", rate: "14%", status: "Active" }, null, 2),
-    newValue: JSON.stringify({ name: "GST", rate: "18%", status: "Active" }, null, 2),
-  },
-  {
-    who: "Rahul Menon",
-    role: "Branch Manager",
-    action: "Approved",
-    module: "Expenses",
-    entity: "EXP-7702 — ₹1,240",
-    description: "Approved expense invoice EXP-7702 (Unit pricing adjustment for spare parts)",
-    ip: "10.14.7.22",
-    when: "18 min ago",
-    date: "2026-08-05",
-    severity: "success" as const,
-    employeeId: "EMP-042",
-    branch: "Bangalore Office",
-    device: "macOS Laptop",
-    browser: "Safari 17.2",
-    status: "Success",
-    oldValue: JSON.stringify({ id: "EXP-7702", status: "Pending Approval", amount: 1240 }, null, 2),
-    newValue: JSON.stringify({ id: "EXP-7702", status: "Approved", amount: 1240, approver: "Rahul Menon" }, null, 2),
-  },
-  {
-    who: "Priya Nair",
-    role: "Sales Executive",
-    action: "Created",
-    module: "Quotations",
-    entity: "QT-5507 — Techno Systems",
-    description: "Created quotation QT-5507 for Techno Systems (5x Service Router, Qty: 5, Unit Price: ₹30,800)",
-    ip: "10.14.2.31",
-    when: "42 min ago",
-    date: "2026-08-05",
-    severity: "info" as const,
-    employeeId: "EMP-119",
-    branch: "Cochin Branch",
-    device: "Windows Desktop",
-    browser: "Edge 121.0",
-    status: "Success",
-    oldValue: "— (New Record) —",
-    newValue: JSON.stringify({ code: "QT-5507", client: "Techno Systems", items: [{ product: "Service Router", qty: 5, price: 30800 }], total: 154000 }, null, 2),
-  },
-  {
-    who: "System",
-    role: "Auto",
-    action: "Sent",
-    module: "Comms",
-    entity: "AMC Renewal Email × 42",
-    description: "System automatically dispatched 42 AMC renewal reminder email notices to clients",
-    ip: "internal",
-    when: "1 h ago",
-    date: "2026-08-05",
-    severity: "info" as const,
-    employeeId: "SYS-BOT",
-    branch: "Cloud Server",
-    device: "Linux Daemon",
-    browser: "Node-cron 20.0",
-    status: "Success",
-    oldValue: JSON.stringify({ status: "Queued", recipientCount: 42 }, null, 2),
-    newValue: JSON.stringify({ status: "Dispatched", recipientCount: 42, statusDate: "2026-08-05T20:00:00Z" }, null, 2),
-  },
-  {
-    who: "Ahmed Khan",
-    role: "Service Manager",
-    action: "Assigned",
-    module: "Services",
-    entity: "SR-2044 → Arjun Reddy",
-    description: "Assigned service call SR-2044 to technician Arjun Reddy",
-    ip: "10.14.8.4",
-    when: "1 h ago",
-    date: "2026-08-05",
-    severity: "info" as const,
-    employeeId: "EMP-088",
-    branch: "Delhi Noida",
-    device: "Android Tablet",
-    browser: "Chrome Mobile",
-    status: "Success",
-    oldValue: JSON.stringify({ id: "SR-2044", technician: "Unassigned", status: "Pending" }, null, 2),
-    newValue: JSON.stringify({ id: "SR-2044", technician: "Arjun Reddy", status: "Scheduled" }, null, 2),
-  },
-  {
-    who: "Sneha Iyer",
-    role: "Accounts",
-    action: "Recorded",
-    module: "Payments",
-    entity: "PAY-9902 — ₹68,000 UPI",
-    description: "Recorded payment of ₹68,000 via UPI for client invoice INV-2033",
-    ip: "10.14.2.19",
-    when: "2 h ago",
-    date: "2026-08-05",
-    severity: "success" as const,
-    employeeId: "EMP-031",
-    branch: "Chennai Branch",
-    device: "Windows Desktop",
-    browser: "Chrome 122.0",
-    status: "Success",
-    oldValue: JSON.stringify({ invoice: "INV-2033", amountDue: 68000, status: "Unpaid" }, null, 2),
-    newValue: JSON.stringify({ invoice: "INV-2033", amountDue: 0, status: "Paid", paymentRef: "PAY-9902" }, null, 2),
-  },
-  {
-    who: "Ravi Old",
-    role: "Sales Executive",
-    action: "Failed Login",
-    module: "Auth",
-    entity: "3 attempts — Ravi Old",
-    description: "Failed login attempt: 3 consecutive login failures detected on account Ravi Old",
-    ip: "182.14.9.44",
-    when: "3 h ago",
-    date: "2026-08-04",
-    severity: "destructive" as const,
-    employeeId: "EMP-902",
-    branch: "Kolkata Hub",
-    device: "Firefox macOS",
-    browser: "Firefox 122.0",
-    status: "Failed",
-    oldValue: JSON.stringify({ username: "ravi_old", failAttempts: 0 }, null, 2),
-    newValue: JSON.stringify({ username: "ravi_old", failAttempts: 3, status: "Locked" }, null, 2),
-  },
-  {
-    who: "Vikram Rao",
-    role: "Sales Executive",
-    action: "Deleted",
-    module: "Leads",
-    entity: "LD-2398 — duplicate",
-    description: "Deleted duplicate lead record LD-2398 (Prakash Industries)",
-    ip: "10.14.6.14",
-    when: "5 h ago",
-    date: "2026-08-04",
-    severity: "warning" as const,
-    employeeId: "EMP-055",
-    branch: "Hyderabad Branch",
-    device: "Windows Desktop",
-    browser: "Chrome 122.0",
-    status: "Success",
-    oldValue: JSON.stringify({ id: "LD-2398", company: "Prakash Industries", leadSource: "Website" }, null, 2),
-    newValue: "— (Deleted Record) —",
-  },
-  {
-    who: "Anika Kapoor",
-    role: "Administrator",
-    action: "Updated",
-    module: "Users",
-    entity: "Ravi Old — status: Disabled",
-    description: "Updated user status for Ravi Old to Disabled due to repeated failed logins",
-    ip: "10.14.2.10",
-    when: "6 h ago",
-    date: "2026-08-04",
-    severity: "warning" as const,
-    employeeId: "EMP-001",
-    branch: "Mumbai HQ",
-    device: "Windows Desktop",
-    browser: "Chrome 122.0",
-    status: "Success",
-    oldValue: JSON.stringify({ username: "ravi_old", status: "Active" }, null, 2),
-    newValue: JSON.stringify({ username: "ravi_old", status: "Disabled" }, null, 2),
-  },
-  {
-    who: "Sneha Iyer",
-    role: "Accounts",
-    action: "Updated",
-    module: "Billing",
-    entity: "INV-8802 — Quantity & Pricing Edit",
-    description: "Edited unit price from ₹500 to ₹450 and increased quantity from 10 to 12 on invoice INV-8802",
-    ip: "10.14.2.19",
-    when: "8 h ago",
-    date: "2026-08-04",
-    severity: "warning" as const,
-    employeeId: "EMP-031",
-    branch: "Chennai Branch",
-    device: "Windows Desktop",
-    browser: "Chrome 122.0",
-    status: "Success",
-    oldValue: JSON.stringify({ invoiceId: "INV-8802", item: "Spare Connector", quantity: 10, unitPrice: 500, total: 5000 }, null, 2),
-    newValue: JSON.stringify({ invoiceId: "INV-8802", item: "Spare Connector", quantity: 12, unitPrice: 450, total: 5400 }, null, 2),
+function getEpochRange(preset: string, startDate: string, endDate: string) {
+  const now = new Date();
+  const startOfDay = (d: Date) =>
+    Math.floor(new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() / 1000);
+  const endOfDay = (d: Date) => startOfDay(d) + 86399;
+
+  if (preset === "today") return { fromDate: startOfDay(now), toDate: endOfDay(now) };
+  if (preset === "yesterday") {
+    const y = new Date(now);
+    y.setDate(y.getDate() - 1);
+    return { fromDate: startOfDay(y), toDate: endOfDay(y) };
   }
-];
+  if (preset === "this_week") {
+    const w = new Date(now);
+    w.setDate(w.getDate() - 7);
+    return { fromDate: startOfDay(w), toDate: endOfDay(now) };
+  }
+  if (preset === "this_month") {
+    const m = new Date(now.getFullYear(), now.getMonth(), 1);
+    return { fromDate: startOfDay(m), toDate: endOfDay(now) };
+  }
+  if (preset === "custom") {
+    return {
+      fromDate: startDate ? startOfDay(new Date(startDate)) : undefined,
+      toDate: endDate ? endOfDay(new Date(endDate)) : undefined,
+    };
+  }
+  return { fromDate: undefined, toDate: undefined };
+}
 
-const getDeltaRows = (selectedEvent: typeof events[0]) => {
-  try {
-    const oldValueStr = selectedEvent.oldValue || "";
-    const newValueStr = selectedEvent.newValue || "";
-    const isOldJson = oldValueStr.trim().startsWith("{") || oldValueStr.trim().startsWith("[");
-    const isNewJson = newValueStr.trim().startsWith("{") || newValueStr.trim().startsWith("[");
+function formatTimestamp(epochSeconds: number): string {
+  if (!epochSeconds) return "—";
+  return new Date(epochSeconds * 1000).toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
 
-    if (isOldJson || isNewJson) {
-      const oldObj = isOldJson ? JSON.parse(oldValueStr) : {};
-      const newObj = isNewJson ? JSON.parse(newValueStr) : {};
-      const allKeys = Array.from(new Set([...Object.keys(oldObj), ...Object.keys(newObj)]));
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-      return allKeys.map((key) => {
-        const oldValueRaw = oldObj[key];
-        const newValueRaw = newObj[key];
-
-        const oldValueFormatted = oldValueRaw !== undefined ? String(oldValueRaw) : "—";
-        const newValueFormatted = newValueRaw !== undefined ? String(newValueRaw) : "—";
-
-        const formattedKey = key
-          .replace(/([A-Z])/g, " $1")
-          .replace(/^./, (str) => str.toUpperCase());
-
-        return {
-          field: formattedKey,
-          oldValue: oldValueFormatted,
-          newValue: newValueFormatted,
-        };
+function formatDiffValue(val: unknown, key = ""): string {
+  if (val === undefined || val === null || val === "") return "—";
+  if (typeof val === "number") {
+    const isDateKey = /(date|at|time)$/i.test(key);
+    if (isDateKey && val > 1_000_000_000_000 && val < 5_000_000_000_000) {
+      return formatTimestamp(Math.floor(val / 1000));
+    }
+    if (isDateKey && val > 1_000_000_000 && val < 5_000_000_000) {
+      return formatTimestamp(val);
+    }
+    return String(val);
+  }
+  if (typeof val === "boolean") return val ? "Yes" : "No";
+  if (typeof val === "string") {
+    if (UUID_PATTERN.test(val.trim())) return "—";
+    if (/(date|at|time)$/i.test(key) && !Number.isNaN(Date.parse(val))) {
+      return new Date(val).toLocaleString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true,
       });
     }
-  } catch (err) {
-    // Fallback to raw below
+    return val;
   }
+  if (Array.isArray(val)) {
+    if (val.length === 0) return "None";
+    return val
+      .map((item) => {
+        if (!item || typeof item !== "object") return String(item);
+        const obj = item as Record<string, unknown>;
+        const label =
+          (typeof obj.itemName === "string" && obj.itemName) ||
+          (typeof obj.productName === "string" && obj.productName) ||
+          (typeof obj.name === "string" && obj.name) ||
+          (typeof obj.sku === "string" && obj.sku) ||
+          "Item";
+        const qty = obj.quantity ?? obj.qty;
+        return qty !== undefined ? `${label} (Qty: ${String(qty)})` : label;
+      })
+      .join(", ");
+  }
+  if (typeof val === "object") {
+    const obj = val as Record<string, unknown>;
+    const label =
+      (typeof obj.name === "string" && obj.name) ||
+      (typeof obj.itemName === "string" && obj.itemName) ||
+      (typeof obj.code === "string" && obj.code);
+    if (label) return label;
+    return "Updated details";
+  }
+  return String(val);
+}
 
-  return [
-    {
-      field: "Record State",
-      oldValue: selectedEvent.oldValue || "—",
-      newValue: selectedEvent.newValue || "—",
-    },
-  ];
-};
+function getDeltaRows(entry: AuditLogDto) {
+  const oldObj = entry.oldValue && typeof entry.oldValue === "object" ? entry.oldValue : {};
+  const newObj = entry.newValue && typeof entry.newValue === "object" ? entry.newValue : {};
+  const keys = Array.from(new Set([...Object.keys(oldObj), ...Object.keys(newObj)])).filter(
+    (key) => !/Id$/i.test(key) && key !== "id" && key !== "receiptAttached",
+  );
+  return keys
+    .map((key) => ({
+      field: key.replace(/([A-Z])/g, " $1").replace(/^./, (s) => s.toUpperCase()),
+      oldValue: formatDiffValue(oldObj[key], key),
+      newValue: formatDiffValue(newObj[key], key),
+    }))
+    .filter((row) => row.oldValue !== "—" || row.newValue !== "—");
+}
 
 export function AuditPage() {
   const [q, setQ] = useState("");
-  const [userFilter, setUserFilter] = useState("all");
-  const [actionFilter, setActionFilter] = useState("all");
-  const [severityFilter, setSeverityFilter] = useState("all");
-  const [dateFilter, setDateFilter] = useState("all"); // "all", "today", "yesterday", "custom"
-  const [customDateVal, setCustomDateVal] = useState("");
-
+  const [moduleFilter, setModuleFilter] = useState("All");
+  const [actionFilter, setActionFilter] = useState("All");
+  const [actorFilter, setActorFilter] = useState("All");
+  const [severityFilter, setSeverityFilter] = useState("All");
+  const [statusFilter, setStatusFilter] = useState("All");
+  const [datePreset, setDatePreset] = useState("all");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const [page, setPage] = useState(1);
   const [showFilters, setShowFilters] = useState(false);
+  const [selectedEvent, setSelectedEvent] = useState<AuditLogDto | null>(null);
+  const [showRawJson, setShowRawJson] = useState(false);
+
+  const { fromDate, toDate } = useMemo(
+    () => getEpochRange(datePreset, startDate, endDate),
+    [datePreset, startDate, endDate],
+  );
+
+  const { items, overview, options, totalElements, totalPages, loading, error, refetch } =
+    useAudit({
+      page,
+      limit: 25,
+      search: q.trim() || undefined,
+      module: moduleFilter,
+      action: actionFilter,
+      actorUserId: actorFilter,
+      severity: severityFilter,
+      status: statusFilter,
+      fromDate,
+      toDate,
+    });
+
+  const activeFilterCount =
+    (moduleFilter !== "All" ? 1 : 0) +
+    (actionFilter !== "All" ? 1 : 0) +
+    (actorFilter !== "All" ? 1 : 0) +
+    (severityFilter !== "All" ? 1 : 0) +
+    (statusFilter !== "All" ? 1 : 0) +
+    (datePreset !== "all" ? 1 : 0);
+
+  const handleResetFilters = () => {
+    setQ("");
+    setModuleFilter("All");
+    setActionFilter("All");
+    setActorFilter("All");
+    setSeverityFilter("All");
+    setStatusFilter("All");
+    setDatePreset("all");
+    setStartDate("");
+    setEndDate("");
+    setPage(1);
+  };
 
   const activeFilterChips = useMemo<ActiveFilterChipItem[]>(() => {
     const chips: ActiveFilterChipItem[] = [];
-    if (userFilter !== "all") {
+    if (moduleFilter !== "All") {
       chips.push({
-        id: "userFilter",
-        label: "Actor",
-        value: userFilter,
-        onRemove: () => setUserFilter("all"),
+        id: "module",
+        label: "Category",
+        value: moduleFilter,
+        onRemove: () => {
+          setModuleFilter("All");
+          setPage(1);
+        },
       });
     }
-    if (actionFilter !== "all") {
+    if (actionFilter !== "All") {
       chips.push({
-        id: "actionFilter",
+        id: "action",
         label: "Action",
         value: actionFilter,
-        onRemove: () => setActionFilter("all"),
+        onRemove: () => {
+          setActionFilter("All");
+          setPage(1);
+        },
       });
     }
-    if (severityFilter !== "all") {
+    if (actorFilter !== "All") {
+      const actor = options.actors.find((a) => a.actorUserId === actorFilter);
       chips.push({
-        id: "severityFilter",
+        id: "actor",
+        label: "Staff / Actor",
+        value: actor?.name || actorFilter,
+        onRemove: () => {
+          setActorFilter("All");
+          setPage(1);
+        },
+      });
+    }
+    if (severityFilter !== "All") {
+      chips.push({
+        id: "severity",
         label: "Severity",
         value: severityFilter,
-        onRemove: () => setSeverityFilter("all"),
+        onRemove: () => {
+          setSeverityFilter("All");
+          setPage(1);
+        },
       });
     }
-    if (dateFilter !== "all") {
+    if (statusFilter !== "All") {
       chips.push({
-        id: "dateFilter",
-        label: "Date",
-        value: formatFilterDateLabel(dateFilter, customDateVal),
+        id: "status",
+        label: "Status",
+        value: statusFilter,
         onRemove: () => {
-          setDateFilter("all");
-          setCustomDateVal("");
+          setStatusFilter("All");
+          setPage(1);
+        },
+      });
+    }
+    if (datePreset !== "all") {
+      chips.push({
+        id: "datePreset",
+        label: "Date",
+        value: formatFilterDateLabel(datePreset, startDate, endDate),
+        onRemove: () => {
+          setDatePreset("all");
+          setStartDate("");
+          setEndDate("");
+          setPage(1);
         },
       });
     }
     return chips;
-  }, [userFilter, actionFilter, severityFilter, dateFilter, customDateVal]);
+  }, [
+    moduleFilter,
+    actionFilter,
+    actorFilter,
+    severityFilter,
+    statusFilter,
+    datePreset,
+    startDate,
+    endDate,
+    options.actors,
+  ]);
 
-  const activeFilterCount = useMemo(() => {
-    let count = 0;
-    if (userFilter !== "all") count++;
-    if (actionFilter !== "all") count++;
-    if (severityFilter !== "all") count++;
-    if (dateFilter !== "all") count++;
-    return count;
-  }, [userFilter, actionFilter, severityFilter, dateFilter]);
-
-  const handleResetFilters = () => {
-    setUserFilter("all");
-    setActionFilter("all");
-    setSeverityFilter("all");
-    setDateFilter("all");
-    setCustomDateVal("");
-    setQ("");
-  };
-
-  // Popup Detail State
-  const [selectedEvent, setSelectedEvent] = useState<typeof events[0] | null>(null);
-  const [isPopupOpen, setIsPopupOpen] = useState(false);
-
-  // Calculate unique users list dynamically
-  const uniqueUsers = useMemo(() => {
-    return Array.from(new Set(events.map(e => e.who)));
-  }, []);
-
-  const filteredEvents = useMemo(() => {
-    return events.filter((e) => {
-      // 1. Search Query
-      const query = q.toLowerCase().trim();
-      const matchesSearch =
-        !query ||
-        e.who.toLowerCase().includes(query) ||
-        e.role.toLowerCase().includes(query) ||
-        e.entity.toLowerCase().includes(query) ||
-        e.description.toLowerCase().includes(query) ||
-        e.module.toLowerCase().includes(query) ||
-        e.ip.toLowerCase().includes(query) ||
-        e.action.toLowerCase().includes(query);
-
-      // 2. User Filter
-      let matchesUser = true;
-      if (userFilter !== "all") {
-        matchesUser = e.who === userFilter;
-      }
-
-      // 3. Action Filter (Create/Update/Delete changes)
-      let matchesAction = true;
-      if (actionFilter !== "all") {
-        matchesAction = e.action.toLowerCase() === actionFilter.toLowerCase();
-      }
-
-      // 4. Severity / Status Result Filter
-      let matchesSeverity = true;
-      if (severityFilter !== "all") {
-        matchesSeverity = e.severity === severityFilter;
-      }
-
-      // 5. Date Filter (Today / Yesterday / Custom date)
-      let matchesDate = true;
-      if (dateFilter === "today") {
-        matchesDate = e.date === "2026-08-05";
-      } else if (dateFilter === "yesterday") {
-        matchesDate = e.date === "2026-08-04";
-      } else if (dateFilter === "custom") {
-        matchesDate = !customDateVal || e.date === customDateVal;
-      }
-
-      return matchesSearch && matchesUser && matchesAction && matchesSeverity && matchesDate;
-    });
-  }, [q, userFilter, actionFilter, severityFilter, dateFilter, customDateVal]);
+  const deltaRows = selectedEvent ? getDeltaRows(selectedEvent) : [];
 
   return (
-    <AppShell title="Audit Trail">
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Events (24h)" value="1,284" hint="All modules" icon={History} tone="primary" />
-        <StatCard label="Security Alerts" value="3" hint="Failed logins, role changes" icon={ShieldAlert} tone="destructive" />
-        <StatCard label="Unique Actors" value="42" hint="Users + system" icon={Fingerprint} tone="info" />
-        <StatCard label="Retention" value="7 years" hint="SOC 2 aligned" icon={FileClock} tone="success" />
+    <AppShell
+      title="Audit Trail"
+      actions={
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => void refetch()}
+          className="gap-1.5 cursor-pointer"
+        >
+          <RefreshCw className="h-3.5 w-3.5" /> Refresh
+        </Button>
+      }
+    >
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatCard
+          label="Total Events"
+          value={String(overview?.total ?? totalElements)}
+          icon={History}
+          tone="primary"
+        />
+        <StatCard
+          label="Today's Activity"
+          value={String(overview?.todayCount ?? 0)}
+          icon={FileClock}
+          tone="info"
+        />
+        <StatCard
+          label="Alerts & Failures"
+          value={String(overview?.failedOrAlertCount ?? 0)}
+          icon={ShieldAlert}
+          tone="destructive"
+        />
+        <StatCard
+          label="Active Actors"
+          value={String(overview?.uniqueActors ?? 0)}
+          icon={Fingerprint}
+          tone="success"
+        />
       </div>
 
-      {/* Search & Filter Section */}
-      <div className="mt-5 rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)] border-border/70">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="relative w-full sm:max-w-xs shrink-0">
+      <div className="mt-4 rounded-xl border border-border/70 bg-card p-3 shadow-[var(--shadow-elegant)]">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="relative w-full lg:max-w-sm">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              placeholder="Search actor, entity, IP, action…"
               value={q}
-              onChange={(e) => setQ(e.target.value)}
+              onChange={(e) => {
+                setQ(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Search actor, entity, description..."
               className="h-10 rounded-full border-border/70 pl-9 text-xs"
             />
           </div>
-          <div className="flex items-center gap-2 flex-wrap justify-end">
-            <FilterToggleButton
-              isOpen={showFilters}
-              onToggle={() => setShowFilters(!showFilters)}
-              activeCount={activeFilterCount}
-            />
-          </div>
+          <FilterToggleButton
+            isOpen={showFilters}
+            onToggle={() => setShowFilters((v) => !v)}
+            activeCount={activeFilterCount}
+          />
         </div>
 
         <FilterExpandablePanel
           isOpen={showFilters}
           activeCount={activeFilterCount}
+          cols={3}
           onReset={handleResetFilters}
-          cols={4}
           customDateRange={
-            dateFilter === "custom" ? (
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-medium text-muted-foreground">Select Custom Date:</span>
-                <input
-                  type="date"
-                  value={customDateVal}
-                  onChange={(e) => setCustomDateVal(e.target.value)}
-                  className="h-9 rounded-md border border-border/70 bg-background px-3 text-xs shadow-sm focus:outline-none focus:ring-1 focus:ring-primary"
-                />
-              </div>
-            ) : undefined
+            datePreset === "custom" && (
+              <>
+                <div className="flex-1 min-w-[140px]">
+                  <label className="text-[11px] font-semibold text-muted-foreground mb-1 block">
+                    Start Date
+                  </label>
+                  <Input
+                    type="date"
+                    value={startDate}
+                    onChange={(e) => {
+                      setStartDate(e.target.value);
+                      setPage(1);
+                    }}
+                    className="h-9 bg-background text-xs"
+                  />
+                </div>
+                <span className="text-xs text-muted-foreground font-semibold self-end pb-2">
+                  to
+                </span>
+                <div className="flex-1 min-w-[140px]">
+                  <label className="text-[11px] font-semibold text-muted-foreground mb-1 block">
+                    End Date
+                  </label>
+                  <Input
+                    type="date"
+                    value={endDate}
+                    onChange={(e) => {
+                      setEndDate(e.target.value);
+                      setPage(1);
+                    }}
+                    className="h-9 bg-background text-xs"
+                  />
+                </div>
+              </>
+            )
           }
         >
-          <FilterField label="Filter User">
-            <Select value={userFilter} onValueChange={setUserFilter}>
-              <SelectTrigger className="h-9 bg-background border-border">
-                <SelectValue placeholder="All Users" />
+          <FilterField label="Date Range">
+            <Select
+              value={datePreset}
+              onValueChange={(v) => {
+                setDatePreset(v);
+                if (v !== "custom") {
+                  setStartDate("");
+                  setEndDate("");
+                }
+                setPage(1);
+              }}
+            >
+              <SelectTrigger className="h-9 bg-background text-xs">
+                <SelectValue placeholder="All Dates" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All Users</SelectItem>
-                {uniqueUsers.map(u => (
-                  <SelectItem key={u} value={u}>{u}</SelectItem>
+                <SelectItem value="all">All Dates</SelectItem>
+                <SelectItem value="today">Today</SelectItem>
+                <SelectItem value="yesterday">Yesterday</SelectItem>
+                <SelectItem value="this_week">Last 7 Days</SelectItem>
+                <SelectItem value="this_month">This Month</SelectItem>
+                <SelectItem value="custom">Custom Range</SelectItem>
+              </SelectContent>
+            </Select>
+          </FilterField>
+
+          <FilterField label="Category / Module">
+            <Select
+              value={moduleFilter}
+              onValueChange={(v) => {
+                setModuleFilter(v);
+                setPage(1);
+              }}
+            >
+              <SelectTrigger className="h-9 bg-background text-xs">
+                <SelectValue placeholder="All Modules" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="All">All Modules</SelectItem>
+                {options.modules.map((m) => (
+                  <SelectItem key={m} value={m}>
+                    {m}
+                  </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           </FilterField>
 
+          <FilterField label="Staff / Actor">
+            <Select
+              value={actorFilter}
+              onValueChange={(v) => {
+                setActorFilter(v);
+                setPage(1);
+              }}
+            >
+              <SelectTrigger className="h-9 bg-background text-xs">
+                <SelectValue placeholder="All Staff" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="All">All Staff</SelectItem>
+                {options.actors
+                  .filter((a) => a.actorUserId)
+                  .map((a) => (
+                    <SelectItem key={a.actorUserId!} value={a.actorUserId!}>
+                      {a.name}
+                      {a.role ? ` (${a.role})` : ""}
+                    </SelectItem>
+                  ))}
+              </SelectContent>
+            </Select>
+          </FilterField>
+
           <FilterField label="Action Type">
-            <Select value={actionFilter} onValueChange={setActionFilter}>
-              <SelectTrigger className="h-9 bg-background border-border">
+            <Select
+              value={actionFilter}
+              onValueChange={(v) => {
+                setActionFilter(v);
+                setPage(1);
+              }}
+            >
+              <SelectTrigger className="h-9 bg-background text-xs">
                 <SelectValue placeholder="All Actions" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All Actions</SelectItem>
-                <SelectItem value="created">Created</SelectItem>
-                <SelectItem value="updated">Updated</SelectItem>
-                <SelectItem value="deleted">Deleted</SelectItem>
-                <SelectItem value="approved">Approved</SelectItem>
-                <SelectItem value="assigned">Assigned</SelectItem>
-                <SelectItem value="recorded">Recorded</SelectItem>
-                <SelectItem value="sent">Sent</SelectItem>
-                <SelectItem value="failed login">Failed Login</SelectItem>
+                <SelectItem value="All">All Actions</SelectItem>
+                {options.actions.map((a) => (
+                  <SelectItem key={a} value={a}>
+                    {a}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </FilterField>
 
-          <FilterField label="Result Status">
-            <Select value={severityFilter} onValueChange={setSeverityFilter}>
-              <SelectTrigger className="h-9 bg-background border-border">
-                <SelectValue placeholder="All Results" />
+          <FilterField label="Severity">
+            <Select
+              value={severityFilter}
+              onValueChange={(v) => {
+                setSeverityFilter(v);
+                setPage(1);
+              }}
+            >
+              <SelectTrigger className="h-9 bg-background text-xs">
+                <SelectValue placeholder="All Severities" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All Results</SelectItem>
+                <SelectItem value="All">All Severities</SelectItem>
                 <SelectItem value="info">Info</SelectItem>
                 <SelectItem value="success">Success</SelectItem>
                 <SelectItem value="warning">Warning</SelectItem>
-                <SelectItem value="destructive">Destructive</SelectItem>
+                <SelectItem value="destructive">Critical / Error</SelectItem>
               </SelectContent>
             </Select>
           </FilterField>
 
-          <FilterField label="Date Range">
+          <FilterField label="Status">
             <Select
-              value={dateFilter}
-              onValueChange={(val) => {
-                setDateFilter(val);
-                if (val !== "custom") setCustomDateVal("");
+              value={statusFilter}
+              onValueChange={(v) => {
+                setStatusFilter(v);
+                setPage(1);
               }}
             >
-              <SelectTrigger className="h-9 bg-background border-border">
-                <SelectValue placeholder="Date Range" />
+              <SelectTrigger className="h-9 bg-background text-xs">
+                <SelectValue placeholder="All Statuses" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All Changes</SelectItem>
-                <SelectItem value="today">Today's Changes</SelectItem>
-                <SelectItem value="yesterday">Yesterday's Changes</SelectItem>
-                <SelectItem value="custom">Custom Date...</SelectItem>
+                <SelectItem value="All">All Statuses</SelectItem>
+                <SelectItem value="Success">Success</SelectItem>
+                <SelectItem value="Failed">Failed</SelectItem>
               </SelectContent>
             </Select>
           </FilterField>
@@ -498,182 +540,207 @@ export function AuditPage() {
 
       <ActiveFilterChips chips={activeFilterChips} onClearAll={handleResetFilters} />
 
-      <Card className="mt-4 overflow-hidden border-border/70 shadow-[var(--shadow-elegant)]">
-        <CardContent className="p-0">
-          <div className="divide-y">
-            {filteredEvents.map((e, i) => (
-              <div
-                key={i}
-                className="flex items-start gap-3 p-4 hover:bg-muted/30 transition-colors cursor-pointer"
+      <div className="mt-4 space-y-2">
+        {error && (
+          <div className="flex items-center justify-between rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-xs text-destructive">
+            <span>{error}</span>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void refetch()}
+              className="h-7 text-xs cursor-pointer"
+            >
+              Retry
+            </Button>
+          </div>
+        )}
+
+        {loading ? (
+          <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin text-primary" />
+            <span>Loading audit logs...</span>
+          </div>
+        ) : items.length === 0 ? (
+          <Card>
+            <CardContent className="py-14 text-center text-sm text-muted-foreground">
+              No audit log events found for the selected filters.
+            </CardContent>
+          </Card>
+        ) : (
+          <>
+            {items.map((evt) => (
+              <Card
+                key={evt.id}
+                className="transition-colors hover:bg-muted/20 cursor-pointer"
                 onClick={() => {
-                  setSelectedEvent(e);
-                  setIsPopupOpen(true);
+                  setSelectedEvent(evt);
+                  setShowRawJson(false);
                 }}
               >
-                <Avatar className="h-9 w-9 shrink-0">
-                  <AvatarFallback className="bg-primary/10 text-primary text-xs font-semibold">
-                    {e.who.split(" ").map((n) => n[0]).join("").slice(0, 2)}
-                  </AvatarFallback>
-                </Avatar>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2 text-sm">
-                    <span className="font-semibold">{e.who}</span>
-                    <span className="text-xs text-muted-foreground">· {e.role}</span>
-                    <StatusBadge tone={e.severity}>{e.action}</StatusBadge>
-                    <span className="text-muted-foreground">in</span>
-                    <span className="font-medium">{e.module}</span>
-                  </div>
-                  <div className="mt-1 text-sm font-semibold text-foreground/80 leading-relaxed">{e.description}</div>
-                  <div className="text-[10px] text-muted-foreground mt-0.5">Reference: <span className="font-semibold text-foreground/70">{e.entity}</span></div>
-                  <div className="mt-1.5 flex items-center gap-3 text-xs text-muted-foreground">
-                    <span>IP {e.ip}</span>
-                    <span>·</span>
-                    <span>{e.when}</span>
-                  </div>
-                </div>
-              </div>
-            ))}
-            {filteredEvents.length === 0 && (
-              <div className="p-8 text-center text-muted-foreground text-xs">
-                No audit trail logs found matching your filters.
-              </div>
-            )}
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* ── AUDIT DETAILS POPUP ── */}
-      <Dialog open={isPopupOpen} onOpenChange={setIsPopupOpen}>
-        <DialogContent className="sm:max-w-xl p-4 sm:p-6 overflow-y-auto max-h-[88dvh] sm:max-h-[85dvh] bg-card border-border/70 scrollbar-thin">
-          {selectedEvent && (() => {
-            const currentPinColor = selectedEvent.status === "Failed" ? "#ef4444" : "#10b981";
-            const deltaRows = getDeltaRows(selectedEvent);
-
-            return (
-              <div className="space-y-6">
-                {/* Header */}
-                <div className="flex items-start justify-between border-b pb-4">
-                  <div>
-                    <h2 className="text-xl font-bold text-foreground">Activity Audit Details</h2>
-                    <p className="text-[11px] text-muted-foreground mt-0.5">
-                      LOG ID: <span className="font-mono font-bold text-foreground/75">{selectedEvent.entity.split(" — ")[0]}</span> · status: <span className={cn("font-bold capitalize", selectedEvent.status === "Failed" ? "text-destructive" : "text-emerald-600")}>{selectedEvent.status}</span>
-                    </p>
-                  </div>
-                </div>
-
-                {/* USER EXECUTION IDENTITY */}
-                <div className="space-y-2.5">
-                  <h3 className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">User Execution Identity</h3>
-                  <div className="grid grid-cols-2 gap-y-3 gap-x-4 border rounded-xl p-4 bg-muted/10">
-                    <div>
-                      <div className="text-[10px] text-muted-foreground">User Name</div>
-                      <div className="text-sm font-bold text-foreground mt-0.5">{selectedEvent.who}</div>
-                    </div>
-                    <div>
-                      <div className="text-[10px] text-muted-foreground">Role</div>
-                      <div className="text-sm font-bold text-foreground mt-0.5">{selectedEvent.role}</div>
-                    </div>
-                    <div>
-                      <div className="text-[10px] text-muted-foreground">Employee ID</div>
-                      <div className="text-sm font-mono font-bold text-foreground mt-0.5">{selectedEvent.employeeId}</div>
-                    </div>
-                    <div>
-                      <div className="text-[10px] text-muted-foreground">Branch Location</div>
-                      <div className="text-sm font-bold text-foreground mt-0.5">{selectedEvent.branch}</div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* CONTEXT PARAMETERS */}
-                <div className="space-y-2.5">
-                  <h3 className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Context Parameters</h3>
-                  <div className="grid grid-cols-2 gap-y-3 gap-x-4 border rounded-xl p-4 bg-muted/10">
-                    <div>
-                      <div className="text-[10px] text-muted-foreground">Module Sector</div>
-                      <div className="text-sm font-bold text-foreground mt-0.5">{selectedEvent.module}</div>
-                    </div>
-                    <div>
-                      <div className="text-[10px] text-muted-foreground">Activity Performed</div>
-                      <div className="text-sm font-bold text-foreground mt-0.5">{selectedEvent.action}</div>
-                    </div>
-                    <div>
-                      <div className="text-[10px] text-muted-foreground">Record ID / Ref No</div>
-                      <div className="mt-1">
-                        <span className="bg-primary/5 text-primary text-[10px] font-mono font-bold border border-primary/20 px-2 py-0.5 rounded">
-                          {selectedEvent.entity}
-                        </span>
+                <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-start gap-3 min-w-0">
+                    <Avatar className="h-9 w-9 shrink-0">
+                      <AvatarFallback className="text-xs font-semibold">
+                        {evt.actorName
+                          .split(" ")
+                          .map((p) => p[0])
+                          .join("")
+                          .slice(0, 2)
+                          .toUpperCase()}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-semibold text-sm">{evt.actorName}</span>
+                        {evt.actorRole && (
+                          <span className="text-[11px] text-muted-foreground">
+                            · {evt.actorRole}
+                          </span>
+                        )}
+                        <StatusBadge tone={evt.severity}>{evt.action}</StatusBadge>
+                        <StatusBadge tone="muted">{evt.module}</StatusBadge>
+                        {evt.status === "Failed" && (
+                          <StatusBadge tone="destructive">Failed</StatusBadge>
+                        )}
+                      </div>
+                      <p className="mt-1 text-xs text-muted-foreground">{evt.description}</p>
+                      <div className="mt-1 flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground font-mono">
+                        {evt.entityLabel && <span>{evt.entityLabel}</span>}
+                        {evt.ipAddress && <span>IP: {evt.ipAddress}</span>}
+                        <span>{formatTimestamp(evt.createdDate)}</span>
                       </div>
                     </div>
-                    <div>
-                      <div className="text-[10px] text-muted-foreground">Timestamp</div>
-                      <div className="text-sm font-mono font-bold text-foreground mt-0.5">2026-08-05 11:20:00</div>
-                    </div>
-                    <div>
-                      <div className="text-[10px] text-muted-foreground">IP Address</div>
-                      <div className="text-sm font-mono font-bold text-foreground mt-0.5">{selectedEvent.ip}</div>
-                    </div>
-                    <div>
-                      <div className="text-[10px] text-muted-foreground">Device OS</div>
-                      <div className="text-sm font-bold text-foreground mt-0.5">{selectedEvent.device}</div>
-                    </div>
-                    <div className="col-span-2">
-                      <div className="text-[10px] text-muted-foreground">Browser User-Agent</div>
-                      <div className="text-sm font-mono font-bold text-foreground mt-0.5">{selectedEvent.browser}</div>
-                    </div>
                   </div>
-                </div>
-
-                {/* ACTIVITY REMARKS */}
-                <div className="space-y-2.5">
-                  <h3 className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Activity Remarks</h3>
-                  <div className="border border-blue-100 bg-blue-50/20 text-foreground px-4 py-3 rounded-xl text-xs font-semibold leading-relaxed">
-                    {selectedEvent.description}
-                  </div>
-                </div>
-
-                {/* TRANSACTION PAYLOAD DELTA */}
-                <div className="space-y-2.5">
-                  <h3 className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Transaction Payload Delta</h3>
-                  <div className="border rounded-xl overflow-hidden bg-background shadow-sm">
-                    {/* Header Row */}
-                    <div className="bg-muted/40 grid grid-cols-3 gap-2 px-4 py-2.5 text-[9px] font-bold text-muted-foreground uppercase tracking-wider border-b">
-                      <div>Field</div>
-                      <div>Old Value</div>
-                      <div>New Value</div>
-                    </div>
-                    {/* Data Rows */}
-                    <div className="divide-y">
-                      {deltaRows.map((row, idx) => (
-                        <div key={idx} className="grid grid-cols-3 gap-2 px-4 py-3 text-xs items-start">
-                          <div className="font-bold text-foreground break-words">{row.field}</div>
-                          <div className={cn("font-mono text-[11px] break-words", row.oldValue !== "—" && "text-red-500 line-through")}>
-                            {row.oldValue}
-                          </div>
-                          <div className={cn("font-mono text-[11px] font-semibold break-words", row.newValue !== "—" && "text-emerald-600")}>
-                            {row.newValue}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Dismiss Button */}
-                <div className="pt-2">
                   <Button
+                    variant="ghost"
                     size="sm"
-                    className="w-full h-10 text-xs font-bold bg-[#1a2744] hover:bg-[#1a2744]/90 text-white cursor-pointer shadow-sm rounded-lg"
-                    onClick={() => setIsPopupOpen(false)}
+                    className="shrink-0 gap-1 text-xs cursor-pointer"
                   >
-                    Dismiss Audit Details
+                    <Eye className="h-3.5 w-3.5" /> Inspect
+                  </Button>
+                </CardContent>
+              </Card>
+            ))}
+
+            {totalPages > 1 && (
+              <div className="flex items-center justify-between pt-2 text-xs text-muted-foreground">
+                <span>
+                  Page {page} of {totalPages} ({totalElements} events)
+                </span>
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={page <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  >
+                    Previous
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={page >= totalPages}
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  >
+                    Next
                   </Button>
                 </div>
               </div>
-            );
-          })()}
+            )}
+          </>
+        )}
+      </div>
+
+      <Dialog open={!!selectedEvent} onOpenChange={(o) => !o && setSelectedEvent(null)}>
+        <DialogContent className="sm:max-w-2xl max-h-[88dvh] flex flex-col overflow-hidden">
+          <DialogHeader>
+            <DialogTitle className="flex flex-wrap items-center gap-2">
+              <UserRound className="h-4 w-4 text-primary" />
+              <span>{selectedEvent?.entityLabel || selectedEvent?.entityType}</span>
+              {selectedEvent && (
+                <StatusBadge tone={selectedEvent.severity}>{selectedEvent.action}</StatusBadge>
+              )}
+            </DialogTitle>
+            <DialogDescription>
+              {selectedEvent?.actorName}
+              {selectedEvent?.actorRole ? ` (${selectedEvent.actorRole})` : ""} ·{" "}
+              {selectedEvent ? formatTimestamp(selectedEvent.createdDate) : ""}
+            </DialogDescription>
+          </DialogHeader>
+
+          {selectedEvent && (
+            <div className="flex-1 overflow-y-auto space-y-4 text-xs pr-1">
+              <p className="rounded-md bg-muted/40 p-3">{selectedEvent.description}</p>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div>
+                  <div className="text-muted-foreground">Module</div>
+                  <div className="font-semibold">{selectedEvent.module}</div>
+                </div>
+                <div>
+                  <div className="text-muted-foreground">Status</div>
+                  <div className="font-semibold">{selectedEvent.status}</div>
+                </div>
+                <div>
+                  <div className="text-muted-foreground">IP Address</div>
+                  <div className="font-mono">{selectedEvent.ipAddress || "—"}</div>
+                </div>
+                <div>
+                  <div className="text-muted-foreground">Entity ID</div>
+                  <div className="font-mono truncate">{selectedEvent.entityId || "—"}</div>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between pt-1">
+                <span className="font-semibold">Change Diff</span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-7 text-[11px]"
+                  onClick={() => setShowRawJson((v) => !v)}
+                >
+                  {showRawJson ? "Show Table Diff" : "Show Raw JSON"}
+                </Button>
+              </div>
+
+              {showRawJson ? (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <pre className="overflow-auto rounded-md bg-muted p-3 text-[11px]">
+                    {JSON.stringify(selectedEvent.oldValue, null, 2) || "null"}
+                  </pre>
+                  <pre className="overflow-auto rounded-md bg-muted p-3 text-[11px]">
+                    {JSON.stringify(selectedEvent.newValue, null, 2) || "null"}
+                  </pre>
+                </div>
+              ) : deltaRows.length > 0 ? (
+                <div className="rounded-md border overflow-hidden">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-muted/50 border-b">
+                      <tr>
+                        <th className="p-2 font-semibold">Field</th>
+                        <th className="p-2 font-semibold">Previous Value</th>
+                        <th className="p-2 font-semibold">New Value</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {deltaRows.map((row) => (
+                        <tr key={row.field}>
+                          <td className="p-2 font-medium">{row.field}</td>
+                          <td className="p-2 font-mono text-muted-foreground">{row.oldValue}</td>
+                          <td className="p-2 font-mono text-foreground">{row.newValue}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="rounded-md border p-4 text-center text-muted-foreground">
+                  No field-level diff recorded for this event.
+                </div>
+              )}
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </AppShell>
   );
 }
-
