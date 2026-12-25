@@ -213,7 +213,7 @@ export function WorkQueueListView({
     };
 
     const rows =
-      tab === "work_complete" || tab === "completed"
+      tab === "work_complete"
         ? [...rawRows].sort((a, b) => toEpoch(b) - toEpoch(a))
         : sortBy === "scheduledDate"
           ? [...rawRows].sort((a, b) =>
@@ -239,7 +239,7 @@ export function WorkQueueListView({
               <th className="px-3 py-2.5">Customer &amp; Equipment</th>
               <th className="px-3 py-2.5">Type</th>
               <th className="px-3 py-2.5">
-                {tab === "pending_payment" || tab === "work_complete" || tab === "completed" ? (
+                {tab === "pending_payment" || tab === "work_complete" ? (
                   "Completed"
                 ) : (
                   <TableSortHeader
@@ -253,7 +253,7 @@ export function WorkQueueListView({
               </th>
               <th className="px-3 py-2.5">Status / Due</th>
               <th className="px-3 py-2.5">
-                {tab === "work_complete" || tab === "completed" ? (
+                {tab === "work_complete" ? (
                   "Approved"
                 ) : (
                   <button
@@ -307,7 +307,7 @@ export function WorkQueueListView({
                     <div className="text-[11px] text-muted-foreground">{item.warrantyType}</div>
                   </td>
                   <td className="whitespace-nowrap px-3 py-2.5">
-                    {tab === "pending_payment" || tab === "work_complete" || tab === "completed" ? (
+                    {tab === "pending_payment" || tab === "work_complete" ? (
                       (() => {
                         const raw =
                           (item as { completedAt?: number | string | null; completedDate?: string | number | null })
@@ -382,7 +382,7 @@ export function WorkQueueListView({
                     </div>
                   </td>
                   <td className="whitespace-nowrap px-3 py-2.5">
-                    {tab === "work_complete" || tab === "completed" ? (
+                    {tab === "work_complete" ? (
                       (() => {
                         const sr = item as typeof item & {
                           approvedAt?: number | string | null;
