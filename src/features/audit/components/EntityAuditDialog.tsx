@@ -195,7 +195,6 @@ export function EntityAuditDialog({
                         <thead className="bg-muted/50 border-b">
                           <tr>
                             <th className="p-1.5 font-semibold">Field</th>
-                            <th className="p-1.5 font-semibold">Previous</th>
                             <th className="p-1.5 font-semibold">New</th>
                           </tr>
                         </thead>
@@ -203,7 +202,6 @@ export function EntityAuditDialog({
                           {rows.map((r) => (
                             <tr key={r.field}>
                               <td className="p-1.5 font-medium">{r.field}</td>
-                              <td className="p-1.5 font-mono text-muted-foreground">{r.oldValue}</td>
                               <td className="p-1.5 font-mono text-foreground">{r.newValue}</td>
                             </tr>
                           ))}

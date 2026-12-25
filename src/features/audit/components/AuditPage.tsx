@@ -599,6 +599,17 @@ export function AuditPage() {
                         )}
                         <StatusBadge tone={evt.severity}>{evt.action}</StatusBadge>
                         <StatusBadge tone="muted">{evt.module}</StatusBadge>
+                        {(evt.action === "Updated" || evt.action === "Edited") &&
+                          [
+                            "invoice",
+                            "sales_order",
+                            "service_invoice",
+                            "purchase_order",
+                            "credit_note",
+                            "expense",
+                          ].includes(evt.entityType) && (
+                            <StatusBadge tone="destructive">Invoice Edited</StatusBadge>
+                          )}
                         {evt.status === "Failed" && (
                           <StatusBadge tone="destructive">Failed</StatusBadge>
                         )}
@@ -686,7 +697,9 @@ export function AuditPage() {
                 </div>
                 <div>
                   <div className="text-muted-foreground">Entity ID</div>
-                  <div className="font-mono truncate">{selectedEvent.entityId || "—"}</div>
+                  <div className="font-mono truncate">
+                    {selectedEvent.entityLabel || selectedEvent.entityId || "—"}
+                  </div>
                 </div>
               </div>
 
@@ -717,7 +730,6 @@ export function AuditPage() {
                     <thead className="bg-muted/50 border-b">
                       <tr>
                         <th className="p-2 font-semibold">Field</th>
-                        <th className="p-2 font-semibold">Previous Value</th>
                         <th className="p-2 font-semibold">New Value</th>
                       </tr>
                     </thead>
@@ -725,7 +737,6 @@ export function AuditPage() {
                       {deltaRows.map((row) => (
                         <tr key={row.field}>
                           <td className="p-2 font-medium">{row.field}</td>
-                          <td className="p-2 font-mono text-muted-foreground">{row.oldValue}</td>
                           <td className="p-2 font-mono text-foreground">{row.newValue}</td>
                         </tr>
                       ))}

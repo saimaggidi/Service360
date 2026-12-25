@@ -465,6 +465,51 @@ export function CompletedServiceDetailsModal({
                     {serviceRequest.completedDate ? formatDisplayDate(serviceRequest.completedDate) : "—"}
                   </span>
                 </div>
+                {(() => {
+                  const sr = serviceRequest as typeof serviceRequest & {
+                    approvedByName?: string | null;
+                    approvedBy?: string | null;
+                    verifiedBy?: string | null;
+                    closedBy?: string | null;
+                    approvedAt?: number | string | null;
+                    approvalDate?: number | string | null;
+                    closureTimestamp?: number | string | null;
+                  };
+                  const approver =
+                    sr.approvedByName || sr.approvedBy || sr.verifiedBy || sr.closedBy || null;
+                  const approvedRaw =
+                    sr.approvedAt ?? sr.approvalDate ?? sr.closureTimestamp ?? null;
+                  const approvedLabel = approvedRaw
+                    ? (() => {
+                        const d =
+                          typeof approvedRaw === "number"
+                            ? new Date(approvedRaw > 1_000_000_000_000 ? approvedRaw : approvedRaw * 1000)
+                            : new Date(approvedRaw);
+                        return Number.isNaN(d.getTime())
+                          ? String(approvedRaw)
+                          : d.toLocaleString("en-IN", {
+                              day: "2-digit",
+                              month: "short",
+                              year: "numeric",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                              hour12: true,
+                            });
+                      })()
+                    : null;
+                  return (
+                    <>
+                      <div>
+                        <span className="text-[10px] text-muted-foreground block">Approved By</span>
+                        <span className="font-semibold text-foreground">{approver || "—"}</span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-muted-foreground block">Approved At</span>
+                        <span className="font-semibold text-foreground">{approvedLabel || "—"}</span>
+                      </div>
+                    </>
+                  );
+                })()}
               </div>
             </div>
 

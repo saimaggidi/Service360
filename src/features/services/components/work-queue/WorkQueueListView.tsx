@@ -198,12 +198,28 @@ export function WorkQueueListView({
   );
 
   const renderTable = (rawRows: WorkQueueItemDto[]) => {
+    const toEpoch = (item: WorkQueueItemDto): number => {
+      const sr = item as WorkQueueItemDto & {
+        approvedAt?: number | string | null;
+        approvalDate?: number | string | null;
+        completedAt?: number | string | null;
+        completedDate?: number | string | null;
+      };
+      const raw = sr.approvedAt ?? sr.approvalDate ?? sr.completedAt ?? sr.completedDate ?? null;
+      if (!raw) return 0;
+      if (typeof raw === "number") return raw > 1_000_000_000_000 ? raw : raw * 1000;
+      const ms = new Date(raw).getTime();
+      return Number.isNaN(ms) ? 0 : ms;
+    };
+
     const rows =
-      sortBy === "scheduledDate"
-        ? [...rawRows].sort((a, b) =>
-            compareSortValues(a.scheduledDate, b.scheduledDate, sortOrder, "date"),
-          )
-        : rawRows;
+      tab === "work_complete" || tab === "completed"
+        ? [...rawRows].sort((a, b) => toEpoch(b) - toEpoch(a))
+        : sortBy === "scheduledDate"
+          ? [...rawRows].sort((a, b) =>
+              compareSortValues(a.scheduledDate, b.scheduledDate, sortOrder, "date"),
+            )
+          : rawRows;
     return (
     <>
       {/* Desktop Table (>= 768px) */}
@@ -223,23 +239,31 @@ export function WorkQueueListView({
               <th className="px-3 py-2.5">Customer &amp; Equipment</th>
               <th className="px-3 py-2.5">Type</th>
               <th className="px-3 py-2.5">
-                <TableSortHeader
-                  label="Schedule"
-                  sortKey="scheduledDate"
-                  activeSortBy={sortBy}
-                  activeSortOrder={sortOrder}
-                  onSort={(_k, order) => onSetSort?.("scheduledDate", order)}
-                />
+                {tab === "pending_payment" || tab === "work_complete" || tab === "completed" ? (
+                  "Completed"
+                ) : (
+                  <TableSortHeader
+                    label="Schedule"
+                    sortKey="scheduledDate"
+                    activeSortBy={sortBy}
+                    activeSortOrder={sortOrder}
+                    onSort={(_k, order) => onSetSort?.("scheduledDate", order)}
+                  />
+                )}
               </th>
               <th className="px-3 py-2.5">Status / Due</th>
               <th className="px-3 py-2.5">
-                <button
-                  type="button"
-                  onClick={() => onToggleSort("priority")}
-                  className="inline-flex cursor-pointer items-center gap-1 hover:text-foreground"
-                >
-                  Priority <ArrowUpDown className="h-3 w-3" />
-                </button>
+                {tab === "work_complete" || tab === "completed" ? (
+                  "Approved"
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onToggleSort("priority")}
+                    className="inline-flex cursor-pointer items-center gap-1 hover:text-foreground"
+                  >
+                    Priority <ArrowUpDown className="h-3 w-3" />
+                  </button>
+                )}
               </th>
               <th className="px-3 py-2.5">Technician</th>
               {tab === "pending_payment" && (
@@ -283,8 +307,45 @@ export function WorkQueueListView({
                     <div className="text-[11px] text-muted-foreground">{item.warrantyType}</div>
                   </td>
                   <td className="whitespace-nowrap px-3 py-2.5">
-                    <div className="font-medium">{formatDisplayDate(item.scheduledDate)}</div>
-                    <div className="text-[11px] text-muted-foreground">{item.scheduledSlot}</div>
+                    {tab === "pending_payment" || tab === "work_complete" || tab === "completed" ? (
+                      (() => {
+                        const raw =
+                          (item as { completedAt?: number | string | null; completedDate?: string | number | null })
+                            .completedAt ??
+                          (item as { completedDate?: string | number | null }).completedDate;
+                        if (!raw) return <span className="text-muted-foreground">—</span>;
+                        const d =
+                          typeof raw === "number"
+                            ? new Date(raw > 1_000_000_000_000 ? raw : raw * 1000)
+                            : new Date(raw);
+                        if (Number.isNaN(d.getTime())) {
+                          return <div className="font-medium">{String(raw)}</div>;
+                        }
+                        return (
+                          <>
+                            <div className="font-medium">
+                              {d.toLocaleDateString("en-IN", {
+                                day: "2-digit",
+                                month: "short",
+                                year: "numeric",
+                              })}
+                            </div>
+                            <div className="text-[11px] text-muted-foreground">
+                              {d.toLocaleTimeString("en-IN", {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                                hour12: true,
+                              })}
+                            </div>
+                          </>
+                        );
+                      })()
+                    ) : (
+                      <>
+                        <div className="font-medium">{formatDisplayDate(item.scheduledDate)}</div>
+                        <div className="text-[11px] text-muted-foreground">{item.scheduledSlot}</div>
+                      </>
+                    )}
                   </td>
                   <td className="whitespace-nowrap px-3 py-2.5">
                     <div className="flex flex-col items-start gap-1">
@@ -321,7 +382,52 @@ export function WorkQueueListView({
                     </div>
                   </td>
                   <td className="whitespace-nowrap px-3 py-2.5">
-                    <StatusBadge tone={priorityTone(item.priority)}>{item.priority}</StatusBadge>
+                    {tab === "work_complete" || tab === "completed" ? (
+                      (() => {
+                        const sr = item as typeof item & {
+                          approvedAt?: number | string | null;
+                          approvalDate?: number | string | null;
+                          approvedByName?: string | null;
+                          approvedBy?: string | null;
+                          verifiedBy?: string | null;
+                        };
+                        const raw = sr.approvedAt ?? sr.approvalDate ?? null;
+                        const approver = sr.approvedByName || sr.approvedBy || sr.verifiedBy || null;
+                        if (!raw && !approver) return <span className="text-muted-foreground">—</span>;
+                        const d = raw
+                          ? typeof raw === "number"
+                            ? new Date(raw > 1_000_000_000_000 ? raw : raw * 1000)
+                            : new Date(raw)
+                          : null;
+                        const valid = d && !Number.isNaN(d.getTime());
+                        return (
+                          <>
+                            <div className="font-medium">
+                              {valid
+                                ? d!.toLocaleDateString("en-IN", {
+                                    day: "2-digit",
+                                    month: "short",
+                                    year: "numeric",
+                                  })
+                                : raw
+                                  ? String(raw)
+                                  : "—"}
+                            </div>
+                            <div className="text-[11px] text-muted-foreground">
+                              {valid
+                                ? d!.toLocaleTimeString("en-IN", {
+                                    hour: "2-digit",
+                                    minute: "2-digit",
+                                    hour12: true,
+                                  })
+                                : approver || ""}
+                            </div>
+                          </>
+                        );
+                      })()
+                    ) : (
+                      <StatusBadge tone={priorityTone(item.priority)}>{item.priority}</StatusBadge>
+                    )}
                   </td>
                   <td className="whitespace-nowrap px-3 py-2.5">
                     {item.technicianName ? (
