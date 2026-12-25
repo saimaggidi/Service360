@@ -231,11 +231,12 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
   }, [isEditMode]);
 
   // Form State
+  const cleanInitialPhone = String(initialValues?.phone || "").replace(/^"|"$/g, "").trim();
   const [formData, setFormData] = useState(() => ({
     // Customer Profile & B2B / B2C Metadata
     customerName: initialValues?.name || "",
     tradeName: "",
-    contactPerson: initialValues?.name || "",
+    contactPerson: customerSegment === "B2B" ? (initialValues?.name || "") : "",
     designation: "",
     pan: "",
     siteAddress: "",
@@ -246,8 +247,8 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
     customerCategoryId: "",
     customerTag: "",
     customerTagId: "",
-    phone: initialValues?.phone || "",
-    whatsapp: initialValues?.phone || "",
+    phone: cleanInitialPhone,
+    whatsapp: cleanInitialPhone,
     email: "",
     dob: "",
     specialDay: "none",

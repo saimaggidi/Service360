@@ -617,12 +617,13 @@ export function CalendarPage() {
                               key={e.id}
                               onClick={() => void handleEventClick(e)}
                               title={`${e.title} (${e.tech}) • ${formatHourLabel(e.start)} – ${formatHourLabel(e.start + e.dur)}`}
-                              className={`absolute rounded-lg border-l-4 px-2 py-1.5 text-[10px] shadow-sm hover:shadow-md hover:z-10 transition-all ${toneMap[e.tone] || toneMap.primary} overflow-hidden cursor-pointer hover:brightness-95`}
+                              className={`absolute rounded-lg border-l-4 px-2 py-1.5 text-[10px] shadow-sm hover:shadow-lg hover:z-30 hover:min-w-[160px] transition-all ${toneMap[e.tone] || toneMap.primary} overflow-hidden cursor-pointer hover:brightness-95`}
                               style={{
                                 top,
                                 height,
                                 left: `calc(${leftPct}% + 2px)`,
                                 width: `calc(${widthPct}% - 4px)`,
+                                minWidth: totalCols > 2 ? "28px" : undefined,
                               }}
                             >
                               <div className="flex justify-between items-start gap-1">

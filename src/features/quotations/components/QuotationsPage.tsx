@@ -759,7 +759,7 @@ export function QuotationsPage() {
                           {String((currentPage - 1) * pageSize + idx + 1).padStart(2, "0")}
                         </td>
                         <td className="px-4 py-3.5 font-mono font-bold text-primary">
-                          <Link to="/quotations/$id" params={{ id: quoteNumber }} className="hover:underline flex items-center gap-1.5">
+                          <Link to="/quotations/$id" params={{ id: r.id }} className="hover:underline flex items-center gap-1.5">
                             <span>{quoteNumber}</span>
                           </Link>
                         </td>
@@ -780,7 +780,7 @@ export function QuotationsPage() {
                         </td>
                         <td className="px-4 py-3.5 text-right">
                           <Button variant="outline" size="sm" asChild className="h-8 text-xs font-semibold">
-                            <Link to="/quotations/$id" params={{ id: quoteNumber }} className="flex items-center gap-1.5">
+                            <Link to="/quotations/$id" params={{ id: r.id }} className="flex items-center gap-1.5">
                               <Eye className="h-3.5 w-3.5 text-muted-foreground" />
                               <span>View</span>
                             </Link>
@@ -852,7 +852,7 @@ export function QuotationsPage() {
 
                       <div className="px-4 py-3 bg-muted/20 border-t flex justify-end">
                         <Button variant="outline" size="sm" className="w-full sm:w-auto hover:bg-primary/10 hover:text-primary cursor-pointer text-xs" asChild>
-                          <Link to="/quotations/$id" params={{ id: quoteNumber }} className="flex items-center justify-center gap-1.5">
+                          <Link to="/quotations/$id" params={{ id: r.id }} className="flex items-center justify-center gap-1.5">
                             <Eye className="h-3.5 w-3.5" />
                             <span>View Details</span>
                           </Link>

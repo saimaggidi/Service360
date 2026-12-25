@@ -425,11 +425,7 @@ export function QuotationDetailPage() {
         try {
           await quotationService.updateStatus(targetUuid, matchedOption.id);
         } catch {
-          try {
-            await quotationService.updateQuotation(targetUuid, { quotationStatusId: matchedOption.id });
-          } catch (putErr) {
-            console.warn("[QuotationDetailPage] API status update error:", putErr);
-          }
+          await quotationService.updateQuotation(targetUuid, { quotationStatusId: matchedOption.id });
         }
       }
 

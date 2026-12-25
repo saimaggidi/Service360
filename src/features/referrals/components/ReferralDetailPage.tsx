@@ -143,6 +143,18 @@ export function ReferralDetailPage() {
     loadPerformance();
   }, [loadPerformance]);
 
+  useEffect(() => {
+    if (!performance?.profile) return;
+    const prevTitle = document.title;
+    const code = performance.profile.code
+      ? ` (${performance.profile.code})`
+      : "";
+    document.title = `${performance.profile.name}${code} | Referrals`;
+    return () => {
+      document.title = prevTitle;
+    };
+  }, [performance?.profile]);
+
   const handleUpdateProfile = async (input: CreateReferralInput) => {
     if (!performance) return;
     await referralsService.update(performance.profile.id, input);

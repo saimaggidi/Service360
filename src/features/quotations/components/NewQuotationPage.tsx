@@ -1408,15 +1408,16 @@ export function NewQuotationPage() {
       }
 
       toast.success(`Quotation ${displayId} ${isEditMode ? "updated" : "created"} successfully!`);
+      const navId = savedQuotation.id || displayId;
       if (!isEditMode) {
         router.navigate({
           to: "/quotations/$id",
-          params: { id: displayId },
+          params: { id: navId },
           search: { backTo: "/quotations" } as Record<string, string>,
           replace: true,
         });
       } else {
-        router.navigate({ to: "/quotations/$id", params: { id: displayId } });
+        router.navigate({ to: "/quotations/$id", params: { id: navId } });
       }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);

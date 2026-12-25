@@ -85,10 +85,13 @@ export function computeAllocationSummary(params: {
   allowUnallocatedAdvance: boolean;
 }): AllocationSummary {
   const parsedTotalPaise = Math.max(0, toPaise(params.totalAmountInput));
-  const totalAllocatedPaise = Object.values(params.allocations).reduce(
-    (sum, v) => sum + Math.max(0, toPaise(v || 0)),
-    0,
-  );
+  const totalAllocatedPaise =
+    params.mode === "single"
+      ? Math.max(0, toPaise(params.allocations[params.selectedInvoiceId] || 0))
+      : Object.values(params.allocations).reduce(
+          (sum, v) => sum + Math.max(0, toPaise(v || 0)),
+          0,
+        );
 
   const isAllocationOverTotal = totalAllocatedPaise > parsedTotalPaise;
   const unallocatedPaise = Math.max(0, parsedTotalPaise - totalAllocatedPaise);

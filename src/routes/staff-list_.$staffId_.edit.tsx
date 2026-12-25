@@ -5,9 +5,9 @@ export const Route = createFileRoute("/staff-list_/$staffId_/edit")({
   loader: ({ params }) => {
     return { staffId: params.staffId };
   },
-  head: ({ params }) => ({
+  head: () => ({
     meta: [
-      { title: `Edit Staff Member (${params.staffId}) — Service360` },
+      { title: "Edit Staff Member — Service360" },
       {
         name: "description",
         content: "Update staff profile with role, roster, compensation, shift roster, skills, and identity documents.",

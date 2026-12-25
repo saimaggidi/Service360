@@ -320,6 +320,12 @@ export function ComplaintsPage() {
         timeSlot: complaintData.timeSlot,
       });
       setComplaintsList((prev) => [created, ...prev.filter((c) => c.id !== created.id)]);
+      void complaintService
+        .getOverview()
+        .then((ov) => {
+          if (ov) setOverview(ov);
+        })
+        .catch(() => {});
       toast.success(
         `Complaint ticket ${created.id} raised successfully!${
           created.serviceRequestNumber ? ` (Linked SR: ${created.serviceRequestNumber})` : ""
