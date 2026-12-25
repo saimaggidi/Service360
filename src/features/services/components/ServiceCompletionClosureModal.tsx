@@ -152,7 +152,7 @@ export function ServiceCompletionClosureModal({
     let cancelled = false;
     if (open && serviceRequest) {
       setCurrentStep(1);
-      setWorkVerified(false);
+      setWorkVerified(isEditMode);
       setVerifiedSerialCode(serviceRequest.serialNumber || "");
       setBarcodeVerified(false);
       setCompletedPhotos([]);
@@ -192,6 +192,19 @@ export function ServiceCompletionClosureModal({
       );
       setBillFile(null);
       setBillFilePreview(isEditMode ? serviceRequest.billScanUrl || null : null);
+      const srExtras = serviceRequest as typeof serviceRequest & {
+        expectedClearanceDate?: string | null;
+        customerDueNotes?: string | null;
+      };
+      setExpectedClearanceDate(() => {
+        if (isEditMode && srExtras.expectedClearanceDate) {
+          return String(srExtras.expectedClearanceDate).slice(0, 10);
+        }
+        const d = new Date();
+        d.setDate(d.getDate() + 7);
+        return d.toISOString().split("T")[0];
+      });
+      setCustomerDueNotes(isEditMode ? srExtras.customerDueNotes || "" : "");
       setTaxMode("included");
       setDiagnosticFee(0);
       setConveyanceFee(0);

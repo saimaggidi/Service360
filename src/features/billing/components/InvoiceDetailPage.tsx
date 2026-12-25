@@ -3,6 +3,7 @@ import { useState, useEffect, useMemo } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { StatusBadge, type StatusTone } from "@/components/data-primitives";
+import { EntityAuditButton } from "@/features/audit/components/EntityAuditDialog";
 import { BackButton } from "@/components/shared";
 import {
   ArrowLeft,
@@ -514,6 +515,12 @@ export function InvoiceDetailPage() {
               <Share2 className="h-4 w-4 text-primary" />
               Share
             </Button>
+
+            <EntityAuditButton
+              entityType="invoice"
+              entityId={order.code || order.id}
+              entityLabel={order.code || order.id}
+            />
 
             <Button
               variant="outline"

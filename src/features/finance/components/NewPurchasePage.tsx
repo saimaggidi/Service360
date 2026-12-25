@@ -1029,7 +1029,7 @@ export function NewPurchasePage() {
             const subtotal = Number(it.taxableAmount || cost * qty);
             const taxAmount = Number(it.taxAmount || (subtotal * gstRate) / 100);
             const total = Number(it.lineTotal || subtotal + taxAmount);
-            const rawItem = it as { itemId?: string; id?: string; name?: string; productName?: string };
+            const rawItem = it as { itemId?: string; id?: string; name?: string; productName?: string; discountAmount?: number };
             return {
               id: rawItem.itemId || rawItem.id || `item-${Date.now()}-${idx}`,
               productId: it.productId || undefined,
@@ -1042,7 +1042,7 @@ export function NewPurchasePage() {
               sellPrice: it.unitMrp || cost,
               qty,
               discountType: "amount",
-              discountValue: 0,
+              discountValue: Number(rawItem.discountAmount ?? 0),
               offerPrice: cost,
               tax: gstRate,
               taxId: it.taxId || undefined,
@@ -1061,6 +1061,7 @@ export function NewPurchasePage() {
             return {
               method: mode?.name || p.paymentModeId || `Payment ${idx + 1}`,
               paymentModeId: p.paymentModeId,
+              paymentDate: p.paymentDate,
               amount: Number(p.amount),
             };
           });
@@ -1241,23 +1242,18 @@ export function NewPurchasePage() {
           quantity: i.qty,
           unitCost: i.cost,
           unitMrp: i.mrp || undefined,
-          discountAmount: 0,
+          discountAmount: Number(i.discountValue || 0),
           taxId: resolvedTaxId || undefined,
           taxableAmount: i.subtotal,
           taxAmount: i.taxAmount,
           lineTotal: i.total,
         };
       }),
-      payments: isEditMode
-        ? appliedPayments.map((p) => ({
-            paymentModeId: p.paymentModeId,
-            paymentDate: poDateTimestamp,
-            amount: p.amount,
-          }))
-        : appliedPayments.length > 0
+      payments:
+        appliedPayments.length > 0
           ? appliedPayments.map((p) => ({
               paymentModeId: p.paymentModeId,
-              paymentDate: poDateTimestamp,
+              paymentDate: (p as { paymentDate?: number }).paymentDate ?? poDateTimestamp,
               amount: p.amount,
             }))
           : undefined,

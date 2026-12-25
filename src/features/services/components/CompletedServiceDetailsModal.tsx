@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { EntityAuditButton } from "@/features/audit/components/EntityAuditDialog";
 import {
   ArrowLeft,
   Calendar,
@@ -348,6 +349,24 @@ export function CompletedServiceDetailsModal({
                     </button>
                   ))}
                 </div>
+                <EntityAuditButton
+                  entityType="service_invoice"
+                  entityId={
+                    linkedInvoice?.invoiceNumber ||
+                    serviceRequest?.manualBillNumber ||
+                    serviceRequest?.requestNumber ||
+                    serviceRequest?.serviceRequestId ||
+                    ""
+                  }
+                  entityLabel={
+                    linkedInvoice?.invoiceNumber ||
+                    serviceRequest?.manualBillNumber ||
+                    serviceRequest?.requestNumber ||
+                    serviceRequest?.serviceRequestId ||
+                    ""
+                  }
+                  className="h-8 text-xs font-bold gap-1.5 cursor-pointer"
+                />
                 <Button
                   type="button"
                   size="sm"
