@@ -103,7 +103,12 @@ export interface BillingCustomer {
   phone?: string;
 }
 
-export type AppliedPayment = { method: string; amount: number };
+export type AppliedPayment = {
+  method: string;
+  amount: number;
+  paymentModeId?: string;
+  paymentDate?: number;
+};
 
 /* ──────────────── Section Card component ──────────────── */
 function SectionCard({
@@ -701,9 +706,12 @@ export function NewBillingPage() {
 
     async function loadExistingInvoice() {
       try {
-        let found = await salesService.getOrderById(editId).catch(() => null);
+        let found: Awaited<ReturnType<typeof salesService.getOrderById>> | null = null;
+        const inv = await unifiedInvoiceService.getInvoiceById(editId).catch(() => null);
+        if (!inv) {
+          found = await salesService.getOrderById(editId).catch(() => null);
+        }
         if (!found) {
-          const inv = await unifiedInvoiceService.getInvoiceById(editId).catch(() => null);
           if (inv && isMounted) {
             if (inv.sourceType === "sales_order" && inv.sourceId) {
               found = await salesService.getOrderById(inv.sourceId).catch(() => null);
@@ -840,6 +848,7 @@ export function NewBillingPage() {
               method: mode?.name || "Payment",
               amount: Number(p.amount),
               paymentModeId: p.paymentModeId,
+              paymentDate: p.paymentDate,
             };
           });
           setAppliedPayments(mappedPmts);
@@ -1041,12 +1050,17 @@ export function NewBillingPage() {
       const mappedPayments: SalesOrderPaymentInput[] = appliedPayments
         .filter((p) => p.amount > 0)
         .map((p) => {
-          const mode = paymentModes.find((m) => m.name.toLowerCase() === p.method.toLowerCase());
-          const pModeId = mode?.id && isUuid(mode.id) ? mode.id : paymentModes[0]?.id || "";
+          const modeByName = paymentModes.find((m) => m.name.toLowerCase() === p.method.toLowerCase());
+          const pModeId =
+            p.paymentModeId && isUuid(p.paymentModeId)
+              ? p.paymentModeId
+              : modeByName?.id && isUuid(modeByName.id)
+                ? modeByName.id
+                : paymentModes[0]?.id || "";
           return {
             paymentModeId: pModeId,
             amount: p.amount,
-            paymentDate: Math.floor(Date.now() / 1000),
+            paymentDate: p.paymentDate ?? Math.floor(Date.now() / 1000),
           };
         });
 
@@ -1276,7 +1290,11 @@ export function NewBillingPage() {
             }
           }
           await recordCustomerPurchasesAndInvoice(invoiceIdentifier, targetOrderId, finalCustomerId, dueDetails);
-          toast.success(`Sales Invoice "${invoiceIdentifier}" generated and sent to sales!`, {
+          toast.success(
+            editId
+              ? `Sales Invoice "${invoiceIdentifier}" updated successfully!`
+              : `Sales Invoice "${invoiceIdentifier}" generated and sent to sales!`,
+            {
             description: "Status is now Completed and inventory stock has been deducted.",
           });
         } else {
