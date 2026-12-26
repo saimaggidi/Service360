@@ -14,6 +14,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
+import { sanitizePhoneInput } from "@/lib/phone";
 import { toast } from "sonner";
 import { useMasters, useAllMasterCounts } from "../hooks/useMasters";
 import { useMasterOptions } from "../hooks/useMasterOptions";
@@ -58,7 +59,7 @@ import {
 
 type MasterKind =
   | "generic" | "productCategory"
-  | "tax" | "discount" | "paymentMode" | "amcPlan" | "template" | "warranty" | "designation" | "customerCategory" | "customerType" | "customerTag" | "leadSource" | "leadStatus" | "brand" | "uom" | "employeeRole" | "skill" | "warrantyType" | "stockAdjustmentReason" | "expenseCategory" | "color" | "barcode";
+  | "tax" | "discount" | "paymentMode" | "amcPlan" | "template" | "warranty" | "designation" | "customerCategory" | "customerType" | "customerTag" | "leadSource" | "leadStatus" | "brand" | "uom" | "employeeRole" | "skill" | "warrantyType" | "stockAdjustmentReason" | "expenseCategory" | "expenseForPerson" | "color" | "barcode";
 
 type MasterDef = {
   key: string;
@@ -367,6 +368,14 @@ const groups: MasterGroup[] = [
           ["Fuel", "Vehicle fuel"], ["Travel", "Field travel"], ["Salaries", "Payroll"],
           ["Rent", "Office & warehouse"], ["Utilities", "Power, internet"],
         ])
+      },
+      {
+        key: "expense-for-persons",
+        name: "Expenses For Master",
+        description: "Operations expense persons & beneficiaries",
+        icon: Users,
+        kind: "expenseForPerson",
+        rows: [],
       },
     ]
   },
@@ -1213,7 +1222,11 @@ function MasterTable({
               )}
               {master.kind !== "tax" && master.kind !== "discount" && master.kind !== "paymentMode" && master.kind !== "amcPlan" && master.kind !== "warranty" && master.kind !== "barcode" && (
                 <th className="px-3 py-2.5 font-medium">
-                  {master.key === "location" ? "Main Area" : "Description"}
+                  {master.key === "location"
+                    ? "Main Area"
+                    : master.kind === "expenseForPerson"
+                      ? "Reason / Category"
+                      : "Description"}
                 </th>
               )}
               <th className="px-3 py-2.5 font-medium">Status</th>
@@ -1334,6 +1347,14 @@ function MasterTable({
                           </Badge>
                         ))}
                       </div>
+                    ) : master.kind === "expenseForPerson" ? (
+                      r.meta?.reasonCategory ? (
+                        <Badge variant="outline" className="text-[11px] font-medium px-2 py-0.5 rounded-full">
+                          {renderSafe(r.meta.reasonCategory)}
+                        </Badge>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )
                     ) : (
                       <span className="text-muted-foreground truncate max-w-[280px] block">{renderSafe(r.description)}</span>
                     )}
@@ -1927,6 +1948,13 @@ function buildDetailRows(master: MasterDef, r: MasterRow): Array<[string, any]> 
       case "stockAdjustmentReason":
       case "expenseCategory":
         return base;
+      case "expenseForPerson":
+        return [
+          ["Person Name", r.name || "—"],
+          ["Phone Number", m.phone || "—"],
+          ["Reason / Category", m.reasonCategory || "—"],
+          ["Description", r.description || "—"],
+        ];
       case "color":
         return [
           ...base.filter(([k]) => k !== "Name"),
@@ -2190,6 +2218,13 @@ function MasterFormSheet({ open, master, row, onClose, onSave }: {
       toast.error("Please enter a name");
       return;
     }
+    if (master.kind === "expenseForPerson") {
+      const cleanPhone = sanitizePhoneInput(String(formData.meta?.phone || ""));
+      if (cleanPhone && cleanPhone.length !== 10) {
+        toast.error("Please enter a valid 10-digit Phone Number.");
+        return;
+      }
+    }
     setSubmitting(true);
     try {
       let desc = formData.description;
@@ -2298,6 +2333,50 @@ function MasterFormSheet({ open, master, row, onClose, onSave }: {
               <WarrantyForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />
             ) : master.kind === "leadSource" ? (
               <LeadSourceForm row={row} master={master} formData={formData} updateField={updateField} />
+            ) : master.kind === "expenseForPerson" ? (
+              <Section title="Expenses For Details" hint="Person or beneficiary for Operations expense claims">
+                <Field label="Person Name" required>
+                  <Input
+                    placeholder="e.g. Suresh Transport / Raju Electrician"
+                    value={formData.name}
+                    onChange={(e) => updateField("name", e.target.value)}
+                  />
+                </Field>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <Field label="Phone Number">
+                    <Input
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={10}
+                      placeholder="10-digit mobile number"
+                      value={(formData.meta?.phone as string) || ""}
+                      onChange={(e) => updateMeta("phone", sanitizePhoneInput(e.target.value))}
+                    />
+                  </Field>
+                  <Field label="Reason / Category">
+                    <Input
+                      placeholder="e.g. Transport, Plumbing, Freight"
+                      value={(formData.meta?.reasonCategory as string) || ""}
+                      onChange={(e) => updateMeta("reasonCategory", e.target.value)}
+                    />
+                  </Field>
+                </div>
+                <Field label="Description">
+                  <Textarea
+                    rows={3}
+                    placeholder="Optional notes or details"
+                    value={formData.description}
+                    onChange={(e) => updateField("description", e.target.value)}
+                  />
+                </Field>
+                <div className="flex items-center justify-between pt-1">
+                  <span className="text-xs font-medium text-foreground">Active Status</span>
+                  <Switch
+                    checked={formData.status === "Active"}
+                    onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
+                  />
+                </div>
+              </Section>
             ) : master.kind === "employeeRole" ? (
               <RoleForm row={row} formData={formData} updateField={updateField} />
             ) : (

@@ -122,6 +122,10 @@ class ExpenseService {
       expenseFor: input.expenseFor || "Office",
       technicianId: input.technicianId || null,
       technicianName: input.technicianName || input.technician || null,
+      expenseForPersonId: input.expenseForPersonId || null,
+      expenseForPersonName: input.expenseForPersonName || null,
+      expenseForPersonPhone: input.expenseForPersonPhone || null,
+      expenseForPersonPurpose: input.expenseForPersonPurpose || null,
       paidTo: input.expenseFor === "Technician" ? null : (input.paidTo || null),
       paymentMode: input.paymentMethod || input.paymentMode || "Cash",
       description: input.description || null,
@@ -140,7 +144,31 @@ class ExpenseService {
    * Updates an existing expense claim
    */
   public async update(id: string, input: UpdateExpenseInput): Promise<ExpenseRecord> {
-    const res = await apiClient.patch<ExpenseBackendDetailResponse | ExpenseApiDto>(`/api/expenses/${encodeURIComponent(id)}`, input);
+    const payload: Record<string, unknown> = {};
+    if (input.date !== undefined) payload.date = input.date;
+    if (input.category !== undefined) payload.category = input.category;
+    if (input.amount !== undefined) payload.amount = Number(input.amount);
+    if (input.submittedBy !== undefined) payload.submittedBy = input.submittedBy;
+    if (input.paidBy !== undefined) payload.paidBy = input.paidBy;
+    if (input.expenseFor !== undefined) payload.expenseFor = input.expenseFor;
+    if (input.technicianId !== undefined) payload.technicianId = input.technicianId;
+    if (input.technicianName !== undefined) payload.technicianName = input.technicianName;
+    if (input.technician !== undefined) payload.technician = input.technician;
+    if (input.expenseForPersonId !== undefined) payload.expenseForPersonId = input.expenseForPersonId;
+    if (input.expenseForPersonName !== undefined) payload.expenseForPersonName = input.expenseForPersonName;
+    if (input.expenseForPersonPhone !== undefined) payload.expenseForPersonPhone = input.expenseForPersonPhone;
+    if (input.expenseForPersonPurpose !== undefined) payload.expenseForPersonPurpose = input.expenseForPersonPurpose;
+    if (input.paidTo !== undefined) {
+      payload.paidTo = input.expenseFor === "Technician" ? null : input.paidTo;
+    }
+    if (input.paymentMethod !== undefined) payload.paymentMethod = input.paymentMethod;
+    if (input.paymentMode !== undefined) payload.paymentMode = input.paymentMode;
+    if (input.description !== undefined) payload.description = input.description;
+    if (input.receiptAttached !== undefined) payload.receiptAttached = input.receiptAttached;
+    if (input.receiptUrl !== undefined) payload.receiptUrl = input.receiptUrl;
+    if (input.notes !== undefined) payload.notes = input.notes;
+
+    const res = await apiClient.patch<ExpenseBackendDetailResponse | ExpenseApiDto>(`/api/expenses/${encodeURIComponent(id)}`, payload);
     const data = res && typeof res === "object" && "data" in res && res.data ? res.data : (res as ExpenseApiDto);
     return normalizeExpenseRecord(data);
   }
