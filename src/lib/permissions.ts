@@ -61,6 +61,7 @@ export type PermissionKey =
   | "staff:create"
   | "staff:edit"
   | "staff:change_password"
+  | "staff_spares:manage"
   | "users:view"
   | "users:create"
   | "users:edit"

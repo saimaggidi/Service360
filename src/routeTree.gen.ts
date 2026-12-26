@@ -45,6 +45,7 @@ import { Route as ServicePartsTrackerRouteImport } from './routes/service-parts-
 import { Route as ServicesRouteImport } from './routes/services'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as StaffListRouteImport } from './routes/staff-list'
+import { Route as StaffSparesRouteImport } from './routes/staff-spares'
 import { Route as SummaryRouteImport } from './routes/summary'
 import { Route as SuperadminRouteImport } from './routes/superadmin'
 import { Route as SuppliersRouteImport } from './routes/suppliers'
@@ -84,6 +85,7 @@ import { Route as StaffPortalServicesRouteImport } from './routes/staff-portal.s
 import { Route as StaffPortalSparesRouteImport } from './routes/staff-portal.spares'
 import { Route as StaffPortalSupportRouteImport } from './routes/staff-portal.support'
 import { Route as StaffPortalTargetsRouteImport } from './routes/staff-portal.targets'
+import { Route as StaffSparesStaffMemberIdRouteImport } from './routes/staff-spares_.$staffMemberId'
 import { Route as SuperadminIndexRouteImport } from './routes/superadmin.index'
 import { Route as SuperadminActivityLogsRouteImport } from './routes/superadmin.activity-logs'
 import { Route as SuperadminDashboardRouteImport } from './routes/superadmin.dashboard'
@@ -291,6 +293,11 @@ const StaffListRoute = StaffListRouteImport.update({
   path: '/staff-list',
   getParentRoute: () => rootRouteImport,
 } as any)
+const StaffSparesRoute = StaffSparesRouteImport.update({
+  id: '/staff-spares',
+  path: '/staff-spares',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SummaryRoute = SummaryRouteImport.update({
   id: '/summary',
   path: '/summary',
@@ -486,6 +493,12 @@ const StaffPortalTargetsRoute = StaffPortalTargetsRouteImport.update({
   path: '/staff-portal/targets',
   getParentRoute: () => rootRouteImport,
 } as any)
+const StaffSparesStaffMemberIdRoute =
+  StaffSparesStaffMemberIdRouteImport.update({
+    id: '/staff-spares_/$staffMemberId',
+    path: '/staff-spares/$staffMemberId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const SuperadminIndexRoute = SuperadminIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -664,6 +677,7 @@ export interface FileRoutesByFullPath {
   '/services': typeof ServicesRoute
   '/settings': typeof SettingsRoute
   '/staff-list': typeof StaffListRoute
+  '/staff-spares': typeof StaffSparesRoute
   '/summary': typeof SummaryRoute
   '/superadmin': typeof SuperadminRouteWithChildren
   '/suppliers': typeof SuppliersRoute
@@ -701,6 +715,7 @@ export interface FileRoutesByFullPath {
   '/staff-portal/spares': typeof StaffPortalSparesRoute
   '/staff-portal/support': typeof StaffPortalSupportRoute
   '/staff-portal/targets': typeof StaffPortalTargetsRoute
+  '/staff-spares/$staffMemberId': typeof StaffSparesStaffMemberIdRoute
   '/superadmin/activity-logs': typeof SuperadminActivityLogsRoute
   '/superadmin/dashboard': typeof SuperadminDashboardRoute
   '/superadmin/database-usage': typeof SuperadminDatabaseUsageRoute
@@ -767,6 +782,7 @@ export interface FileRoutesByTo {
   '/services': typeof ServicesRoute
   '/settings': typeof SettingsRoute
   '/staff-list': typeof StaffListRoute
+  '/staff-spares': typeof StaffSparesRoute
   '/summary': typeof SummaryRoute
   '/suppliers': typeof SuppliersRoute
   '/support': typeof SupportRoute
@@ -803,6 +819,7 @@ export interface FileRoutesByTo {
   '/staff-portal/spares': typeof StaffPortalSparesRoute
   '/staff-portal/support': typeof StaffPortalSupportRoute
   '/staff-portal/targets': typeof StaffPortalTargetsRoute
+  '/staff-spares/$staffMemberId': typeof StaffSparesStaffMemberIdRoute
   '/superadmin/activity-logs': typeof SuperadminActivityLogsRoute
   '/superadmin/dashboard': typeof SuperadminDashboardRoute
   '/superadmin/database-usage': typeof SuperadminDatabaseUsageRoute
@@ -871,6 +888,7 @@ export interface FileRoutesById {
   '/services': typeof ServicesRoute
   '/settings': typeof SettingsRoute
   '/staff-list': typeof StaffListRoute
+  '/staff-spares': typeof StaffSparesRoute
   '/summary': typeof SummaryRoute
   '/superadmin': typeof SuperadminRouteWithChildren
   '/suppliers': typeof SuppliersRoute
@@ -908,6 +926,7 @@ export interface FileRoutesById {
   '/staff-portal/spares': typeof StaffPortalSparesRoute
   '/staff-portal/support': typeof StaffPortalSupportRoute
   '/staff-portal/targets': typeof StaffPortalTargetsRoute
+  '/staff-spares_/$staffMemberId': typeof StaffSparesStaffMemberIdRoute
   '/superadmin/activity-logs': typeof SuperadminActivityLogsRoute
   '/superadmin/dashboard': typeof SuperadminDashboardRoute
   '/superadmin/database-usage': typeof SuperadminDatabaseUsageRoute
@@ -976,6 +995,7 @@ export interface FileRouteTypes {
     | '/services'
     | '/settings'
     | '/staff-list'
+    | '/staff-spares'
     | '/summary'
     | '/superadmin'
     | '/suppliers'
@@ -1013,6 +1033,7 @@ export interface FileRouteTypes {
     | '/staff-portal/spares'
     | '/staff-portal/support'
     | '/staff-portal/targets'
+    | '/staff-spares/$staffMemberId'
     | '/superadmin/activity-logs'
     | '/superadmin/dashboard'
     | '/superadmin/database-usage'
@@ -1079,6 +1100,7 @@ export interface FileRouteTypes {
     | '/services'
     | '/settings'
     | '/staff-list'
+    | '/staff-spares'
     | '/summary'
     | '/suppliers'
     | '/support'
@@ -1115,6 +1137,7 @@ export interface FileRouteTypes {
     | '/staff-portal/spares'
     | '/staff-portal/support'
     | '/staff-portal/targets'
+    | '/staff-spares/$staffMemberId'
     | '/superadmin/activity-logs'
     | '/superadmin/dashboard'
     | '/superadmin/database-usage'
@@ -1182,6 +1205,7 @@ export interface FileRouteTypes {
     | '/services'
     | '/settings'
     | '/staff-list'
+    | '/staff-spares'
     | '/summary'
     | '/superadmin'
     | '/suppliers'
@@ -1219,6 +1243,7 @@ export interface FileRouteTypes {
     | '/staff-portal/spares'
     | '/staff-portal/support'
     | '/staff-portal/targets'
+    | '/staff-spares_/$staffMemberId'
     | '/superadmin/activity-logs'
     | '/superadmin/dashboard'
     | '/superadmin/database-usage'
@@ -1287,6 +1312,7 @@ export interface RootRouteChildren {
   ServicesRoute: typeof ServicesRoute
   SettingsRoute: typeof SettingsRoute
   StaffListRoute: typeof StaffListRoute
+  StaffSparesRoute: typeof StaffSparesRoute
   SummaryRoute: typeof SummaryRoute
   SuperadminRoute: typeof SuperadminRouteWithChildren
   SuppliersRoute: typeof SuppliersRoute
@@ -1317,6 +1343,7 @@ export interface RootRouteChildren {
   StaffPortalSparesRoute: typeof StaffPortalSparesRoute
   StaffPortalSupportRoute: typeof StaffPortalSupportRoute
   StaffPortalTargetsRoute: typeof StaffPortalTargetsRoute
+  StaffSparesStaffMemberIdRoute: typeof StaffSparesStaffMemberIdRoute
   SuppliersIdRoute: typeof SuppliersIdRoute
   UsersIdRoute: typeof UsersIdRoute
   CustomersIndexRoute: typeof CustomersIndexRoute
@@ -1583,6 +1610,13 @@ declare module '@tanstack/react-router' {
       path: '/staff-list'
       fullPath: '/staff-list'
       preLoaderRoute: typeof StaffListRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/staff-spares': {
+      id: '/staff-spares'
+      path: '/staff-spares'
+      fullPath: '/staff-spares'
+      preLoaderRoute: typeof StaffSparesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/summary': {
@@ -1856,6 +1890,13 @@ declare module '@tanstack/react-router' {
       path: '/staff-portal/targets'
       fullPath: '/staff-portal/targets'
       preLoaderRoute: typeof StaffPortalTargetsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/staff-spares_/$staffMemberId': {
+      id: '/staff-spares_/$staffMemberId'
+      path: '/staff-spares/$staffMemberId'
+      fullPath: '/staff-spares/$staffMemberId'
+      preLoaderRoute: typeof StaffSparesStaffMemberIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/superadmin/': {
@@ -2155,6 +2196,7 @@ const rootRouteChildren: RootRouteChildren = {
   ServicesRoute: ServicesRoute,
   SettingsRoute: SettingsRoute,
   StaffListRoute: StaffListRoute,
+  StaffSparesRoute: StaffSparesRoute,
   SummaryRoute: SummaryRoute,
   SuperadminRoute: SuperadminRouteWithChildren,
   SuppliersRoute: SuppliersRoute,
@@ -2185,6 +2227,7 @@ const rootRouteChildren: RootRouteChildren = {
   StaffPortalSparesRoute: StaffPortalSparesRoute,
   StaffPortalSupportRoute: StaffPortalSupportRoute,
   StaffPortalTargetsRoute: StaffPortalTargetsRoute,
+  StaffSparesStaffMemberIdRoute: StaffSparesStaffMemberIdRoute,
   SuppliersIdRoute: SuppliersIdRoute,
   UsersIdRoute: UsersIdRoute,
   CustomersIndexRoute: CustomersIndexRoute,

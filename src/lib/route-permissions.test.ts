@@ -109,3 +109,20 @@ test("edit-mode query params (?editId=...) strictly enforce :edit permissions", 
   assert.equal(canAccessRoute("/billing/inv-1/return", editUser), true);
   assert.equal(canAccessRoute("/purchase/new", editUser, "?editId=po-1"), true);
 });
+
+test("staff-spares routes enforce dedicated staff_spares:manage permission", () => {
+  const sparesHandler = checkerFor(["staff_spares:manage"]);
+  const staffOnly = checkerFor(["staff:view"]);
+  const invOnly = checkerFor(["inventory:view"]);
+  const dashOnly = checkerFor(["dashboard:view"]);
+
+  assert.equal(canAccessRoute("/staff-spares", sparesHandler), true);
+  assert.equal(canAccessRoute("/staff-spares/stf-1", sparesHandler), true);
+  assert.equal(canAccessRoute("/staff-spares", staffOnly), false);
+  assert.equal(canAccessRoute("/staff-spares", invOnly), false);
+  assert.equal(canAccessRoute("/staff-spares", dashOnly), false);
+  assert.equal(canAccessRoute("/staff-spares/stf-1", dashOnly), false);
+  assert.equal(getFirstAuthorizedRoute(sparesHandler), "/staff-spares");
+  assert.equal(getFirstAuthorizedRoute(staffOnly), "/staff-list");
+  assert.equal(getFirstAuthorizedRoute(checkerFor(["expenses:view"])), "/expenses");
+});

@@ -202,7 +202,12 @@ function getDeltaRows(entry: AuditLogDto) {
   const oldObj = entry.oldValue && typeof entry.oldValue === "object" ? entry.oldValue : {};
   const newObj = entry.newValue && typeof entry.newValue === "object" ? entry.newValue : {};
   const keys = Array.from(new Set([...Object.keys(oldObj), ...Object.keys(newObj)])).filter(
-    (key) => !/(Ids?|_(id|ids))$/.test(key) && key !== "id" && key !== "receiptAttached",
+    (key) =>
+      !/(Ids?|_(id|ids))$/.test(key) &&
+      key !== "id" &&
+      key !== "receiptAttached" &&
+      key !== "idempotencyKey" &&
+      key !== "idempotency_key",
   );
   return keys
     .map((key) => ({

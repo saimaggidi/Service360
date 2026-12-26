@@ -193,7 +193,13 @@ export function EntityAuditDialog({
     for (const evt of timeline) {
       const obj = evt.newValue && typeof evt.newValue === "object" ? evt.newValue : {};
       for (const k of Object.keys(obj)) {
-        if (!/(Ids?|_(id|ids))$/.test(k) && k !== "id" && k !== "receiptAttached") {
+        if (
+          !/(Ids?|_(id|ids))$/.test(k) &&
+          k !== "id" &&
+          k !== "receiptAttached" &&
+          k !== "idempotencyKey" &&
+          k !== "idempotency_key"
+        ) {
           keySet.add(k);
         }
       }
