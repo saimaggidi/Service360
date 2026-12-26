@@ -24,6 +24,8 @@ import {
   Lock,
   Key,
   Loader2,
+  ChevronDown,
+  ChevronRight,
 } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
@@ -195,6 +197,58 @@ export function UsersPage() {
   // Temporary permissions state during edit
   const [tempPermissions, setTempPermissions] = useState<string[] | null>(null);
   const [savingPermissions, setSavingPermissions] = useState(false);
+  const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
+    overview: true,
+    admin: true,
+  });
+
+  const toggleSection = (key: string) => {
+    setExpandedSections((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const formatActionLabel = (code: string, name: string): string => {
+    if (code === "staff_spares:manage") return "Manage Spares";
+    const action = code.split(":")[1] || "";
+    const map: Record<string, string> = {
+      view: "View",
+      create: "Create",
+      edit: "Edit",
+      manage: "Manage",
+      approve: "Approve",
+      approve_discount: "Approve Discount",
+      assign: "Assign",
+      close: "Close",
+      convert: "Convert",
+      collect: "Collect",
+      refund: "Refund",
+      change_password: "Change Password",
+      view_cost: "View Cost",
+    };
+    return map[action] || name;
+  };
+
+  const formatResourceLabel = (resource: string): string => {
+    if (resource === "staff_spares") return "Staff Spare Parts Handling";
+    return resource
+      .replace(/_/g, " ")
+      .replace(/\b\w/g, (ch) => ch.toUpperCase());
+  };
+
+  const ACTION_ORDER: Record<string, number> = {
+    view: 1,
+    create: 2,
+    edit: 3,
+    manage: 4,
+    assign: 5,
+    close: 6,
+    approve: 7,
+    approve_discount: 8,
+    convert: 9,
+    collect: 10,
+    refund: 11,
+    change_password: 12,
+    view_cost: 13,
+  };
 
   // Filtered Users list
   const filteredUsers = useMemo(() => {
@@ -814,92 +868,191 @@ export function UsersPage() {
                 <Input
                   value={permSearch}
                   onChange={(e) => setPermSearch(e.target.value)}
-                  placeholder="Search permissions (e.g. payments, leads, service, billing)..."
+                  placeholder="Search permissions (e.g. staff spares, payments, leads, billing)..."
                   className="h-9 bg-background text-xs"
                 />
 
-                {[
-                  ...MODULE_META,
-                  ...(catalog.some((c) => !MODULE_META.some((m) => m.key === c.module))
-                    ? [{ key: "__other__", label: "Other Permissions", dotClass: "bg-slate-400" }]
-                    : []),
-                ].map((mod) => {
+                {(() => {
+                  const sections = [
+                    ...MODULE_META,
+                    ...(catalog.some((c) => !MODULE_META.some((m) => m.key === c.module))
+                      ? [{ key: "__other__", label: "Other Permissions", dotClass: "bg-slate-400" }]
+                      : []),
+                  ];
                   const q = permSearch.trim().toLowerCase();
-                  const items = catalog
-                    .filter(
-                      (c) =>
-                        (mod.key === "__other__"
-                          ? !MODULE_META.some((m) => m.key === c.module)
-                          : c.module === mod.key) &&
-                        (!q ||
-                          c.name.toLowerCase().includes(q) ||
-                          c.code.toLowerCase().includes(q) ||
-                          (c.description || "").toLowerCase().includes(q)),
-                    )
-                    .sort((a, b) => a.code.localeCompare(b.code));
-                  if (items.length === 0) return null;
-                  const allSelected = items.every((i) => tempPermissions.includes(i.code));
+
+                  const sectionData = sections
+                    .map((mod) => {
+                      const items = catalog.filter(
+                        (c) =>
+                          (mod.key === "__other__"
+                            ? !MODULE_META.some((m) => m.key === c.module)
+                            : c.module === mod.key) &&
+                          (!q ||
+                            c.name.toLowerCase().includes(q) ||
+                            c.code.toLowerCase().includes(q) ||
+                            (c.description || "").toLowerCase().includes(q)),
+                      );
+                      const groupsMap = new Map<string, PermissionCatalogItem[]>();
+                      for (const item of items) {
+                        const resource = item.code.split(":")[0] || "general";
+                        const list = groupsMap.get(resource) ?? [];
+                        list.push(item);
+                        groupsMap.set(resource, list);
+                      }
+                      const groups = Array.from(groupsMap.entries())
+                        .map(([resource, perms]) => ({
+                          resource,
+                          label: formatResourceLabel(resource),
+                          perms: [...perms].sort((a, b) => {
+                            const aa = ACTION_ORDER[a.code.split(":")[1] || ""] ?? 99;
+                            const ba = ACTION_ORDER[b.code.split(":")[1] || ""] ?? 99;
+                            return aa !== ba ? aa - ba : a.code.localeCompare(b.code);
+                          }),
+                        }))
+                        .sort((a, b) => a.label.localeCompare(b.label));
+                      const enabledCount = items.filter((i) =>
+                        tempPermissions.includes(i.code),
+                      ).length;
+                      return { mod, items, groups, enabledCount };
+                    })
+                    .filter((s) => s.items.length > 0);
 
                   return (
-                    <div key={mod.key} className="space-y-2.5">
-                      <div className="flex items-center justify-between">
-                        <h3 className="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-1.5">
-                          <span className={`h-2 w-2 rounded-full ${mod.dotClass}`} />
-                          {mod.label}
-                        </h3>
-                        <button
-                          type="button"
-                          onClick={() => handleToggleModulePermissions(items)}
-                          className="text-[11px] font-semibold text-primary hover:underline cursor-pointer"
-                        >
-                          {allSelected ? "Unselect module" : "Select all"}
-                        </button>
-                      </div>
-                      <Card className="divide-y border-border/70 overflow-hidden shadow-2xs">
-                        {items.map((p) => {
-                          const isActive = tempPermissions.includes(p.code);
-                          const isEditOrAudit = p.code.endsWith(":edit") || p.code === "audit:view";
-                          const disabledByGlobal = isEditOrAudit && !globalEditEnabled;
-                          const resourceLabel = p.code.split(":")[0]?.replace(/_/g, " ") || "";
-                          return (
-                            <div
-                              key={p.code}
-                              className={`flex items-center justify-between p-3.5 bg-card transition-colors ${
-                                disabledByGlobal ? "opacity-50" : "hover:bg-muted/10"
-                              }`}
+                    <div className="space-y-3">
+                      {/* Quick Section Jump Pills */}
+                      {!q && (
+                        <div className="flex flex-wrap gap-1.5 pb-1">
+                          {sectionData.map(({ mod, items, enabledCount }) => (
+                            <button
+                              key={mod.key}
+                              type="button"
+                              onClick={() => {
+                                setExpandedSections((prev) => ({ ...prev, [mod.key]: true }));
+                                document
+                                  .getElementById(`perm-section-${mod.key}`)
+                                  ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                              }}
+                              className="inline-flex items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground hover:border-primary/50 hover:bg-muted/40 transition-colors cursor-pointer"
                             >
-                              <div className="space-y-0.5 max-w-[80%]">
-                                <div className="flex items-center gap-2 flex-wrap">
-                                  <div className="text-sm font-semibold text-foreground">
-                                    {p.name}
-                                  </div>
-                                  {resourceLabel && (
-                                    <Badge
-                                      variant="outline"
-                                      className="text-[10px] font-medium capitalize px-1.5 py-0 h-4 text-muted-foreground"
-                                    >
-                                      {resourceLabel}
-                                    </Badge>
-                                  )}
-                                </div>
-                                {p.description && (
-                                  <div className="text-xs text-muted-foreground leading-relaxed">
-                                    {p.description}
-                                  </div>
+                              <span className={`h-1.5 w-1.5 rounded-full ${mod.dotClass}`} />
+                              <span>{mod.label.replace(/ Modules| & Stock Matrix| Ledger| & Access| \(RBAC\)/g, "")}</span>
+                              <span className="text-[10px] font-mono text-muted-foreground">
+                                {enabledCount}/{items.length}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Collapsible Section Cards */}
+                      {sectionData.map(({ mod, items, groups, enabledCount }) => {
+                        const allSelected = items.every((i) => tempPermissions.includes(i.code));
+                        const isOpen = Boolean(q) || Boolean(expandedSections[mod.key]);
+
+                        return (
+                          <Card
+                            key={mod.key}
+                            id={`perm-section-${mod.key}`}
+                            className="border-border/80 overflow-hidden shadow-2xs"
+                          >
+                            <div
+                              role="button"
+                              tabIndex={0}
+                              onClick={() => toggleSection(mod.key)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter" || e.key === " ") {
+                                  e.preventDefault();
+                                  toggleSection(mod.key);
+                                }
+                              }}
+                              className="flex items-center justify-between gap-2 px-4 py-3 bg-muted/30 hover:bg-muted/50 transition-colors cursor-pointer select-none"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                {isOpen ? (
+                                  <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
+                                ) : (
+                                  <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
                                 )}
+                                <span className={`h-2 w-2 rounded-full shrink-0 ${mod.dotClass}`} />
+                                <h3 className="text-xs font-bold text-foreground uppercase tracking-wider truncate">
+                                  {mod.label}
+                                </h3>
+                                <Badge
+                                  variant="secondary"
+                                  className="text-[10px] font-mono px-1.5 py-0 h-4"
+                                >
+                                  {enabledCount}/{items.length}
+                                </Badge>
                               </div>
-                              <Switch
-                                checked={isActive}
-                                disabled={disabledByGlobal}
-                                onCheckedChange={() => handleTogglePermission(p.code)}
-                              />
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleToggleModulePermissions(items);
+                                }}
+                                className="text-[11px] font-semibold text-primary hover:underline cursor-pointer shrink-0"
+                              >
+                                {allSelected ? "Clear section" : "Select all"}
+                              </button>
                             </div>
-                          );
-                        })}
-                      </Card>
+
+                            {isOpen && (
+                              <div className="divide-y divide-border/60 bg-card">
+                                {groups.map((group) => (
+                                  <div
+                                    key={group.resource}
+                                    className="px-4 py-3 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between"
+                                  >
+                                    <div className="min-w-[150px]">
+                                      <div className="text-xs font-semibold text-foreground">
+                                        {group.label}
+                                      </div>
+                                      <div className="text-[10px] text-muted-foreground">
+                                        {group.perms.filter((p) => tempPermissions.includes(p.code)).length}/
+                                        {group.perms.length} enabled
+                                      </div>
+                                    </div>
+                                    <div className="flex flex-wrap gap-2 sm:justify-end">
+                                      {group.perms.map((p) => {
+                                        const isActive = tempPermissions.includes(p.code);
+                                        const isEditOrAudit =
+                                          p.code.endsWith(":edit") || p.code === "audit:view";
+                                        const disabledByGlobal =
+                                          isEditOrAudit && !globalEditEnabled;
+                                        return (
+                                          <label
+                                            key={p.code}
+                                            title={p.description || p.name}
+                                            className={`inline-flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-[11px] font-medium transition-colors ${
+                                              disabledByGlobal
+                                                ? "opacity-50 cursor-not-allowed bg-muted/20 border-border/50"
+                                                : isActive
+                                                  ? "border-primary/40 bg-primary/5 text-foreground cursor-pointer"
+                                                  : "border-border/70 bg-background text-muted-foreground hover:bg-muted/30 cursor-pointer"
+                                            }`}
+                                          >
+                                            <span>{formatActionLabel(p.code, p.name)}</span>
+                                            <Switch
+                                              checked={isActive}
+                                              disabled={disabledByGlobal}
+                                              onCheckedChange={() => handleTogglePermission(p.code)}
+                                              className="scale-75 origin-right"
+                                            />
+                                          </label>
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </Card>
+                        );
+                      })}
                     </div>
                   );
-                })}
+                })()}
               </div>
             </>
           )}

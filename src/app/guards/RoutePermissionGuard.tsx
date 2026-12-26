@@ -215,6 +215,11 @@ export function RoutePermissionGuard({ children }: { children: React.ReactNode }
     const required = getRequiredPermissionsForRoute(pathname, searchStr) ?? [];
     const fallbackRoute = getFirstAuthorizedRoute(hasPermission);
 
+    if ((pathname === "/" || pathname === "/dashboard") && fallbackRoute !== pathname) {
+      void router.navigate({ to: fallbackRoute as never });
+      return null;
+    }
+
     return (
       <div className="flex min-h-screen items-center justify-center bg-background px-4">
         <div className="max-w-md w-full rounded-2xl border border-border/80 bg-card p-8 text-center shadow-lg">

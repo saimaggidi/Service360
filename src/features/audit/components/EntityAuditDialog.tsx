@@ -9,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { formatDisplayDateTime } from "@/lib/date-utils";
 import { cn } from "@/lib/utils";
 import { History, Loader2 } from "lucide-react";
 import { auditService, type AuditLogDto } from "../services/audit.service";
@@ -80,14 +81,7 @@ function formatDiffValue(val: unknown, key = ""): string {
   if (typeof val === "string") {
     if (UUID_PATTERN.test(val.trim())) return "—";
     if (/(date|at|time)$/i.test(key) && !Number.isNaN(Date.parse(val))) {
-      return new Date(val).toLocaleString("en-IN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: true,
-      });
+      return formatDisplayDateTime(val);
     }
     return val;
   }
@@ -199,7 +193,13 @@ export function EntityAuditDialog({
     for (const evt of timeline) {
       const obj = evt.newValue && typeof evt.newValue === "object" ? evt.newValue : {};
       for (const k of Object.keys(obj)) {
-        if (!/(Ids?|_(id|ids))$/.test(k) && k !== "id" && k !== "receiptAttached") {
+        if (
+          !/(Ids?|_(id|ids))$/.test(k) &&
+          k !== "id" &&
+          k !== "receiptAttached" &&
+          k !== "idempotencyKey" &&
+          k !== "idempotency_key"
+        ) {
           keySet.add(k);
         }
       }

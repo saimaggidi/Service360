@@ -97,6 +97,8 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
   { pattern: "/request-order", permissions: ["purchase:view"] },
 
   // Admin
+  { pattern: "/staff-spares/$staffMemberId", permissions: ["staff_spares:manage"] },
+  { pattern: "/staff-spares", permissions: ["staff_spares:manage"] },
   { pattern: "/staff-list/new", permissions: ["staff:create"] },
   { pattern: "/staff-list/$staffId/edit", permissions: ["staff:edit"] },
   { pattern: "/staff-list/$staffId", permissions: ["staff:view", "staff:create", "staff:edit", "staff:change_password"] },
@@ -191,14 +193,28 @@ export function getFirstAuthorizedRoute(
     "/dashboard",
     "/summary",
     "/leads",
+    "/customers",
+    "/sales",
+    "/quotations",
+    "/referrals",
     "/services",
     "/assigned-calls",
     "/billing",
     "/payments",
     "/inventory",
-    "/customers",
+    "/amc",
+    "/warranty",
     "/complaints",
+    "/expenses",
+    "/purchase",
+    "/staff-list",
+    "/staff-spares",
+    "/performance",
     "/users",
+    "/masters",
+    "/reports",
+    "/audit",
+    "/settings",
   ];
   for (const route of preferredOrder) {
     if (canAccessRoute(route, checkPermission)) {

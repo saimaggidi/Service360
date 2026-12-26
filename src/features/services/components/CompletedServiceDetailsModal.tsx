@@ -31,7 +31,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { StatusBadge } from "@/components/data-primitives";
 import { cn } from "@/lib/utils";
-import { formatDisplayDate } from "@/lib/date-utils";
+import { formatDisplayDate, formatDisplayDateTime } from "@/lib/date-utils";
 import { useCompanyBranding } from "@/features/settings";
 import { ServiceVerificationBadges } from "./ServiceVerificationBadges";
 import { unifiedInvoiceService } from "@/features/billing/services/unified-invoice.service";
@@ -479,24 +479,7 @@ export function CompletedServiceDetailsModal({
                     sr.approvedByName || sr.approvedBy || sr.verifiedBy || sr.closedBy || null;
                   const approvedRaw =
                     sr.approvedAt ?? sr.approvalDate ?? sr.closureTimestamp ?? null;
-                  const approvedLabel = approvedRaw
-                    ? (() => {
-                        const d =
-                          typeof approvedRaw === "number"
-                            ? new Date(approvedRaw > 1_000_000_000_000 ? approvedRaw : approvedRaw * 1000)
-                            : new Date(approvedRaw);
-                        return Number.isNaN(d.getTime())
-                          ? String(approvedRaw)
-                          : d.toLocaleString("en-IN", {
-                              day: "2-digit",
-                              month: "short",
-                              year: "numeric",
-                              hour: "2-digit",
-                              minute: "2-digit",
-                              hour12: true,
-                            });
-                      })()
-                    : null;
+                  const approvedLabel = approvedRaw ? formatDisplayDateTime(approvedRaw) : null;
                   return (
                     <>
                       <div>

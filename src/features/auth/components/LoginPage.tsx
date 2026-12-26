@@ -160,7 +160,7 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
       toast.success(`Welcome, ${fullName}! Organization "${regOrgName}" registered successfully.`);
 
       // Navigate to main workspace
-      router.navigate({ to: "/dashboard" });
+      router.navigate({ to: getFirstAuthorizedRoute(hasPermission) as never });
     } catch (err) {
       const errorMsg =
         err instanceof Error && err.message

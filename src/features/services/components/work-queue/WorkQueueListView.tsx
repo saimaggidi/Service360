@@ -19,7 +19,7 @@ import {
   compareSortValues,
   type TableSortOrder,
 } from "@/components/shared";
-import { formatDisplayDate } from "@/lib/date-utils";
+import { formatDateTimeParts, formatDisplayDate } from "@/lib/date-utils";
 import type {
   WorkQueueItemDto,
   WorkQueueSortBy,
@@ -237,7 +237,7 @@ export function WorkQueueListView({
                 </button>
               </th>
               <th className="px-3 py-2.5">Customer &amp; Equipment</th>
-              <th className="px-3 py-2.5">Type</th>
+              <th className="px-3 py-2.5">Created</th>
               <th className="px-3 py-2.5">
                 {tab === "pending_payment" || tab === "work_complete" ? (
                   "Completed"
@@ -303,40 +303,37 @@ export function WorkQueueListView({
                     </div>
                   </td>
                   <td className="whitespace-nowrap px-3 py-2.5">
-                    <div className="font-medium">{item.serviceCategory}</div>
-                    <div className="text-[11px] text-muted-foreground">{item.warrantyType}</div>
+                    {(() => {
+                      if (!item.createdDate) return <span className="text-muted-foreground">—</span>;
+                      const { date, time } = formatDateTimeParts(item.createdDate);
+                      return (
+                        <>
+                          <div className="font-medium">{date}</div>
+                          {time && (
+                            <div className="text-[11px] text-muted-foreground">{time}</div>
+                          )}
+                        </>
+                      );
+                    })()}
                   </td>
                   <td className="whitespace-nowrap px-3 py-2.5">
                     {tab === "pending_payment" || tab === "work_complete" ? (
                       (() => {
+                        const sr = item as typeof item & {
+                          completedAt?: number | string | null;
+                          closureTimestamp?: number | null;
+                          completedDate?: string | number | null;
+                        };
                         const raw =
-                          (item as { completedAt?: number | string | null; completedDate?: string | number | null })
-                            .completedAt ??
-                          (item as { completedDate?: string | number | null }).completedDate;
+                          sr.completedAt ?? sr.closureTimestamp ?? sr.completedDate ?? null;
                         if (!raw) return <span className="text-muted-foreground">—</span>;
-                        const d =
-                          typeof raw === "number"
-                            ? new Date(raw > 1_000_000_000_000 ? raw : raw * 1000)
-                            : new Date(raw);
-                        if (Number.isNaN(d.getTime())) {
-                          return <div className="font-medium">{String(raw)}</div>;
-                        }
+                        const { date, time } = formatDateTimeParts(raw);
                         return (
                           <>
-                            <div className="font-medium">
-                              {d.toLocaleDateString("en-IN", {
-                                day: "2-digit",
-                                month: "short",
-                                year: "numeric",
-                              })}
-                            </div>
-                            <div className="text-[11px] text-muted-foreground">
-                              {d.toLocaleTimeString("en-IN", {
-                                hour: "2-digit",
-                                minute: "2-digit",
-                                hour12: true,
-                              })}
-                            </div>
+                            <div className="font-medium">{date}</div>
+                            {time && (
+                              <div className="text-[11px] text-muted-foreground">{time}</div>
+                            )}
                           </>
                         );
                       })()
@@ -394,34 +391,15 @@ export function WorkQueueListView({
                         const raw = sr.approvedAt ?? sr.approvalDate ?? null;
                         const approver = sr.approvedByName || sr.approvedBy || sr.verifiedBy || null;
                         if (!raw && !approver) return <span className="text-muted-foreground">—</span>;
-                        const d = raw
-                          ? typeof raw === "number"
-                            ? new Date(raw > 1_000_000_000_000 ? raw : raw * 1000)
-                            : new Date(raw)
-                          : null;
-                        const valid = d && !Number.isNaN(d.getTime());
+                        const parts = raw ? formatDateTimeParts(raw) : null;
                         return (
                           <>
-                            <div className="font-medium">
-                              {valid
-                                ? d!.toLocaleDateString("en-IN", {
-                                    day: "2-digit",
-                                    month: "short",
-                                    year: "numeric",
-                                  })
-                                : raw
-                                  ? String(raw)
-                                  : "—"}
-                            </div>
-                            <div className="text-[11px] text-muted-foreground">
-                              {valid
-                                ? d!.toLocaleTimeString("en-IN", {
-                                    hour: "2-digit",
-                                    minute: "2-digit",
-                                    hour12: true,
-                                  })
-                                : approver || ""}
-                            </div>
+                            <div className="font-medium">{parts ? parts.date : "—"}</div>
+                            {(parts?.time || approver) && (
+                              <div className="text-[11px] text-muted-foreground">
+                                {parts?.time || approver}
+                              </div>
+                            )}
                           </>
                         );
                       })()

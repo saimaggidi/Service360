@@ -80,6 +80,7 @@ export interface WorkQueueItemDto {
   approvedAt: number | null;
   approvedBy: string | null;
   completedDate: string | null;
+  closureTimestamp?: number | null;
   completionNotes: string | null;
   cancellationReason: string | null;
   cancelledBy: string | null;
