@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { hasPermission } from "@/lib/permissions";
-import { AlertTriangle, Camera, CheckCircle2, FileText, Loader2, Receipt, RotateCcw, Trash2, Upload } from "lucide-react";
+import { AlertTriangle, Camera, CheckCircle2, FileText, Loader2, Lock, Pencil, Receipt, RotateCcw, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { mediaService } from "@/features/media/media.service";
 import { Badge } from "@/components/ui/badge";
@@ -31,6 +31,7 @@ import type {
   WorkQueueItemDto,
 } from "@/types/service-work-queue.types";
 import { CompletedServiceDetailsModal } from "../CompletedServiceDetailsModal";
+import { ServiceCompletionClosureModal } from "../ServiceCompletionClosureModal";
 import { ServiceVerificationBadges } from "../ServiceVerificationBadges";
 import { NextServiceDateSelector, getTodayIstIso } from "@/components/shared";
 
@@ -48,6 +49,7 @@ interface OfficeApprovalModalProps {
   item: WorkQueueItemDto | null;
   onApprove: (payload: ApproveAndSettlePayload) => Promise<void>;
   onReject: (serviceRequestId: string, reason: string) => Promise<void>;
+  onCorrected?: () => Promise<void> | void;
 }
 
 function parseCompletionNoteRows(notes: string): Array<{ label: string; value: string }> {
@@ -81,6 +83,7 @@ export function OfficeApprovalModal({
   item,
   onApprove,
   onReject,
+  onCorrected,
 }: OfficeApprovalModalProps) {
   const [mode, setMode] = useState<"approve" | "reject">("approve");
   const [channel, setChannel] = useState<ApprovalCollectionChannel>("amc_warranty_zero");
@@ -98,6 +101,7 @@ export function OfficeApprovalModal({
   const [loadingFullService, setLoadingFullService] = useState(false);
   const [detailsModalOpen, setDetailsModalOpen] = useState(false);
   const [detailsModalMode, setDetailsModalMode] = useState<"details" | "invoice">("invoice");
+  const [correctModalOpen, setCorrectModalOpen] = useState(false);
   const [saveInstalledImage, setSaveInstalledImage] = useState(false);
   const [selectedInstalledImageMediaId, setSelectedInstalledImageMediaId] = useState<string | null>(null);
   const [overrideInstalledImageUrl, setOverrideInstalledImageUrl] = useState<string | null>(null);
@@ -140,12 +144,30 @@ export function OfficeApprovalModal({
     };
   }, [open, item?.id, item?.serviceCategory]);
 
-  const totalBill = item ? Number(item.totalCharges || 0) : 0;
-  const prevDirect = item ? Number(item.directOfficeAmount || 0) : 0;
-  const prevPaid = item ? Number(item.amountCollected || 0) : 0;
+  const totalBill = fullService
+    ? Number(fullService.totalCharges || 0)
+    : item
+      ? Number(item.totalCharges || 0)
+      : 0;
+  const prevDirect = fullService
+    ? Number(fullService.directOfficeAmount || 0)
+    : item
+      ? Number(item.directOfficeAmount || 0)
+      : 0;
+  const prevPaid = fullService
+    ? Number(fullService.customerPaidAmount || 0)
+    : item
+      ? Number(item.amountCollected || 0)
+      : 0;
   const techCollected = Math.max(0, prevPaid - prevDirect);
-  const currentCustomerDue = item ? Number(item.amountDue || 0) : 0;
+  const currentCustomerDue = fullService
+    ? Number(fullService.customerBalanceDue || 0)
+    : item
+      ? Number(item.amountDue || 0)
+      : 0;
   const isZeroBill = totalBill === 0 && prevPaid === 0 && currentCustomerDue === 0;
+  const isApproved =
+    item?.approvalStatus === "approved" || fullService?.approvalStatus === "approved";
 
   useEffect(() => {
     if (!item || !open) return;
@@ -327,7 +349,26 @@ export function OfficeApprovalModal({
           </div>
 
           {fullService && (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {isApproved ? (
+                <Badge variant="secondary" className="gap-1 text-[10px]">
+                  <Lock className="h-3 w-3" />
+                  Approved · Read-only
+                </Badge>
+              ) : (
+                hasPermission("services:approve") && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setCorrectModalOpen(true)}
+                    className="gap-1.5 text-xs border-amber-500/50 text-amber-700 hover:bg-amber-500/10 dark:text-amber-300"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    Correct Details
+                  </Button>
+                )
+              )}
               <Button
                 type="button"
                 size="sm"
@@ -893,7 +934,7 @@ export function OfficeApprovalModal({
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                 Cancel
               </Button>
-              {hasPermission("services:approve") && (
+              {!isApproved && hasPermission("services:approve") && (
                 <Button
                   type="button"
                   disabled={saving}
@@ -913,6 +954,25 @@ export function OfficeApprovalModal({
       serviceRequest={fullService}
       initialMode={detailsModalMode}
     />
+
+    {!isApproved && fullService && (
+      <ServiceCompletionClosureModal
+        open={correctModalOpen}
+        onOpenChange={setCorrectModalOpen}
+        serviceRequest={fullService}
+        mode="edit"
+        onSuccess={() => {
+          setCorrectModalOpen(false);
+          void customerServiceRequestService
+            .getById(item.id)
+            .then((refreshed) => {
+              if (refreshed) setFullService(refreshed);
+            })
+            .catch(() => {});
+          void onCorrected?.();
+        }}
+      />
+    )}
     </>
   );
 }

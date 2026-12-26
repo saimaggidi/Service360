@@ -27,6 +27,7 @@ import { customerServiceRequestService } from "../services/customer-service-requ
 import type { CustomerServiceRequest } from "@/types/customer-service-request.types";
 import { ServiceCompletionClosureModal } from "@/features/services/components/ServiceCompletionClosureModal";
 import { CompletedServiceDetailsModal } from "@/features/services/components/CompletedServiceDetailsModal";
+import { ServiceRequestViewDialog } from "@/features/services/components/ServiceRequestViewDialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -73,7 +74,7 @@ import { staffService } from "@/features/staff/services/staff.service";
 import { complaintService } from "@/features/contracts/services/complaint.service";
 import type { ComplaintStatus } from "@/types/complaint.types";
 import type { StaffOption } from "@/types/staff.types";
-import { formatDisplayDate, formatDisplayDateTime, toSafeDate, formatDateISO } from "@/lib/date-utils";
+import { formatDateTimeParts, formatDisplayDate, formatDisplayDateTime, toSafeDate, formatDateISO } from "@/lib/date-utils";
 import {
   Dialog,
   DialogContent,
@@ -303,6 +304,7 @@ export interface CustomerSparePartViewModel {
 
 export interface ServiceCallItem {
   id: string;
+  serviceRequestId?: string;
   customer?: string;
   phone?: string;
   type: string;
@@ -310,6 +312,8 @@ export interface ServiceCallItem {
   status: string;
   tech?: string;
   scheduled?: string;
+  completedDate?: string | number | null;
+  closureTimestamp?: number | null;
   city?: string;
   remarks?: string;
   problem?: string;
@@ -1906,8 +1910,11 @@ export function CustomerDetailPage() {
   const [selectedInvoiceOrder, setSelectedInvoiceOrder] = useState<SalesOrderDetailDto | null>(null);
   const [isInvoiceOpen, setIsInvoiceOpen] = useState(false);
   const [isInvoiceLoading, setIsInvoiceLoading] = useState(false);
-  const [selectedServiceDetailsPopup, setSelectedServiceDetailsPopup] = useState<ServiceCallItem | null>(null);
   const [viewingServiceInvoiceRequest, setViewingServiceInvoiceRequest] =
+    useState<CustomerServiceRequest | null>(null);
+  const [viewingServiceDetailsMode, setViewingServiceDetailsMode] =
+    useState<"details" | "invoice">("details");
+  const [viewingOpenServiceRequest, setViewingOpenServiceRequest] =
     useState<CustomerServiceRequest | null>(null);
 
   // Customer AMC agreements loaded dynamically via amcContractService
@@ -1967,6 +1974,7 @@ export function CustomerDetailPage() {
   const displayServiceList = useMemo<ServiceCallItem[]>(() => {
     const liveItems: ServiceCallItem[] = liveServiceRequests.map((req) => ({
       id: req.requestNumber,
+      serviceRequestId: req.serviceRequestId,
       customer: customer.name,
       phone: customer.phone,
       type: req.serviceCategory === "Customer Complaint"
@@ -1976,6 +1984,8 @@ export function CustomerDetailPage() {
           : `${req.serviceCategory} (${req.serviceType})`,
       priority: req.priority,
       scheduled: `${req.scheduledDate} ${req.timeSlot}`,
+      completedDate: req.completedDate ?? null,
+      closureTimestamp: req.closureTimestamp ?? null,
       tech: req.technicianName || "Unassigned",
       status: req.status,
       remarks: req.complaintRemarks || undefined,
@@ -2906,6 +2916,7 @@ export function CustomerDetailPage() {
           toast.error("Could not locate the linked Service Request for this invoice.");
           return;
         }
+        setViewingServiceDetailsMode("invoice");
         setViewingServiceInvoiceRequest(sr);
       } catch (err: unknown) {
         toast.error(err instanceof Error ? err.message : "Failed to load service invoice");
@@ -2914,23 +2925,42 @@ export function CustomerDetailPage() {
     [resolveServiceRequestFromInvoice]
   );
 
-  const handleEditServiceBookingInvoice = useCallback(
-    async (inv: CustomerInvoiceViewModel) => {
+  const handleOpenServiceHistoryItem = useCallback(
+    async (item: { id?: string; serviceRequestId?: string; requestNumber?: string; status?: string }) => {
+      const targetKey = item.serviceRequestId || item.id || item.requestNumber || "";
+      const fallbackMatch = liveServiceRequests.find(
+        (r) =>
+          (item.serviceRequestId && r.serviceRequestId === item.serviceRequestId) ||
+          (item.requestNumber && r.requestNumber === item.requestNumber) ||
+          (item.id && (r.serviceRequestId === item.id || r.requestNumber === item.id))
+      );
+      const lookupId = fallbackMatch?.serviceRequestId || targetKey;
+      if (!lookupId) {
+        toast.error("Service request record not found.");
+        return;
+      }
+
+      let full: CustomerServiceRequest | null = fallbackMatch || null;
       try {
-        const sr = await resolveServiceRequestFromInvoice(inv);
-        if (!sr) {
-          toast.error("Could not locate the linked Service Request for this invoice.");
-          return;
-        }
-        setClosureModalRequest(sr);
-        setIsClosureModalOpen(true);
-      } catch (err: unknown) {
-        toast.error(
-          err instanceof Error ? err.message : "Failed to load service closure for editing"
-        );
+        const fetched = await customerServiceRequestService.getById(lookupId);
+        if (fetched) full = fetched;
+      } catch {
+        // Use fallback list record if detail fetch fails
+      }
+
+      if (!full) {
+        toast.error("Could not load service request details.");
+        return;
+      }
+
+      if (full.status === "Completed") {
+        setViewingServiceDetailsMode("details");
+        setViewingServiceInvoiceRequest(full);
+      } else {
+        setViewingOpenServiceRequest(full);
       }
     },
-    [resolveServiceRequestFromInvoice]
+    [liveServiceRequests]
   );
 
   // Centralized invoice viewer reusing standard SalesInvoiceDocumentCard from Billing Page
@@ -4563,32 +4593,23 @@ export function CustomerDetailPage() {
                                 >
                                   <Receipt className="h-4 w-4 text-emerald-600" />
                                 </Button>
-                                {(isServiceBookingInvoice(inv)
-                                  ? hasPermission("services:edit")
-                                  : hasPermission("billing:edit") || hasPermission("sales:edit")) && (
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={() => {
-                                      if (isServiceBookingInvoice(inv)) {
-                                        void handleEditServiceBookingInvoice(inv);
-                                      } else {
+                                {!isServiceBookingInvoice(inv) &&
+                                  (hasPermission("billing:edit") || hasPermission("sales:edit")) && (
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      onClick={() => {
                                         router.navigate({
                                           to: "/billing/new",
                                           search: { editId: inv.rawInvoiceId || inv.id },
                                         });
-                                      }
-                                    }}
-                                    className="h-8 w-8 p-0 hover:bg-muted rounded-full cursor-pointer"
-                                    title={
-                                      isServiceBookingInvoice(inv)
-                                        ? "Edit Service Closure & Payment"
-                                        : "Edit Invoice"
-                                    }
-                                  >
-                                    <Pencil className="h-3.5 w-3.5 text-primary" />
-                                  </Button>
-                                )}
+                                      }}
+                                      className="h-8 w-8 p-0 hover:bg-muted rounded-full cursor-pointer"
+                                      title="Edit Invoice"
+                                    >
+                                      <Pencil className="h-3.5 w-3.5 text-primary" />
+                                    </Button>
+                                  )}
                               </div>
                             </td>
                           </tr>
@@ -5872,9 +5893,9 @@ export function CustomerDetailPage() {
                     <thead>
                       <tr className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground">
                         <th className="px-4 py-2.5 font-medium">Service ID</th>
-                        <th className="px-4 py-2.5 font-medium">Type</th>
+                        <th className="px-4 py-2.5 font-medium">Product &amp; Type</th>
                         <th className="px-4 py-2.5 font-medium">Priority</th>
-                        <th className="px-4 py-2.5 font-medium">Scheduled</th>
+                        <th className="px-4 py-2.5 font-medium">Completed</th>
                         <th className="px-4 py-2.5 font-medium">Technician</th>
                         <th className="px-4 py-2.5 font-medium">Status</th>
                         <th className="px-4 py-2.5 font-medium text-center">Action</th>
@@ -5894,7 +5915,16 @@ export function CustomerDetailPage() {
                         displayServiceList.map((s, i: number) => (
                           <tr key={s.id || i} className="border-b last:border-0 hover:bg-muted/10">
                             <td className="px-4 py-3 font-mono text-primary font-medium">{s.id}</td>
-                            <td className="px-4 py-3">{s.type}</td>
+                            <td className="px-4 py-3">
+                              <div className="font-semibold text-foreground">
+                                {s.productName || s.serviceCategory || s.type}
+                              </div>
+                              {(s.serviceCategory || s.serviceType) && (
+                                <div className="text-[11px] text-muted-foreground">
+                                  {[s.serviceCategory, s.serviceType].filter(Boolean).join(" · ")}
+                                </div>
+                              )}
+                            </td>
                             <td className="px-4 py-3">
                               <StatusBadge
                                 tone={
@@ -5910,7 +5940,26 @@ export function CustomerDetailPage() {
                                 {s.priority}
                               </StatusBadge>
                             </td>
-                            <td className="px-4 py-3 text-muted-foreground">{s.scheduled}</td>
+                            <td className="px-4 py-3 whitespace-nowrap">
+                              {(() => {
+                                if (s.status !== "Completed") {
+                                  return <span className="text-muted-foreground">—</span>;
+                                }
+                                const rawCompleted = s.closureTimestamp ?? s.completedDate ?? null;
+                                if (!rawCompleted) {
+                                  return <span className="text-muted-foreground">—</span>;
+                                }
+                                const { date, time } = formatDateTimeParts(rawCompleted);
+                                return (
+                                  <>
+                                    <div className="font-medium text-foreground">{date}</div>
+                                    {time && (
+                                      <div className="text-[11px] text-muted-foreground">{time}</div>
+                                    )}
+                                  </>
+                                );
+                              })()}
+                            </td>
                             <td className="px-4 py-3 font-medium">{s.tech}</td>
                             <td className="px-4 py-3">
                               <StatusBadge
@@ -5936,10 +5985,10 @@ export function CustomerDetailPage() {
                                 variant="ghost"
                                 size="sm"
                                 onClick={() => {
-                                  setSelectedServiceDetailsPopup(s);
+                                  void handleOpenServiceHistoryItem(s);
                                 }}
                                 className="h-8 w-8 p-0 hover:bg-muted rounded-full cursor-pointer"
-                                title="View Service Performance Details"
+                                title="View Service Details"
                               >
                                 <Eye className="h-4 w-4 text-primary" />
                               </Button>
@@ -5958,302 +6007,6 @@ export function CustomerDetailPage() {
                   </table>
                 </div>
               </Card>
-
-              {/* Service History Details Dialog */}
-              <Dialog
-                open={!!selectedServiceDetailsPopup}
-                onOpenChange={(open) => !open && setSelectedServiceDetailsPopup(null)}
-              >
-                <DialogContent className="sm:max-w-lg p-4 sm:p-5 bg-card border-border max-h-[88dvh] sm:max-h-[85dvh] overflow-y-auto">
-                  {selectedServiceDetailsPopup && (() => {
-                    const s = selectedServiceDetailsPopup;
-                    const isCompleted = s.status === "Completed";
-
-                    // Generate mock values based on service call details
-                    const baseDate = s.scheduled ? s.scheduled.split(" ")[0] : "2026-08-03";
-                    const startWorkTime = `${baseDate} 09:15`;
-                    const endWorkTime = `${baseDate} 11:45`;
-                    const workHours = "2.5 hours";
-                    const linkedInvoice = `INV-${s.id.split("-")[1] || "9912"}`;
-
-                    // Billed details
-                    const isAmcOrWarranty = s.type.includes("AMC") || s.type.includes("Warranty");
-                    const billedParts = isAmcOrWarranty ? "None (Covered under AMC)" : "RO Membrane + Carbon Filter";
-                    const billedAmount = isAmcOrWarranty ? 0 : 2500;
-                    const amountCollected = billedAmount;
-                    const collectionMethod = isAmcOrWarranty ? "N/A" : "UPI";
-                    const officeSubmitTime = isAmcOrWarranty ? "N/A" : `${baseDate} 16:30`;
-
-                    return (
-                      <div className="space-y-4">
-                        <DialogHeader>
-                          <div className="flex justify-between items-start">
-                            <DialogTitle className="text-base font-bold text-foreground">
-                              Service Call Details — {s.id}
-                            </DialogTitle>
-                            <StatusBadge tone={s.status === "Completed" ? "success" : "info"}>
-                              {s.status}
-                            </StatusBadge>
-                          </div>
-                          <DialogDescription className="text-xs text-muted-foreground mt-0.5">
-                            Performance, tracking and billing report for the service ticket.
-                          </DialogDescription>
-                        </DialogHeader>
-
-                        {/* Service Profile Summary */}
-                        <div className="grid grid-cols-2 gap-3 p-3 rounded-lg border bg-muted/20 text-xs">
-                          <div>
-                            <span className="text-muted-foreground font-medium block">Service Type</span>
-                            <span className="font-bold text-foreground">{s.type}</span>
-                          </div>
-                          <div>
-                            <span className="text-muted-foreground font-medium block">Technician</span>
-                            <span className="font-bold text-foreground">{s.tech}</span>
-                          </div>
-                          <div className="col-span-2 border-t pt-2 mt-1">
-                            <span className="text-muted-foreground font-medium block">Scheduled Date / Time</span>
-                            <span className="font-semibold text-foreground">{s.scheduled}</span>
-                          </div>
-                          {s.productName && (
-                            <div className="col-span-2 border-t pt-2 mt-1">
-                              <span className="text-muted-foreground font-medium block">Product</span>
-                              <span className="font-medium text-foreground">{s.productName}</span>
-                            </div>
-                          )}
-                          {s.complaintRemarks && (
-                            <div className="col-span-2 border-t pt-2 mt-1">
-                              <span className="text-muted-foreground font-medium block">Complaint / Remarks</span>
-                              <span className="font-medium text-foreground">{s.complaintRemarks}</span>
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Working Hours & Timeline section */}
-                        <div className="rounded-lg border p-3.5 space-y-3">
-                          <h4 className="text-xs font-bold text-primary flex items-center gap-1">
-                            <Wrench className="h-3.5 w-3.5 text-primary" /> Performance & Time Tracking
-                          </h4>
-                          <div className="grid grid-cols-2 gap-3 text-xs">
-                            <div>
-                              <span className="text-muted-foreground font-medium block">Work Commenced</span>
-                              <span className="font-semibold text-foreground">{startWorkTime}</span>
-                            </div>
-                            <div>
-                              <span className="text-muted-foreground font-medium block">Work Completed</span>
-                              <span className="font-semibold text-foreground">{isCompleted ? endWorkTime : "—"}</span>
-                            </div>
-                            <div className="col-span-2 border-t pt-2 mt-1 flex justify-between items-center">
-                              <span className="text-muted-foreground font-medium">Total Working Duration:</span>
-                              <span className="font-bold text-foreground bg-primary/10 px-2 py-0.5 rounded text-[11px]">
-                                {isCompleted ? workHours : "In Progress"}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Service Completed Location */}
-                        <div className="rounded-lg border p-3.5 space-y-3">
-                          <h4 className="text-xs font-bold text-primary flex items-center gap-1">
-                            <MapPin className="h-3.5 w-3.5 text-primary" /> Service Completed Location
-                          </h4>
-                          <div className="text-xs space-y-2">
-                            <div className="flex justify-between items-start">
-                              <div>
-                                <span className="text-muted-foreground font-medium block">Coordinates</span>
-                                <span className="font-mono text-foreground font-semibold">12.9716° N, 77.5946° E</span>
-                              </div>
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                className="h-7 text-[10px] gap-1 cursor-pointer font-bold border-primary/30 text-primary hover:bg-primary/5 shrink-0"
-                                onClick={() => window.open("https://www.google.com/maps/search/?api=1&query=12.9716,77.5946", "_blank")}
-                              >
-                                <MapPin className="h-3 w-3" /> View on Google Maps
-                              </Button>
-                            </div>
-                            <div className="border-t pt-2">
-                              <span className="text-muted-foreground font-medium block">Verified Completed Address</span>
-                              <span className="text-foreground leading-relaxed">{s.serviceLocation || customer.address || "Flat 302, Green Glen Layout, Bellandur, Bengaluru, Karnataka 560103"}</span>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Billing & Cash Collection Section */}
-                        <div className="rounded-lg border p-3.5 space-y-3">
-                          <h4 className="text-xs font-bold text-primary flex items-center gap-1">
-                            <Receipt className="h-3.5 w-3.5 text-primary" /> Billing & Cash Operations
-                          </h4>
-                          <div className="grid grid-cols-2 gap-3 text-xs">
-                            <div>
-                              <span className="text-muted-foreground font-medium block">Billed Invoice</span>
-                              <div className="flex items-center gap-1.5 mt-0.5">
-                                <span className="font-mono font-bold text-primary">{linkedInvoice}</span>
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => {
-                                    // Find invoice or construct fallback
-                                    const matchingInv: CustomerInvoiceViewModel = invoiceList.find((i) => i.id === linkedInvoice) || invoiceList[0] || {
-                                      id: linkedInvoice,
-                                      customer: customer.name,
-                                      date: baseDate,
-                                      dueDate: "—",
-                                      amount: billedAmount,
-                                      paid: billedAmount,
-                                      balanceDue: 0,
-                                      status: "Paid",
-                                      category: "Service Booking",
-                                      paymentMode: "Cash",
-                                      itemsCount: 1,
-                                      subtotal: billedAmount,
-                                      taxAmount: 0,
-                                      discountAmount: 0,
-                                      itemDetails: `Service Visit ${selectedServiceDetailsPopup?.id || ""}`,
-                                      attachmentUrl: null,
-                                      attachmentName: null,
-                                      due: "—"
-                                    };
-                                    setSelectedServiceDetailsPopup(null);
-                                    handleViewSalesInvoice(matchingInv, "invoice");
-                                  }}
-                                  className="h-5 w-5 p-0 hover:bg-muted rounded-full cursor-pointer text-emerald-600 shrink-0"
-                                  title="Open Invoice PDF"
-                                >
-                                  <Eye className="h-3.5 w-3.5" />
-                                </Button>
-                              </div>
-                            </div>
-                            <div>
-                              <span className="text-muted-foreground font-medium block">Billed Itemized Charges</span>
-                              <span className="font-medium text-foreground">{billedParts}</span>
-                            </div>
-                            <div className="border-t pt-2 mt-1">
-                              <span className="text-muted-foreground font-medium block">Amount Collected On-site</span>
-                              <span className="font-bold text-emerald-600">₹{amountCollected.toLocaleString("en-IN")}</span>
-                            </div>
-                            <div className="border-t pt-2 mt-1">
-                              <span className="text-muted-foreground font-medium block">Collection Channel</span>
-                              <span className="font-semibold text-foreground">{collectionMethod}</span>
-                            </div>
-                            <div className="col-span-2 border-t pt-2 mt-1">
-                              <span className="text-muted-foreground font-medium block">Handover Date to Office (Cash/Receipt Submitted)</span>
-                              <span className="font-semibold text-foreground">{isCompleted ? officeSubmitTime : "Pending Handover"}</span>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Warranty / AMC QR Scan Verification */}
-                        {isAmcOrWarranty && (
-                          <div className="rounded-lg border border-emerald-200 bg-emerald-50/20 p-3.5 space-y-2.5">
-                            <h4 className="text-xs font-bold text-emerald-800 flex items-center gap-1.5">
-                              <ShieldCheck className="h-4 w-4 text-emerald-600 animate-pulse" /> Warranty / AMC SLA Verification
-                            </h4>
-                            <div className="grid grid-cols-2 gap-2 text-xs">
-                              <div>
-                                <span className="text-muted-foreground font-medium block">QR Code Status</span>
-                                <span className="font-bold text-emerald-700 bg-emerald-100/60 px-1.5 py-0.5 rounded text-[10px]">Verified & Authenticated</span>
-                              </div>
-                              <div>
-                                <span className="text-muted-foreground font-medium block">QR SLA ID</span>
-                                <span className="font-mono font-semibold text-foreground">QR-SLA-48821</span>
-                              </div>
-                              <div className="col-span-2 border-t border-emerald-100/50 pt-2 mt-0.5 text-muted-foreground leading-relaxed text-[11px]">
-                                Approved via automated on-site hardware scan by <span className="font-semibold text-foreground">Suresh Nair (Service Lead)</span> at 09:18 AM.
-                              </div>
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Technical Checklists & Quality Metrics */}
-                        {isCompleted && (
-                          <div className="rounded-lg border p-3.5 space-y-2 text-xs">
-                            <h4 className="text-xs font-bold text-primary flex items-center gap-1">
-                              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 animate-pulse" /> Quality Checklist & Remarks
-                            </h4>
-                            <div className="grid grid-cols-2 gap-1.5 text-muted-foreground">
-                              <div className="flex items-center gap-1">✅ TDS Metering Checked</div>
-                              <div className="flex items-center gap-1">✅ Sediment Prefilter Cleaned</div>
-                              <div className="flex items-center gap-1">✅ Output TDS Verified</div>
-                              <div className="flex items-center gap-1">✅ Pressure Pump Checked</div>
-                            </div>
-                            <div className="border-t pt-2 mt-2 space-y-1">
-                              <span className="text-muted-foreground font-medium block">Client Feedback Note</span>
-                              <p className="italic text-muted-foreground bg-muted/30 p-2 rounded">
-                                "Technician Rahul arrived on time. The booster pump noise was fixed and RO output taste is perfect now. Highly recommended!"
-                              </p>
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Before-Start Product Image */}
-                        <div className="rounded-lg border p-3.5 space-y-2.5">
-                          <h4 className="text-xs font-bold text-primary flex items-center gap-1">
-                            <Package className="h-3.5 w-3.5 text-primary" /> Before-Start Product Image
-                          </h4>
-                          <div className="space-y-1.5">
-                            <span className="text-muted-foreground text-xs block">Technician upload check (captured on job start):</span>
-                            <img
-                              src="/ro_filter_before_service.png"
-                              className="w-full h-40 object-cover rounded-lg border shadow-xs"
-                              alt="Before Start Product Photo"
-                            />
-                            <span className="text-[10px] text-muted-foreground block text-right font-mono italic">
-                              Uploaded by {s.tech} at {baseDate} 09:16
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t">
-                          {!isCompleted && s.status !== "Cancelled" ? (
-                            <Button
-                              size="sm"
-                              onClick={async () => {
-                                const match = liveServiceRequests.find(
-                                  (r) => r.requestNumber === s.id || r.serviceRequestId === s.id
-                                );
-                                if (match) {
-                                  setClosureModalRequest(match);
-                                  setSelectedServiceDetailsPopup(null);
-                                  setIsClosureModalOpen(true);
-                                  return;
-                                }
-                                try {
-                                  const fetched = await customerServiceRequestService.getById(s.id);
-                                  if (fetched) {
-                                    setClosureModalRequest(fetched);
-                                    setSelectedServiceDetailsPopup(null);
-                                    setIsClosureModalOpen(true);
-                                  } else {
-                                    toast.error("Could not find this service request record on the server.");
-                                  }
-                                } catch (fetchErr: unknown) {
-                                  const msg = fetchErr instanceof Error ? fetchErr.message : String(fetchErr);
-                                  toast.error("Failed to load service request: " + msg);
-                                }
-                              }}
-                              className="h-9 px-4 text-xs font-bold cursor-pointer bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 shadow-xs"
-                            >
-                              <CheckCircle2 className="h-4 w-4" />
-                              Proceed to Complete (Office Closure)
-                            </Button>
-                          ) : (
-                            <div />
-                          )}
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setSelectedServiceDetailsPopup(null)}
-                            className="h-9 px-5 text-xs font-bold cursor-pointer"
-                          >
-                            Close Details
-                          </Button>
-                        </div>
-                      </div>
-                    );
-                  })()}
-                </DialogContent>
-              </Dialog>
-
 
 
               {/* Edit / Update Spare Part Dialog */}
@@ -7191,16 +6944,7 @@ export function CustomerDetailPage() {
                                     <Button
                                       variant="ghost"
                                       size="sm"
-                                      onClick={() =>
-                                        setSelectedServiceDetailsPopup({
-                                          id: sr.requestNumber,
-                                          type: sr.serviceCategory,
-                                          scheduled: sr.scheduledDate,
-                                          tech: sr.technicianName || "—",
-                                          status: sr.status,
-                                          remarks: sr.completionNotes || sr.complaintRemarks || "",
-                                        })
-                                      }
+                                      onClick={() => void handleOpenServiceHistoryItem(sr)}
                                       className="h-7 w-7 p-0 rounded-full hover:bg-muted shrink-0 cursor-pointer"
                                       title="View Service Details"
                                     >
@@ -9990,14 +9734,26 @@ export function CustomerDetailPage() {
         />
       )}
 
-      {/* Dedicated Service & Maintenance Invoice Modal */}
+      {/* Dedicated Service & Maintenance Details / Invoice Modal */}
       <CompletedServiceDetailsModal
         open={!!viewingServiceInvoiceRequest}
         onOpenChange={(open) => {
           if (!open) setViewingServiceInvoiceRequest(null);
         }}
         serviceRequest={viewingServiceInvoiceRequest}
-        initialMode="invoice"
+        initialMode={viewingServiceDetailsMode}
+      />
+
+      {/* Open / Non-Completed Service Request View Dialog */}
+      <ServiceRequestViewDialog
+        open={!!viewingOpenServiceRequest}
+        onOpenChange={(open) => {
+          if (!open) setViewingOpenServiceRequest(null);
+        }}
+        serviceRequest={viewingOpenServiceRequest}
+        technicians={complaintStaffList}
+        onMutated={loadCustomerServiceRequests}
+        onViewCustomerProfile={() => setViewingOpenServiceRequest(null)}
       />
 
       {/* Convert Guest Confirmation Dialog */}

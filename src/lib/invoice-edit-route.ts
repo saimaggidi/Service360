@@ -18,7 +18,8 @@ export function getTransactionEditRoute(
   const targetId = tx.documentId || tx.id;
   if (!targetId) return null;
 
-  // Service Payments are edited via the Service Closure modal, never via Edit Sales Invoice
+  // Service Payments are permanently read-only and never directly editable.
+  // Corrections are permitted only during Service Call Pending Approval.
   if (tx.category === "Service Payment" || tx.moduleGroup === "service") {
     return null;
   }
