@@ -84,7 +84,6 @@ import { paymentsLedgerService } from "../services/payments-ledger.service";
 import { expenseService } from "../services/expense.service";
 import { customerServiceRequestService } from "@/features/customers/services/customer-service-request.service";
 import { unifiedInvoiceService } from "@/features/billing/services/unified-invoice.service";
-import { ServiceCompletionClosureModal } from "@/features/services/components/ServiceCompletionClosureModal";
 import { CompletedServiceDetailsModal } from "@/features/services/components/CompletedServiceDetailsModal";
 import type { CustomerServiceRequest } from "@/types/customer-service-request.types";
 import {
@@ -229,8 +228,6 @@ export function PaymentsPage() {
   const [collectDueItem, setCollectDueItem] =
     useState<OrgPendingDueItem | null>(null);
   const [expenseDrawerOpen, setExpenseDrawerOpen] = useState(false);
-  const [editingServiceRequest, setEditingServiceRequest] =
-    useState<CustomerServiceRequest | null>(null);
   const [viewingServiceInvoiceRequest, setViewingServiceInvoiceRequest] =
     useState<CustomerServiceRequest | null>(null);
 
@@ -610,20 +607,6 @@ export function PaymentsPage() {
       return sr;
     },
     [],
-  );
-
-  const handleEditServicePayment = useCallback(
-    async (tx: OrgUnifiedTransaction) => {
-      try {
-        const sr = await resolveServiceRequestFromTx(tx);
-        if (sr) setEditingServiceRequest(sr);
-      } catch (err: unknown) {
-        toast.error(
-          err instanceof Error ? err.message : "Failed to load service closure for editing",
-        );
-      }
-    },
-    [resolveServiceRequestFromTx],
   );
 
   const handleOpenServiceInvoice = useCallback(
@@ -1474,24 +1457,13 @@ export function PaymentsPage() {
                                             </DropdownMenuItem>
                                           )}
                                           {isServicePaymentEdit && (
-                                            <>
-                                              <DropdownMenuItem
-                                                onClick={() => void handleOpenServiceInvoice(tx)}
-                                                className="text-xs gap-2 cursor-pointer"
-                                              >
-                                                <FileText className="h-3.5 w-3.5 text-primary" />
-                                                <span>View Service Invoice</span>
-                                              </DropdownMenuItem>
-                                              {hasPermission("services:edit") && (
-                                                <DropdownMenuItem
-                                                  onClick={() => void handleEditServicePayment(tx)}
-                                                  className="text-xs gap-2 cursor-pointer"
-                                                >
-                                                  <Pencil className="h-3.5 w-3.5 text-primary" />
-                                                  <span>Edit Service Payment</span>
-                                                </DropdownMenuItem>
-                                              )}
-                                            </>
+                                            <DropdownMenuItem
+                                              onClick={() => void handleOpenServiceInvoice(tx)}
+                                              className="text-xs gap-2 cursor-pointer"
+                                            >
+                                              <FileText className="h-3.5 w-3.5 text-primary" />
+                                              <span>View Service Invoice</span>
+                                            </DropdownMenuItem>
                                           )}
                                           {editTarget &&
                                             ((editTarget.to === "/billing/new" &&
@@ -1642,10 +1614,6 @@ export function PaymentsPage() {
             onOpenReceipt={(recNo) => setActiveReceiptNumber(recNo)}
             onOpenServiceInvoice={(tx) => void handleOpenServiceInvoice(tx)}
             onEditTransaction={(tx) => {
-              if (tx.category === "Service Payment") {
-                void handleEditServicePayment(tx);
-                return;
-              }
               const target = getTransactionEditRoute(tx);
               if (target) {
                 router.navigate({ to: target.to, search: target.search });
@@ -1691,20 +1659,6 @@ export function PaymentsPage() {
           }}
         />
       )}
-
-      {/* Edit Service Payment / Closure Modal */}
-      <ServiceCompletionClosureModal
-        open={!!editingServiceRequest}
-        onOpenChange={(open) => {
-          if (!open) setEditingServiceRequest(null);
-        }}
-        serviceRequest={editingServiceRequest}
-        mode="edit"
-        onSuccess={() => {
-          setEditingServiceRequest(null);
-          refreshAll();
-        }}
-      />
 
       {/* Dedicated Service & Maintenance Invoice Modal */}
       <CompletedServiceDetailsModal

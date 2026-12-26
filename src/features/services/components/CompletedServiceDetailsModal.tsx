@@ -64,6 +64,31 @@ export interface CompletedServiceDetailsModalProps {
   onInvoiceGenerated?: (invoice: UnifiedInvoice) => void;
 }
 
+function parseCompletionDetailRows(notes: string): Array<{ label: string; value: string }> {
+  const segments = notes
+    .split(/\.\s+|\.$/g)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  return segments.map((seg, idx) => {
+    const billMatch = seg.match(/^(Bill\s+#[^,]+),\s*(Total:\s*.+)$/i);
+    if (billMatch) {
+      return { label: "Bill & Total", value: `${billMatch[1]} · ${billMatch[2]}` };
+    }
+    const colonIdx = seg.indexOf(":");
+    if (colonIdx > 0 && colonIdx < 28) {
+      return {
+        label: seg.slice(0, colonIdx).trim(),
+        value: seg.slice(colonIdx + 1).trim(),
+      };
+    }
+    return {
+      label: idx === 0 ? "Verification Status" : "Work Performed",
+      value: seg,
+    };
+  });
+}
+
 function formatInr(amount: number): string {
   return `₹${Number(amount || 0).toLocaleString("en-IN", {
     minimumFractionDigits: 2,
@@ -540,50 +565,98 @@ export function CompletedServiceDetailsModal({
               status={serviceRequest.status}
             />
 
-            <div className="rounded-xl border bg-muted/15 p-3.5 space-y-2.5 text-xs">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+            <div className="rounded-xl border bg-card overflow-hidden text-xs">
+              <div className="flex items-center gap-1.5 bg-muted/40 px-3.5 py-2 border-b text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                 <Wrench className="h-3.5 w-3.5 text-primary" />
                 Service Details
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <span className="text-[10px] text-muted-foreground block">Problem Reported</span>
-                  <p className="text-foreground font-medium mt-0.5">
-                    {serviceRequest.complaintRemarks || "Routine service / inspection"}
-                  </p>
-                </div>
-                <div>
-                  <span className="text-[10px] text-muted-foreground block">Technician Information</span>
-                  <p className="text-foreground font-semibold mt-0.5">
-                    {serviceRequest.technicianName || "Unassigned"}
-                  </p>
-                </div>
-                <div>
-                  <span className="text-[10px] text-muted-foreground block">Diagnosis, Resolution &amp; Work Performed</span>
-                  <p className="text-foreground mt-0.5 whitespace-pre-wrap">
-                    {serviceRequest.completionNotes || "Completed as scheduled."}
-                  </p>
-                </div>
-                <div>
-                  <span className="text-[10px] text-muted-foreground block">Service Remarks</span>
-                  <p className="text-foreground mt-0.5">
-                    {serviceRequest.internalNotes || "—"}
-                  </p>
-                </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <tbody className="divide-y divide-border/60">
+                    <tr className="hover:bg-muted/20">
+                      <td className="w-44 whitespace-nowrap px-3.5 py-2 font-semibold text-muted-foreground align-top">
+                        Problem Reported
+                      </td>
+                      <td className="px-3.5 py-2 font-medium text-foreground">
+                        {serviceRequest.complaintRemarks || "Routine service / inspection"}
+                      </td>
+                    </tr>
+                    <tr className="hover:bg-muted/20">
+                      <td className="w-44 whitespace-nowrap px-3.5 py-2 font-semibold text-muted-foreground align-top">
+                        Technician
+                      </td>
+                      <td className="px-3.5 py-2 font-semibold text-foreground">
+                        {serviceRequest.technicianName || "Unassigned"}
+                      </td>
+                    </tr>
+                    <tr className="hover:bg-muted/20">
+                      <td className="w-44 whitespace-nowrap px-3.5 py-2 font-semibold text-muted-foreground align-top">
+                        Service Remarks
+                      </td>
+                      <td className="px-3.5 py-2 text-foreground">
+                        {serviceRequest.internalNotes || "—"}
+                      </td>
+                    </tr>
+                    {serviceRequest.completionNotes ? (
+                      parseCompletionDetailRows(serviceRequest.completionNotes).map((row, idx) => (
+                        <tr key={idx} className="hover:bg-muted/20">
+                          <td className="w-44 whitespace-nowrap px-3.5 py-2 font-semibold text-muted-foreground align-top">
+                            {row.label}
+                          </td>
+                          <td className="px-3.5 py-2 text-foreground">{row.value}</td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr className="hover:bg-muted/20">
+                        <td className="w-44 whitespace-nowrap px-3.5 py-2 font-semibold text-muted-foreground align-top">
+                          Work Performed
+                        </td>
+                        <td className="px-3.5 py-2 text-foreground">Completed as scheduled.</td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
               </div>
 
-              <div className="border-t pt-2">
-                <span className="text-[10px] text-muted-foreground block mb-1">Spare Parts Replaced</span>
+              <div className="border-t">
+                <div className="bg-muted/30 px-3.5 py-2 border-b text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                  Spare Parts Replaced
+                </div>
                 {spareParts.length > 0 ? (
-                  <div className="flex flex-wrap gap-1.5">
-                    {spareParts.map((sp) => (
-                      <Badge key={sp.id} variant="secondary" className="text-[10px] font-medium">
-                        {sp.name} ×{sp.quantity} ({formatInr(sp.lineTotal ?? sp.unitPrice * sp.quantity)})
-                      </Badge>
-                    ))}
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-muted/20 border-b text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+                        <tr>
+                          <th className="px-3.5 py-2">Part Name</th>
+                          <th className="px-3.5 py-2 text-center">Qty</th>
+                          <th className="px-3.5 py-2 text-right">Unit Price</th>
+                          <th className="px-3.5 py-2 text-center">GST</th>
+                          <th className="px-3.5 py-2 text-right">Amount</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border/60">
+                        {spareParts.map((sp) => (
+                          <tr key={sp.id} className="hover:bg-muted/20">
+                            <td className="px-3.5 py-2 font-semibold text-foreground">{sp.name}</td>
+                            <td className="px-3.5 py-2 text-center font-mono font-semibold">{sp.quantity}</td>
+                            <td className="px-3.5 py-2 text-right font-mono text-muted-foreground">
+                              {formatInr(sp.unitPrice)}
+                            </td>
+                            <td className="px-3.5 py-2 text-center font-mono text-muted-foreground">
+                              {sp.gstRate}%
+                            </td>
+                            <td className="px-3.5 py-2 text-right font-mono font-bold text-foreground">
+                              {formatInr(sp.lineTotal ?? sp.unitPrice * sp.quantity)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
                 ) : (
-                  <span className="text-muted-foreground italic">No spare parts replaced</span>
+                  <div className="px-3.5 py-3 text-muted-foreground italic">
+                    No spare parts replaced
+                  </div>
                 )}
               </div>
             </div>
@@ -739,6 +812,76 @@ export function CompletedServiceDetailsModal({
                 )}
               </div>
             </div>
+
+            {/* Service Start & Completed Photos */}
+            {((serviceRequest.startImages?.length ?? 0) > 0 ||
+              (serviceRequest.completeImages?.length ?? 0) > 0) && (
+              <div className="rounded-xl border border-border/70 bg-muted/20 p-3.5 space-y-2.5 text-xs">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                  Service Photos
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {(serviceRequest.startImages?.length ?? 0) > 0 && (
+                    <div className="space-y-1.5">
+                      <span className="font-semibold text-muted-foreground block">
+                        Before Work ({serviceRequest.startImages!.length})
+                      </span>
+                      <div className="grid grid-cols-2 gap-2">
+                        {serviceRequest.startImages!.map((img) => (
+                          <a
+                            key={img.mediaId}
+                            href={img.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="block rounded-lg border bg-background overflow-hidden hover:border-primary/50 transition-colors"
+                            title={img.originalName || "Open full size"}
+                          >
+                            <img
+                              src={img.url}
+                              alt={img.originalName || "Before Work Photo"}
+                              className="h-28 w-full object-cover"
+                            />
+                          </a>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {(serviceRequest.completeImages?.length ?? 0) > 0 && (
+                    <div className="space-y-1.5">
+                      <span className="font-semibold text-muted-foreground block">
+                        Service Completed ({serviceRequest.completeImages!.length})
+                      </span>
+                      <div className="grid grid-cols-2 gap-2">
+                        {serviceRequest.completeImages!.map((img) => (
+                          <a
+                            key={img.mediaId}
+                            href={img.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="block rounded-lg border bg-background overflow-hidden hover:border-primary/50 transition-colors"
+                            title={img.originalName || "Open full size"}
+                          >
+                            <img
+                              src={img.url}
+                              alt={img.originalName || "Service Completed Photo"}
+                              className="h-28 w-full object-cover"
+                            />
+                          </a>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {(serviceRequest.completeImages?.length ?? 0) === 0 && (
+              <DispatchAttachmentViewer
+                title="Service Completed Images"
+                entityType="service_request_complete"
+                entityId={serviceRequest.serviceRequestId}
+              />
+            )}
 
             <DispatchAttachmentViewer
               title="Technician Bill Receipt Scan"

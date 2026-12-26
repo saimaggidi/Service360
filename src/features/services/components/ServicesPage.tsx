@@ -686,6 +686,9 @@ export function ServicesPage() {
             throw err;
           }
         }}
+        onCorrected={async () => {
+          await Promise.all([wq.refreshAll(), loadData(true), loadStaffApprovalItems()]);
+        }}
       />
 
       {/* Bulk Technician Handover & Settlement Dialog */}

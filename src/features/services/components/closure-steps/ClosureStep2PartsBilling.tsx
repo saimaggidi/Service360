@@ -198,9 +198,15 @@ export function ClosureStep2PartsBilling({
           {/* Stock Source: Trunk vs Store with LIVE Available Numbers */}
           <div className="md:col-span-3 space-y-1">
             <Label className="text-[11px] font-semibold text-muted-foreground">Inventory Source</Label>
-            <Select value={partSource} onValueChange={(val: "trunk" | "store") => setPartSource(val)}>
+            <Select
+              value={partSource}
+              onValueChange={(val: "trunk" | "store") => setPartSource(val)}
+              disabled={!selectedComboboxPart}
+            >
               <SelectTrigger className="h-9 text-xs">
-                <SelectValue />
+                <SelectValue
+                  placeholder={selectedComboboxPart ? "Select source" : "Select a part first"}
+                />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem
@@ -221,29 +227,121 @@ export function ClosureStep2PartsBilling({
           {/* Installed Qty */}
           <div className="md:col-span-2 space-y-1">
             <Label className="text-[11px] font-semibold text-muted-foreground">Qty Installed</Label>
-            <Input
-              type="number"
-              min={1}
-              value={partQuantity}
-              onChange={(e) => setPartQuantity(Math.max(1, Number(e.target.value)))}
-              className="h-9 text-xs"
-            />
+            {(() => {
+              const selectedRawStock =
+                partSource === "trunk" ? currentPartTrunkStock : currentPartStoreStock;
+              const alreadyAddedFromSource = selectedComboboxPart
+                ? usedParts
+                    .filter(
+                      (p) =>
+                        p.partId === String(selectedComboboxPart.id) &&
+                        p.source === partSource
+                    )
+                    .reduce((sum, p) => sum + Number(p.installedQty || 0), 0)
+                : 0;
+              const maxAvailable = Math.max(0, selectedRawStock - alreadyAddedFromSource);
+              return (
+                <Input
+                  type="number"
+                  min={maxAvailable > 0 ? 1 : 0}
+                  max={maxAvailable}
+                  disabled={!selectedComboboxPart || maxAvailable <= 0}
+                  value={partQuantity}
+                  onChange={(e) => {
+                    const raw = Math.floor(Number(e.target.value));
+                    if (!Number.isFinite(raw) || raw <= 0) {
+                      setPartQuantity(1);
+                      return;
+                    }
+                    setPartQuantity(maxAvailable > 0 ? Math.min(raw, maxAvailable) : 1);
+                  }}
+                  className="h-9 text-xs"
+                />
+              );
+            })()}
           </div>
 
           {/* Add Button */}
           <div className="md:col-span-2">
-            <Button
-              type="button"
-              size="sm"
-              onClick={onAddPart}
-              disabled={!selectedComboboxPart}
-              className="w-full h-9 text-xs font-bold cursor-pointer"
-            >
-              <Plus className="h-3.5 w-3.5 mr-1" />
-              Add Part
-            </Button>
+            {(() => {
+              const selectedNameNorm = (selectedComboboxPart?.name || "").trim().toLowerCase();
+              const existingRow = selectedComboboxPart
+                ? usedParts.find(
+                    (p) =>
+                      p.partId === String(selectedComboboxPart.id) ||
+                      (Boolean(selectedNameNorm) &&
+                        p.name.trim().toLowerCase() === selectedNameNorm)
+                  )
+                : undefined;
+              const targetSource = existingRow ? existingRow.source : partSource;
+              const targetRawStock =
+                targetSource === "trunk" ? currentPartTrunkStock : currentPartStoreStock;
+              const alreadyAddedFromSource = existingRow
+                ? Number(existingRow.installedQty || 0)
+                : 0;
+              const maxAvailable = Math.max(0, targetRawStock - alreadyAddedFromSource);
+              return (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={onAddPart}
+                  disabled={!selectedComboboxPart || maxAvailable <= 0 || partQuantity > maxAvailable}
+                  className="w-full h-9 text-xs font-bold cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5 mr-1" />
+                  {existingRow ? "Update Qty" : "Add Part"}
+                </Button>
+              );
+            })()}
           </div>
         </div>
+
+        {/* Live stock availability hint for the selected part */}
+        {selectedComboboxPart && (() => {
+          const selectedNameNorm = (selectedComboboxPart.name || "").trim().toLowerCase();
+          const existingRow = usedParts.find(
+            (p) =>
+              p.partId === String(selectedComboboxPart.id) ||
+              (Boolean(selectedNameNorm) && p.name.trim().toLowerCase() === selectedNameNorm)
+          );
+          const targetSource = existingRow ? existingRow.source : partSource;
+          const selectedRawStock =
+            targetSource === "trunk" ? currentPartTrunkStock : currentPartStoreStock;
+          const alreadyAddedFromSource = existingRow
+            ? Number(existingRow.installedQty || 0)
+            : 0;
+          const maxAvailable = Math.max(0, selectedRawStock - alreadyAddedFromSource);
+          const sourceLabel =
+            targetSource === "trunk"
+              ? `Technician Trunk (${serviceRequest.technicianName || "Technician"})`
+              : "Store Warehouse Stock";
+          return (
+            <div
+              className={cn(
+                "text-[11px] font-medium pt-0.5",
+                maxAvailable > 0 ? "text-muted-foreground" : "text-destructive"
+              )}
+            >
+              {maxAvailable > 0 ? (
+                <>
+                  Available in <strong>{sourceLabel}</strong>: <strong>{maxAvailable}</strong>
+                  {alreadyAddedFromSource > 0
+                    ? ` (${alreadyAddedFromSource} already added above)`
+                    : ""}
+                  {" · "}Max quantity allowed: <strong>{maxAvailable}</strong>
+                </>
+              ) : (
+                <>
+                  Out of stock in <strong>{sourceLabel}</strong>
+                  {alreadyAddedFromSource > 0
+                    ? ` (all ${selectedRawStock} already added)`
+                    : ""}
+                  . Select another source or part.
+                </>
+              )}
+            </div>
+          );
+        })()}
 
         {/* Individual Part Coverage Toggle when 100% full coverage is not turned on */}
         {!isFullCoverage &&

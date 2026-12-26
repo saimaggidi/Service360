@@ -479,16 +479,39 @@ export function ServiceCompletionClosureModal({
     return Number(selectedComboboxPart.storeStock ?? selectedComboboxPart.stock ?? 0);
   }, [selectedComboboxPart]);
 
-  // Auto-select inventory source
+  // Auto-select inventory source (prefer existing row's source so qty merges cleanly)
   useEffect(() => {
     if (selectedComboboxPart) {
-      if (currentPartTrunkStock > 0 && serviceRequest?.technicianId) {
+      const partIdStr = String(selectedComboboxPart.id);
+      const selectedNameNorm = (selectedComboboxPart.name || "").trim().toLowerCase();
+      const existingRow = usedParts.find(
+        (p) =>
+          p.partId === partIdStr ||
+          (Boolean(selectedNameNorm) && p.name.trim().toLowerCase() === selectedNameNorm)
+      );
+      if (existingRow) {
+        setPartSource(existingRow.source);
+      } else if (currentPartTrunkStock > 0 && serviceRequest?.technicianId) {
         setPartSource("trunk");
       } else if (currentPartStoreStock > 0) {
         setPartSource("store");
       }
     }
-  }, [selectedComboboxPart, currentPartTrunkStock, currentPartStoreStock, serviceRequest?.technicianId]);
+  }, [selectedComboboxPart, currentPartTrunkStock, currentPartStoreStock, serviceRequest?.technicianId, usedParts]);
+
+  // Clamp quantity to remaining available stock whenever part, source, or added rows change
+  useEffect(() => {
+    if (!selectedComboboxPart) return;
+    const partIdStr = String(selectedComboboxPart.id);
+    const rawAvailable = partSource === "trunk" ? currentPartTrunkStock : currentPartStoreStock;
+    const alreadyAdded = usedParts
+      .filter((p) => p.partId === partIdStr && p.source === partSource)
+      .reduce((sum, p) => sum + Number(p.installedQty || 0), 0);
+    const remainingAvailable = Math.max(0, rawAvailable - alreadyAdded);
+    if (remainingAvailable > 0 && partQuantity > remainingAvailable) {
+      setPartQuantity(remainingAvailable);
+    }
+  }, [selectedComboboxPart, partSource, currentPartTrunkStock, currentPartStoreStock, usedParts, partQuantity]);
 
   // Add spare part row
   const handleAddPart = () => {
@@ -502,11 +525,48 @@ export function ServiceCompletionClosureModal({
         return;
       }
 
-      const available = partSource === "trunk" ? currentPartTrunkStock : currentPartStoreStock;
-      if (available < partQuantity) {
-        toast.warning(
-          `${partSource === "trunk" ? "Technician trunk" : "Store warehouse"} has only ${available} unit(s). Excess will require store stock replenishment.`
+      const partIdStr = String(selectedComboboxPart.id || `P-${Date.now()}`);
+      const selectedNameNorm = (selectedComboboxPart.name || "").trim().toLowerCase();
+      const existingRow = usedParts.find(
+        (p) =>
+          p.partId === partIdStr ||
+          (Boolean(selectedNameNorm) && p.name.trim().toLowerCase() === selectedNameNorm)
+      );
+      const targetSource = existingRow ? existingRow.source : partSource;
+      const rawAvailable = targetSource === "trunk" ? currentPartTrunkStock : currentPartStoreStock;
+      const alreadyAdded = existingRow ? Number(existingRow.installedQty || 0) : 0;
+      const remainingAvailable = Math.max(0, rawAvailable - alreadyAdded);
+      const sourceLabel = targetSource === "trunk" ? "Technician trunk" : "Store warehouse";
+
+      if (remainingAvailable <= 0) {
+        toast.error(`${sourceLabel} has no available stock remaining for ${selectedComboboxPart.name || "this part"}.`);
+        return;
+      }
+      if (partQuantity > remainingAvailable) {
+        toast.error(`Cannot add ${partQuantity} unit(s). ${sourceLabel} has only ${remainingAvailable} available.`);
+        setPartQuantity(remainingAvailable);
+        return;
+      }
+
+      if (existingRow) {
+        const mergedQty = existingRow.installedQty + partQuantity;
+        setUsedParts((prev) =>
+          prev.map((p) =>
+            p.id === existingRow.id
+              ? {
+                  ...p,
+                  installedQty: mergedQty,
+                  availableStock: rawAvailable,
+                  isCovered: isFullCoverage || partIsCovered || p.isCovered,
+                }
+              : p
+          )
         );
+        setSelectedComboboxPart(null);
+        setPartQuantity(1);
+        setPartIsCovered(isFullCoverage);
+        toast.success(`Updated ${existingRow.name} quantity to ${mergedQty}`);
+        return;
       }
 
       const rawPrice = Number(
@@ -516,7 +576,6 @@ export function ServiceCompletionClosureModal({
           0
       );
 
-      const partIdStr = String(selectedComboboxPart.id || `P-${Date.now()}`);
       const resolvedSku =
         selectedComboboxPart.sku ||
         selectedComboboxPart.code ||
@@ -528,7 +587,7 @@ export function ServiceCompletionClosureModal({
         name: selectedComboboxPart.name || "Spare Part",
         sku: resolvedSku,
         source: partSource,
-        availableStock: available,
+        availableStock: remainingAvailable,
         installedQty: partQuantity,
         unitPrice: rawPrice,
         isCovered: isFullCoverage || partIsCovered,
@@ -800,10 +859,7 @@ export function ServiceCompletionClosureModal({
         return;
       }
     }
-    if (shortfallData.hasCashShortfall && !settlementRemarks.trim()) {
-      toast.error("Please record settlement remarks for the cash shortfall / office discrepancy.");
-      return;
-    }
+    // Note: Cash handover & shortfall remarks are finalized in Office Verification & Approval.
 
     setIsSubmitting(true);
     try {
@@ -1166,14 +1222,6 @@ export function ServiceCompletionClosureModal({
                 <span className="text-muted-foreground">|</span>
                 <span className="text-amber-700 font-bold">
                   Cust Due: <strong className="font-mono">₹{customerDueAmount.toLocaleString("en-IN")}</strong>
-                </span>
-              </>
-            )}
-            {shortfallData.isCashMode && shortfallData.hasCashShortfall && (
-              <>
-                <span className="text-muted-foreground">|</span>
-                <span className="text-destructive font-bold">
-                  Cash Shortfall: <strong className="font-mono">₹{Math.max(shortfallData.technicianShortfall, shortfallData.officeShortfall).toLocaleString("en-IN")}</strong>
                 </span>
               </>
             )}
