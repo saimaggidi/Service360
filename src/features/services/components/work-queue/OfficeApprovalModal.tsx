@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { hasPermission } from "@/lib/permissions";
 import { AlertTriangle, Camera, CheckCircle2, FileText, Loader2, Receipt, RotateCcw, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { mediaService } from "@/features/media/media.service";
@@ -892,14 +893,16 @@ export function OfficeApprovalModal({
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                 Cancel
               </Button>
-              <Button
-                type="button"
-                disabled={saving}
-                onClick={() => void handleSubmitApprove()}
-              >
-                {saving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
-                Approve &amp; Complete
-              </Button>
+              {hasPermission("services:approve") && (
+                <Button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void handleSubmitApprove()}
+                >
+                  {saving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
+                  Approve &amp; Complete
+                </Button>
+              )}
             </DialogFooter>
       </DialogContent>
     </Dialog>

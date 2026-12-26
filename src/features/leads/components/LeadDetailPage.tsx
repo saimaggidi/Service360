@@ -1,4 +1,5 @@
 import { Link, useRouter, useParams } from "@tanstack/react-router";
+import { hasPermission } from "@/lib/permissions";
 import { useState, useMemo, useEffect, useRef } from "react";
 import { AppShell } from "@/components/app-shell";
 import { BackButton } from "@/components/shared";
@@ -390,6 +391,10 @@ export function LeadDetailPage({ id }: { id?: string }) {
     setEditRefPhone(lead.referrerPhone || "");
     setEditDealValue(String(currentDealValue || ""));
     setEditNote(lead.initialNote || "");
+    if (!hasPermission("leads:edit")) {
+      toast.error("You do not have permission to edit leads.");
+      return;
+    }
     setIsEditingDetails(true);
   };
 
@@ -927,7 +932,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
               </Link>
             </Button>
 
-            {!lead.convertedCustomerId && (
+            {!lead.convertedCustomerId && hasPermission("leads:convert") && (
               <Button
                 size="sm"
                 onClick={handleConvertToCustomer}

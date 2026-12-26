@@ -1,4 +1,5 @@
 import { AppShell } from "@/components/app-shell";
+import { hasPermission } from "@/lib/permissions";
 import { useRouterState } from "@tanstack/react-router";
 import { apiClient, unwrapApiData } from "@/services/api/api-client";
 import {
@@ -765,7 +766,10 @@ export function InventoryPage() {
           mrp: Number(updated.mrp || 0),
           price: Number(updated.price || 0),
           sellPrice: Number(updated.price || 0),
-          cost: Number(updated.cost || 0),
+          cost:
+            !hasPermission("inventory:view_cost") && formItem?.id
+              ? Number("cost" in formItem ? formItem.cost : 0)
+              : Number(updated.cost || 0),
           taxId: updated.taxId || "",
           tax: updated.tax || "",
           taxRate: Number(updated.taxRate || 0),
@@ -840,7 +844,10 @@ export function InventoryPage() {
           mrp: Number(updated.mrp || 0),
           price: Number(updated.price || 0),
           sellPrice: Number(updated.price || 0),
-          cost: Number(updated.cost || 0),
+          cost:
+            !hasPermission("inventory:view_cost") && formItem?.id
+              ? Number("cost" in formItem ? formItem.cost : 0)
+              : Number(updated.cost || 0),
           taxId: updated.taxId || "",
           tax: updated.tax || "",
           taxRate: Number(updated.taxRate || 0),
@@ -1049,19 +1056,19 @@ export function InventoryPage() {
             <RefreshCw className={cn("h-3.5 w-3.5", isTabLoading && "animate-spin")} />
             <span className="hidden sm:inline">Refresh</span>
           </Button>
-          {activeTab === "products" && (
+          {activeTab === "products" && hasPermission("inventory:create") && (
             <Button size="sm" onClick={() => { setFormType("product"); setFormItem(null); setFormOpen(true); }} className="h-8 gap-1.5">
               <Plus className="h-3.5 w-3.5" />
               New Products
             </Button>
           )}
-          {activeTab === "spare" && (
+          {activeTab === "spare" && hasPermission("inventory:create") && (
             <Button size="sm" onClick={() => { setFormType("spare"); setFormItem(null); setFormOpen(true); }} className="h-8 gap-1.5">
               <Plus className="h-3.5 w-3.5" />
               New Spare Parts
             </Button>
           )}
-          {activeTab === "pricing" && (
+          {activeTab === "pricing" && hasPermission("inventory:create") && (
             <Button size="sm" onClick={() => { setFormType("pricing"); setFormItem(null); setFormOpen(true); }} className="h-8 gap-1.5">
               <Plus className="h-3.5 w-3.5" />
               Add New Service Pricing
@@ -1080,8 +1087,8 @@ export function InventoryPage() {
         />
         <StatCard
           label="Inventory Value"
-          value={totalInventoryValue}
-          hint="At cost"
+          value={hasPermission("inventory:view_cost") ? totalInventoryValue : "Restricted"}
+          hint={hasPermission("inventory:view_cost") ? "At cost" : "Requires cost price access"}
           icon={IndianRupee}
           tone="success"
         />
@@ -1206,9 +1213,9 @@ export function InventoryPage() {
                 rows={filteredProducts}
                 onRowClick={(p) => { setViewType("product"); setViewItem(p); setViewOpen(true); }}
                 onView={(p) => { setViewType("product"); setViewItem(p); setViewOpen(true); }}
-                onEdit={(p) => { setFormType("product"); setFormItem(p); setFormOpen(true); }}
-                onDuplicate={(p) => handleDuplicateItem("product", p)}
-                onDelete={(p) => deleteProduct(p.id, p.name)}
+                onEdit={hasPermission("inventory:edit") ? (p) => { setFormType("product"); setFormItem(p); setFormOpen(true); } : undefined}
+                onDuplicate={hasPermission("inventory:create") ? (p) => handleDuplicateItem("product", p) : undefined}
+                onDelete={hasPermission("inventory:edit") ? (p) => deleteProduct(p.id, p.name) : undefined}
                 hideCheckbox={true}
                 showSlNo={true}
                 empty={
@@ -1617,9 +1624,9 @@ export function InventoryPage() {
                 rows={filteredServices}
                 onRowClick={(svc) => { setViewType("pricing"); setViewItem(svc); setViewOpen(true); }}
                 onView={(svc) => { setViewType("pricing"); setViewItem(svc); setViewOpen(true); }}
-                onEdit={(svc) => { setFormType("pricing"); setFormItem(svc); setFormOpen(true); }}
-                onDuplicate={(svc) => handleDuplicateItem("pricing", svc)}
-                onDelete={(svc) => deletePricing(svc.id, svc.name)}
+                onEdit={hasPermission("inventory:edit") ? (svc) => { setFormType("pricing"); setFormItem(svc); setFormOpen(true); } : undefined}
+                onDuplicate={hasPermission("inventory:create") ? (svc) => handleDuplicateItem("pricing", svc) : undefined}
+                onDelete={hasPermission("inventory:edit") ? (svc) => deletePricing(svc.id, svc.name) : undefined}
                 hideCheckbox={true}
                 showSlNo={true}
                 empty={
@@ -1889,15 +1896,17 @@ export function InventoryPage() {
                               </StatusBadge>
                             </td>
                             <td className="py-3 px-4 text-right">
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => handleOpenStatusDialog(ex)}
-                                className="h-7 text-xs font-semibold gap-1 cursor-pointer"
-                              >
-                                <Pencil className="h-3 w-3" />
-                                Update
-                              </Button>
+                              {hasPermission("inventory:edit") && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => handleOpenStatusDialog(ex)}
+                                  className="h-7 text-xs font-semibold gap-1 cursor-pointer"
+                                >
+                                  <Pencil className="h-3 w-3" />
+                                  Update
+                                </Button>
+                              )}
                             </td>
                           </tr>
                         );
@@ -1923,6 +1932,7 @@ export function InventoryPage() {
         open={formOpen}
         type={formType}
         item={formItem}
+        showCostPrice={hasPermission("inventory:view_cost")}
         onClose={() => setFormOpen(false)}
         onSave={(updatedItem) => handleSaveItem(formType, updatedItem)}
       />
@@ -1932,32 +1942,47 @@ export function InventoryPage() {
         open={viewOpen}
         type={viewType}
         item={viewItem}
+        showCostPrice={hasPermission("inventory:view_cost")}
         onClose={() => setViewOpen(false)}
         getAuditHistory={
-          viewType === "product"
-            ? getProductAudit
-            : viewType === "spare"
-            ? getSpareAudit
-            : getPricingAudit
+          hasPermission("audit:view")
+            ? viewType === "product"
+              ? getProductAudit
+              : viewType === "spare"
+              ? getSpareAudit
+              : getPricingAudit
+            : undefined
         }
-        onEdit={(itemToEdit) => {
-          setViewOpen(false);
-          setFormType(viewType);
-          setFormItem(itemToEdit as CatalogItem);
-          setFormOpen(true);
-        }}
-        onDuplicate={(itemToDup) => {
-          handleDuplicateItem(viewType, itemToDup as CatalogItem);
-          setViewOpen(false);
-        }}
-        onAdjustStock={(updatedItem) => {
-          setViewItem((prev) => (prev ? { ...prev, stock: Number(updatedItem.stock ?? 0) } : null));
-          if (viewType === "product") {
-            refreshProducts();
-          } else if (viewType === "spare") {
-            refreshSpares();
-          }
-        }}
+        onEdit={
+          hasPermission("inventory:edit")
+            ? (itemToEdit) => {
+                setViewOpen(false);
+                setFormType(viewType);
+                setFormItem(itemToEdit as CatalogItem);
+                setFormOpen(true);
+              }
+            : undefined
+        }
+        onDuplicate={
+          hasPermission("inventory:create")
+            ? (itemToDup) => {
+                handleDuplicateItem(viewType, itemToDup as CatalogItem);
+                setViewOpen(false);
+              }
+            : undefined
+        }
+        onAdjustStock={
+          hasPermission("inventory:edit")
+            ? (updatedItem) => {
+                setViewItem((prev) => (prev ? { ...prev, stock: Number(updatedItem.stock ?? 0) } : null));
+                if (viewType === "product") {
+                  refreshProducts();
+                } else if (viewType === "spare") {
+                  refreshSpares();
+                }
+              }
+            : undefined
+        }
       />
 
       {/* Update Exchange Product Status Dialog */}

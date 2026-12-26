@@ -25,6 +25,7 @@ import { getActiveUser, hasPermission, setActiveUser } from "@/lib/permissions";
 export function RoutePermissionGuard({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const searchStr = useRouterState({ select: (s) => s.location.searchStr });
   const [hasMounted, setHasMounted] = useState(false);
   const [, setVersion] = useState(0);
 
@@ -209,9 +210,9 @@ export function RoutePermissionGuard({ children }: { children: React.ReactNode }
     return null;
   }
 
-  const allowed = canAccessRoute(pathname, hasPermission);
+  const allowed = canAccessRoute(pathname, hasPermission, searchStr);
   if (!allowed) {
-    const required = getRequiredPermissionsForRoute(pathname) ?? [];
+    const required = getRequiredPermissionsForRoute(pathname, searchStr) ?? [];
     const fallbackRoute = getFirstAuthorizedRoute(hasPermission);
 
     return (

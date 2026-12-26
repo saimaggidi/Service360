@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "@tanstack/react-router";
+import { hasPermission } from "@/lib/permissions";
 import { AppShell } from "@/components/app-shell";
 import { BackButton } from "@/components/shared";
 import {
@@ -436,23 +437,27 @@ export function ReferralDetailPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={handleToggleProfileStatus}
-                className="gap-1.5 cursor-pointer"
-              >
-                <Power className="h-3.5 w-3.5" />
-                {profile.status === "Active" ? "Deactivate" : "Activate"}
-              </Button>
-              <Button
-                size="sm"
-                className="gap-1.5 font-bold bg-primary text-white hover:bg-primary/95 cursor-pointer shadow-xs"
-                onClick={() => setEditDrawerOpen(true)}
-              >
-                <Edit3 className="h-3.5 w-3.5" />
-                Edit Profile
-              </Button>
+              {hasPermission("referrals:edit") && (
+                <>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={handleToggleProfileStatus}
+                    className="gap-1.5 cursor-pointer"
+                  >
+                    <Power className="h-3.5 w-3.5" />
+                    {profile.status === "Active" ? "Deactivate" : "Activate"}
+                  </Button>
+                  <Button
+                    size="sm"
+                    className="gap-1.5 font-bold bg-primary text-white hover:bg-primary/95 cursor-pointer shadow-xs"
+                    onClick={() => setEditDrawerOpen(true)}
+                  >
+                    <Edit3 className="h-3.5 w-3.5" />
+                    Edit Profile
+                  </Button>
+                </>
+              )}
             </div>
           </div>
         </CardContent>

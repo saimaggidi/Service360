@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { hasPermission, type PermissionKey } from "@/lib/permissions";
+import { useEffect, useMemo, useState } from "react";
+import { getActiveUser, hasPermission, isAdministrator, type PermissionKey } from "@/lib/permissions";
 import { StatusBadge } from "@/components/data-primitives";
 import { Button } from "@/components/ui/button";
 import {
@@ -9,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
 import { History, Loader2 } from "lucide-react";
 import { auditService, type AuditLogDto } from "../services/audit.service";
 
@@ -25,6 +26,43 @@ function formatAuditTime(epochSeconds: number): string {
 }
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const FIELD_LABEL_OVERRIDES: Record<string, string> = {
+  sparePartName: "Spare Part",
+  staffName: "Staff Member",
+  technicianName: "Technician",
+  assignedAgent: "Assigned Agent",
+  productName: "Product",
+  customerName: "Customer",
+  supplierName: "Supplier",
+  roleName: "Security Role",
+  paymentMode: "Payment Mode",
+  taxName: "Tax",
+  brandName: "Brand",
+  categoryName: "Category",
+  unitName: "Unit",
+  locationName: "Location",
+  referralName: "Referral",
+  serviceType: "Service Type",
+  serviceRequests: "Service Requests",
+  invoices: "Invoices",
+  salesOrders: "Sales Orders",
+  productNames: "Products",
+  sparePartNames: "Spare Parts",
+  staffNames: "Staff Members",
+  leads: "Leads",
+  customers: "Customers",
+};
+
+function humanizeKey(key: string): string {
+  if (FIELD_LABEL_OVERRIDES[key]) return FIELD_LABEL_OVERRIDES[key];
+  return key
+    .replace(/_/g, " ")
+    .replace(/([A-Z])/g, " $1")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^./, (s) => s.toUpperCase());
+}
 
 function formatDiffValue(val: unknown, key = ""): string {
   if (val === undefined || val === null || val === "") return "—";
@@ -55,20 +93,28 @@ function formatDiffValue(val: unknown, key = ""): string {
   }
   if (Array.isArray(val)) {
     if (val.length === 0) return "None";
-    return val
+    const formatted = val
       .map((item) => {
+        if (typeof item === "string" && UUID_PATTERN.test(item.trim())) return null;
         if (!item || typeof item !== "object") return String(item);
         const obj = item as Record<string, unknown>;
         const label =
           (typeof obj.itemName === "string" && obj.itemName) ||
           (typeof obj.productName === "string" && obj.productName) ||
+          (typeof obj.sparePartName === "string" && obj.sparePartName) ||
           (typeof obj.name === "string" && obj.name) ||
           (typeof obj.sku === "string" && obj.sku) ||
+          (typeof obj.paymentMode === "string" && obj.paymentMode) ||
+          (typeof obj.metricLabel === "string" && obj.metricLabel) ||
           "Item";
         const qty = obj.quantity ?? obj.qty;
-        return qty !== undefined ? `${label} (Qty: ${String(qty)})` : label;
+        const amount = obj.amount ?? obj.totalAmount ?? obj.lineTotal;
+        if (qty !== undefined) return `${label} (Qty: ${String(qty)})`;
+        if (amount !== undefined) return `${label}: ₹${String(amount)}`;
+        return label;
       })
-      .join(", ");
+      .filter((v): v is string => Boolean(v));
+    return formatted.length > 0 ? formatted.join(", ") : "—";
   }
   if (typeof val === "object") {
     const obj = val as Record<string, unknown>;
@@ -77,24 +123,17 @@ function formatDiffValue(val: unknown, key = ""): string {
       (typeof obj.itemName === "string" && obj.itemName) ||
       (typeof obj.code === "string" && obj.code);
     if (label) return label;
-    return "Updated details";
+    const summary = Object.entries(obj)
+      .filter(([k, v]) => !/(Ids?|_(id|ids))$/.test(k) && v !== null && v !== undefined && v !== "")
+      .map(([k, v]) => {
+        const formatted = formatDiffValue(v, k);
+        return formatted === "—" ? null : `${humanizeKey(k)}: ${formatted}`;
+      })
+      .filter(Boolean)
+      .slice(0, 6);
+    return summary.length > 0 ? summary.join(", ") : "—";
   }
   return String(val);
-}
-
-function getDiffRows(entry: AuditLogDto) {
-  const oldObj = entry.oldValue && typeof entry.oldValue === "object" ? entry.oldValue : {};
-  const newObj = entry.newValue && typeof entry.newValue === "object" ? entry.newValue : {};
-  const keys = Array.from(new Set([...Object.keys(oldObj), ...Object.keys(newObj)])).filter(
-    (key) => !/Id$/i.test(key) && key !== "id" && key !== "receiptAttached",
-  );
-  return keys
-    .map((key) => ({
-      field: key.replace(/([A-Z])/g, " $1").replace(/^./, (s) => s.toUpperCase()),
-      oldValue: formatDiffValue(oldObj[key], key),
-      newValue: formatDiffValue(newObj[key], key),
-    }))
-    .filter((row) => row.oldValue !== "—" || row.newValue !== "—");
 }
 
 export interface EntityAuditDialogProps {
@@ -123,7 +162,8 @@ export function EntityAuditDialog({
     try {
       const res = await auditService.list({ entityType, entityId, limit: 50 });
       const payload = (res as unknown as { data?: typeof res })?.data ?? res;
-      setItems(Array.isArray(payload?.items) ? payload.items : []);
+      const list = Array.isArray(payload?.items) ? payload.items : [];
+      setItems(list);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to load audit history");
       setItems([]);
@@ -138,17 +178,51 @@ export function EntityAuditDialog({
     }
   }, [open, entityType, entityId]);
 
+  // Chronological order (oldest -> newest) so columns progress left to right: Created | Update 1 | Latest
+  const timeline = useMemo(() => {
+    const sorted = [...items].sort(
+      (a, b) => Number(a.createdDate || 0) - Number(b.createdDate || 0),
+    );
+    const seen = new Set<string>();
+    return sorted.filter((evt) => {
+      const key = evt.id
+        ? evt.id
+        : `${evt.action}|${evt.entityId || evt.entityLabel}|${evt.createdDate}|${evt.actorUserId || evt.actorName}|${evt.description}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [items]);
+
+  const fieldKeys = useMemo(() => {
+    const keySet = new Set<string>();
+    for (const evt of timeline) {
+      const obj = evt.newValue && typeof evt.newValue === "object" ? evt.newValue : {};
+      for (const k of Object.keys(obj)) {
+        if (!/(Ids?|_(id|ids))$/.test(k) && k !== "id" && k !== "receiptAttached") {
+          keySet.add(k);
+        }
+      }
+    }
+    return Array.from(keySet).filter((k) =>
+      timeline.some((evt) => {
+        const obj = evt.newValue && typeof evt.newValue === "object" ? evt.newValue : {};
+        return formatDiffValue(obj[k], k) !== "—";
+      }),
+    );
+  }, [timeline]);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl max-h-[85dvh] flex flex-col overflow-hidden">
+      <DialogContent className="sm:max-w-4xl max-h-[85dvh] flex flex-col overflow-hidden">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <History className="h-4 w-4 text-primary" />
-            <span>Audit History — {entityLabel || entityId}</span>
-            {!loading && <StatusBadge tone="muted">{items.length}</StatusBadge>}
+            <span>Audit History — {UUID_PATTERN.test((entityLabel || entityId || "").trim()) ? entityType : (entityLabel || entityId)}</span>
+            {!loading && <StatusBadge tone="muted">{timeline.length}</StatusBadge>}
           </DialogTitle>
           <DialogDescription>
-            Creation, edit, and status change history recorded for this document.
+            Side-by-side timeline of initial values and every subsequent update. Scroll horizontally to view all revisions.
           </DialogDescription>
         </DialogHeader>
 
@@ -167,51 +241,82 @@ export function EntityAuditDialog({
               <Loader2 className="h-4 w-4 animate-spin text-primary" />
               <span>Loading audit history...</span>
             </div>
-          ) : items.length === 0 ? (
+          ) : timeline.length === 0 ? (
             <div className="rounded-md border border-dashed p-8 text-center text-muted-foreground">
               No audit history recorded for this document yet.
             </div>
           ) : (
-            items.map((evt) => {
-              const rows = getDiffRows(evt);
-              return (
-                <div key={evt.id} className="rounded-lg border border-border/70 bg-card p-3 space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <StatusBadge tone={evt.severity}>{evt.action}</StatusBadge>
-                      <span className="font-semibold text-foreground">{evt.actorName}</span>
-                      {evt.actorRole && (
-                        <span className="text-muted-foreground">({evt.actorRole})</span>
-                      )}
-                    </div>
-                    <span className="font-mono text-[11px] text-muted-foreground">
-                      {formatAuditTime(evt.createdDate)}
-                    </span>
-                  </div>
-                  <p className="text-muted-foreground">{evt.description}</p>
-                  {rows.length > 0 && (
-                    <div className="rounded border overflow-hidden">
-                      <table className="w-full text-left text-[11px]">
-                        <thead className="bg-muted/50 border-b">
-                          <tr>
-                            <th className="p-1.5 font-semibold">Field</th>
-                            <th className="p-1.5 font-semibold">New</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y">
-                          {rows.map((r) => (
-                            <tr key={r.field}>
-                              <td className="p-1.5 font-medium">{r.field}</td>
-                              <td className="p-1.5 font-mono text-foreground">{r.newValue}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-              );
-            })
+            <div className="rounded-lg border overflow-x-auto">
+              <table className="w-full min-w-max text-left text-[11px] border-collapse">
+                <thead className="bg-muted/60 border-b">
+                  <tr>
+                    <th className="sticky left-0 z-10 bg-muted/95 p-2.5 font-semibold border-r min-w-[150px]">
+                      Field
+                    </th>
+                    {timeline.map((evt, idx) => {
+                      const isFirst = idx === 0;
+                      const isLast = idx === timeline.length - 1 && timeline.length > 1;
+                      const headerLabel = isFirst
+                        ? "Initial / Previous"
+                        : isLast
+                          ? "New Value"
+                          : `Update #${idx}`;
+                      return (
+                        <th key={evt.id} className="p-2.5 font-semibold border-r last:border-r-0 min-w-[180px] align-top">
+                          <div className="flex items-center gap-1.5">
+                            <StatusBadge tone={evt.severity}>{headerLabel}</StatusBadge>
+                          </div>
+                          <div className="mt-1 font-normal text-[10px] text-muted-foreground truncate max-w-[180px]">
+                            {evt.actorName}
+                          </div>
+                          <div className="font-mono font-normal text-[10px] text-muted-foreground">
+                            {formatAuditTime(evt.createdDate)}
+                          </div>
+                        </th>
+                      );
+                    })}
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {fieldKeys.map((key) => {
+                    const values = timeline.map((evt) => {
+                      const obj = evt.newValue && typeof evt.newValue === "object" ? evt.newValue : {};
+                      return formatDiffValue(obj[key], key);
+                    });
+                    return (
+                      <tr key={key} className="hover:bg-muted/20">
+                        <td className="sticky left-0 z-10 bg-card p-2 font-medium border-r">
+                          {humanizeKey(key)}
+                        </td>
+                        {values.map((val, idx) => {
+                          const prev = idx > 0 ? values[idx - 1] : val;
+                          const changed = idx > 0 && val !== prev;
+                          return (
+                            <td
+                              key={`${key}-${timeline[idx].id}`}
+                              className={cn(
+                                "p-2 font-mono border-r last:border-r-0",
+                                changed
+                                  ? "bg-amber-50/80 dark:bg-amber-950/25 font-semibold text-primary"
+                                  : "text-foreground",
+                              )}
+                            >
+                              {val === "[REDACTED]" ? (
+                                <span className="inline-flex items-center rounded bg-muted px-1.5 py-0.5 text-[10px] italic font-normal text-muted-foreground">
+                                  Redacted
+                                </span>
+                              ) : (
+                                val
+                              )}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
       </DialogContent>
@@ -236,7 +341,12 @@ export function EntityAuditButton({
 }: EntityAuditButtonProps) {
   const [open, setOpen] = useState(false);
 
-  if (!hasPermission("audit:view" as PermissionKey)) {
+  const canSeeAudit =
+    isAdministrator() ||
+    (hasPermission("audit:view" as PermissionKey) &&
+      (getActiveUser().permissions ?? []).some((p) => p.endsWith(":edit")));
+
+  if (!canSeeAudit) {
     return null;
   }
 

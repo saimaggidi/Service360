@@ -1,4 +1,5 @@
 import { Link, useLoaderData, useParams, useRouter } from "@tanstack/react-router";
+import { hasPermission } from "@/lib/permissions";
 import { useMemo, useState, useEffect, useCallback, useRef } from "react";
 import { AppShell } from "@/components/app-shell";
 import { BackButton } from "@/components/shared";
@@ -957,28 +958,32 @@ export function StaffDetailPage() {
               <RefreshCw className={cn("h-3.5 w-3.5", isRefreshing && "animate-spin text-primary")} />
               Sync
             </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="cursor-pointer gap-1.5 h-8 text-xs font-semibold"
-              onClick={() => {
-                setNewPortalPassword("");
-                setShowNewPortalPassword(false);
-                setIsChangePasswordOpen(true);
-              }}
-            >
-              <KeyRound className="h-3.5 w-3.5" />
-              Change Password
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="cursor-pointer gap-1.5 h-8 text-xs font-semibold"
-              onClick={() => router.navigate({ to: `/staff-list/${member.id}/edit` })}
-            >
-              <Pencil className="h-3.5 w-3.5" />
-              Edit Profile
-            </Button>
+            {hasPermission("staff:change_password") && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="cursor-pointer gap-1.5 h-8 text-xs font-semibold"
+                onClick={() => {
+                  setNewPortalPassword("");
+                  setShowNewPortalPassword(false);
+                  setIsChangePasswordOpen(true);
+                }}
+              >
+                <KeyRound className="h-3.5 w-3.5" />
+                Change Password
+              </Button>
+            )}
+            {hasPermission("staff:edit") && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="cursor-pointer gap-1.5 h-8 text-xs font-semibold"
+                onClick={() => router.navigate({ to: `/staff-list/${member.id}/edit` })}
+              >
+                <Pencil className="h-3.5 w-3.5" />
+                Edit Profile
+              </Button>
+            )}
           </div>
         </CardContent>
       </Card>
@@ -1001,26 +1006,28 @@ export function StaffDetailPage() {
               <CardContent className="p-4">
                 <div className="flex items-center justify-between mb-3 border-b pb-2">
                   <h3 className="text-sm font-semibold">Staff Information</h3>
-                  <Button 
-                    size="icon" 
-                    variant="ghost" 
-                    onClick={() => {
-                      const rawJoin = member.joiningDateRaw
-                        ? new Date(Number(member.joiningDateRaw) * 1000).toISOString().slice(0, 10)
-                        : "";
-                      setEditJoinedOn(rawJoin);
-                      setEditReportsTo(member.reportsTo === "—" ? "" : member.reportsTo);
-                      setEditBloodGroup(member.bloodGroup === "—" ? "" : member.bloodGroup);
-                      setEditAddress(member.address === "—" ? "" : member.address);
-                      setEditEmergency(member.emergency === "—" ? "" : member.emergency);
-                      setEditSkills(member.skills.join(", "));
-                      setIsEditStaffInfoOpen(true);
-                    }}
-                    className="h-7 w-7 text-slate-500 hover:text-primary cursor-pointer border rounded-md"
-                    title="Edit Staff Information"
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                  </Button>
+                  {hasPermission("staff:edit") && (
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      onClick={() => {
+                        const rawJoin = member.joiningDateRaw
+                          ? new Date(Number(member.joiningDateRaw) * 1000).toISOString().slice(0, 10)
+                          : "";
+                        setEditJoinedOn(rawJoin);
+                        setEditReportsTo(member.reportsTo === "—" ? "" : member.reportsTo);
+                        setEditBloodGroup(member.bloodGroup === "—" ? "" : member.bloodGroup);
+                        setEditAddress(member.address === "—" ? "" : member.address);
+                        setEditEmergency(member.emergency === "—" ? "" : member.emergency);
+                        setEditSkills(member.skills.join(", "));
+                        setIsEditStaffInfoOpen(true);
+                      }}
+                      className="h-7 w-7 text-slate-500 hover:text-primary cursor-pointer border rounded-md"
+                      title="Edit Staff Information"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </Button>
+                  )}
                 </div>
                 <Row label="Employee ID" value={<span className="font-mono font-bold text-slate-800">{member.code || "—"}</span>} />
                 <Row label="Role / Designation" value={member.designation} />

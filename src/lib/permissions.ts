@@ -11,45 +11,63 @@ export type PermissionKey =
   | "leads:edit"
   | "leads:convert"
   | "customers:view"
-  | "customers:manage"
+  | "customers:create"
+  | "customers:edit"
   | "quotations:view"
   | "quotations:create"
+  | "quotations:edit"
   | "quotations:approve_discount"
   | "sales:view"
   | "sales:create"
+  | "sales:edit"
   | "referrals:view"
-  | "referrals:manage"
+  | "referrals:create"
+  | "referrals:edit"
   // Operations
   | "inventory:view"
-  | "inventory:adjust"
+  | "inventory:create"
+  | "inventory:edit"
+  | "inventory:view_cost"
   | "services:view"
   | "services:create"
+  | "services:edit"
+  | "services:approve"
   | "services:assign"
   | "services:close"
   // Contracts
   | "amc:view"
-  | "amc:manage"
+  | "amc:create"
+  | "amc:edit"
   | "warranty:view"
   | "complaints:view"
-  | "complaints:manage"
+  | "complaints:create"
+  | "complaints:edit"
   // Finance
   | "billing:view"
   | "billing:create"
+  | "billing:edit"
   | "payments:view"
   | "payments:collect"
   | "payments:refund"
   | "expenses:view"
+  | "expenses:create"
+  | "expenses:edit"
   | "expenses:approve"
   | "purchase:view"
-  | "purchase:manage"
+  | "purchase:create"
+  | "purchase:edit"
   // Admin
   | "staff:view"
-  | "staff:manage"
+  | "staff:create"
+  | "staff:edit"
+  | "staff:change_password"
   | "users:view"
-  | "users:manage"
+  | "users:create"
+  | "users:edit"
   | "roles:manage"
   | "masters:view"
-  | "masters:manage"
+  | "masters:create"
+  | "masters:edit"
   | "reports:view"
   | "audit:view"
   | "notifications:view"
@@ -107,6 +125,12 @@ export function hasPermission(permission: PermissionKey): boolean {
   }
 
   if (Array.isArray(activeUser.permissions)) {
+    if (permission === "audit:view") {
+      return (
+        activeUser.permissions.includes("audit:view") &&
+        activeUser.permissions.some((p) => p.endsWith(":edit"))
+      );
+    }
     return activeUser.permissions.includes(permission);
   }
 

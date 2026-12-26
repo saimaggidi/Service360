@@ -1,4 +1,5 @@
 import { AppShell } from "@/components/app-shell";
+import { hasPermission } from "@/lib/permissions";
 import { useRouterState } from "@tanstack/react-router";
 import { PaginationBar, StatCard, StatusBadge, Field, type StatusTone } from "@/components/data-primitives";
 import { FilterToggleButton, FilterExpandablePanel, FilterField, ActiveFilterChips, type ActiveFilterChipItem } from "@/components/shared";
@@ -1132,15 +1133,17 @@ export function ComplaintsPage() {
                       Delete
                     </Button>
                     <div className="flex gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={isOperationPending}
-                        onClick={() => setIsEditing(true)}
-                        className="cursor-pointer h-9 text-xs font-bold px-3 border-slate-200 disabled:opacity-60"
-                      >
-                        Edit details
-                      </Button>
+                      {hasPermission("complaints:edit") && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={isOperationPending}
+                          onClick={() => setIsEditing(true)}
+                          className="cursor-pointer h-9 text-xs font-bold px-3 border-slate-200 disabled:opacity-60"
+                        >
+                          Edit details
+                        </Button>
+                      )}
                       {detailComplaint.status !== "Resolved" && detailComplaint.status !== "Cancelled" && (
                         <Button
                           size="sm"

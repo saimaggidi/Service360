@@ -16,6 +16,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { getTransactionEditRoute } from "@/lib/invoice-edit-route";
+import { hasPermission } from "@/lib/permissions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -671,7 +672,7 @@ export function PaymentsDayWiseLedgerTab({
                                                         <span>View Service Invoice</span>
                                                       </DropdownMenuItem>
                                                     )}
-                                                    {isServicePaymentEdit && onEditTransaction && (
+                                                    {isServicePaymentEdit && onEditTransaction && hasPermission("services:edit") && (
                                                       <DropdownMenuItem
                                                         onClick={() => onEditTransaction(tx)}
                                                         className="text-xs gap-2 cursor-pointer"
@@ -680,7 +681,16 @@ export function PaymentsDayWiseLedgerTab({
                                                         <span>Edit Service Payment</span>
                                                       </DropdownMenuItem>
                                                     )}
-                                                    {editTarget && (
+                                                    {editTarget &&
+                                                      ((editTarget.to === "/billing/new" &&
+                                                        (hasPermission("billing:edit") ||
+                                                          hasPermission("sales:edit"))) ||
+                                                        (editTarget.to === "/purchase/new" &&
+                                                          hasPermission("purchase:edit")) ||
+                                                        (editTarget.to === "/expenses" &&
+                                                          hasPermission("expenses:edit")) ||
+                                                        (editTarget.to === "/credit-notes" &&
+                                                          hasPermission("billing:edit"))) && (
                                                       <DropdownMenuItem
                                                         onClick={() => onEditTransaction(tx)}
                                                         className="text-xs gap-2 cursor-pointer"

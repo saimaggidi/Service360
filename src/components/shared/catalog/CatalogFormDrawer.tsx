@@ -42,6 +42,7 @@ export interface CatalogFormDrawerProps {
   item?: CatalogItemInput | null;
   onClose: () => void;
   onSave: (savedItem: CatalogFormData) => void;
+  showCostPrice?: boolean;
 }
 
 function extractName(val?: string | number | boolean | MasterObjectRef | Record<string, MasterPrimitive> | null): string {
@@ -60,6 +61,7 @@ export function CatalogFormDrawer({
   item,
   onClose,
   onSave,
+  showCostPrice = true,
 }: CatalogFormDrawerProps) {
   const [formData, setFormData] = useState<CatalogFormData | null>(null);
   const [mediaUploading, setMediaUploading] = useState(false);
@@ -1158,42 +1160,46 @@ export function CatalogFormDrawer({
                         }}
                       />
                     </Field>
-                    <Field label="Cost (₹)" required={type === "product"}>
-                      <Input
-                        type="number"
-                        placeholder="e.g. 12200"
-                        value={cost}
-                        onChange={(e) =>
-                          setFormData({
-                            ...formData,
-                            cost:
-                              e.target.value === ""
-                                ? ""
-                                : Number(e.target.value),
-                          })
-                        }
-                      />
-                    </Field>
+                    {showCostPrice && (
+                      <Field label="Cost (₹)" required={type === "product"}>
+                        <Input
+                          type="number"
+                          placeholder="e.g. 12200"
+                          value={cost}
+                          onChange={(e) =>
+                            setFormData({
+                              ...formData,
+                              cost:
+                                e.target.value === ""
+                                  ? ""
+                                  : Number(e.target.value),
+                            })
+                          }
+                        />
+                      </Field>
+                    )}
                   </div>
-                  <div className="rounded-md border bg-muted/20 p-3 text-xs">
-                    Estimated margin:{" "}
-                    <span className="font-semibold text-emerald-600">
-                      {sellPrice !== "" && cost !== ""
-                        ? `₹${(
-                            Number(sellPrice) - Number(cost)
-                          ).toLocaleString("en-IN")}`
-                        : "—"}
-                    </span>{" "}
-                    ·{" "}
-                    {Number(sellPrice) > 0 && cost !== ""
-                      ? Math.round(
-                          ((Number(sellPrice) - Number(cost)) /
-                            Number(sellPrice)) *
-                            100
-                        )
-                      : 0}
-                    %
-                  </div>
+                  {showCostPrice && (
+                    <div className="rounded-md border bg-muted/20 p-3 text-xs">
+                      Estimated margin:{" "}
+                      <span className="font-semibold text-emerald-600">
+                        {sellPrice !== "" && cost !== ""
+                          ? `₹${(
+                              Number(sellPrice) - Number(cost)
+                            ).toLocaleString("en-IN")}`
+                          : "—"}
+                      </span>{" "}
+                      ·{" "}
+                      {Number(sellPrice) > 0 && cost !== ""
+                        ? Math.round(
+                            ((Number(sellPrice) - Number(cost)) /
+                              Number(sellPrice)) *
+                              100
+                          )
+                        : 0}
+                      %
+                    </div>
+                  )}
                 </FormSection>
 
                 <FormSection title="Tax & HSN">

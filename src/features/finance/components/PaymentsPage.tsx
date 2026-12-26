@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { hasPermission } from "@/lib/permissions";
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import { getTransactionEditRoute } from "@/lib/invoice-edit-route";
@@ -1481,16 +1482,27 @@ export function PaymentsPage() {
                                                 <FileText className="h-3.5 w-3.5 text-primary" />
                                                 <span>View Service Invoice</span>
                                               </DropdownMenuItem>
-                                              <DropdownMenuItem
-                                                onClick={() => void handleEditServicePayment(tx)}
-                                                className="text-xs gap-2 cursor-pointer"
-                                              >
-                                                <Pencil className="h-3.5 w-3.5 text-primary" />
-                                                <span>Edit Service Payment</span>
-                                              </DropdownMenuItem>
+                                              {hasPermission("services:edit") && (
+                                                <DropdownMenuItem
+                                                  onClick={() => void handleEditServicePayment(tx)}
+                                                  className="text-xs gap-2 cursor-pointer"
+                                                >
+                                                  <Pencil className="h-3.5 w-3.5 text-primary" />
+                                                  <span>Edit Service Payment</span>
+                                                </DropdownMenuItem>
+                                              )}
                                             </>
                                           )}
-                                          {editTarget && (
+                                          {editTarget &&
+                                            ((editTarget.to === "/billing/new" &&
+                                              (hasPermission("billing:edit") ||
+                                                hasPermission("sales:edit"))) ||
+                                              (editTarget.to === "/purchase/new" &&
+                                                hasPermission("purchase:edit")) ||
+                                              (editTarget.to === "/expenses" &&
+                                                hasPermission("expenses:edit")) ||
+                                              (editTarget.to === "/credit-notes" &&
+                                                hasPermission("billing:edit"))) && (
                                             <DropdownMenuItem
                                               onClick={() =>
                                                 router.navigate({

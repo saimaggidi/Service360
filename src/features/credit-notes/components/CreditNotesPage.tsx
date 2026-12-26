@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { hasPermission } from "@/lib/permissions";
 import { Link, useSearch, useRouterState } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import { DataTable, StatCard, StatusBadge, type StatusTone } from "@/components/data-primitives";
@@ -1005,7 +1006,8 @@ export function CreditNotesPage() {
                 </div>
 
                 <div className="flex flex-wrap gap-2">
-                  {(detail.status === "Draft" || detail.status === "Issued") &&
+                  {hasPermission("billing:edit") &&
+                    (detail.status === "Draft" || detail.status === "Issued") &&
                     detail.refundedAmount === 0 &&
                     detail.retainedAdvanceAmount === 0 && (
                       <Button

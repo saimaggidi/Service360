@@ -1,4 +1,5 @@
 import { useSearch, useNavigate, useRouterState } from "@tanstack/react-router";
+import { hasPermission } from "@/lib/permissions";
 import React, { useMemo, useState, useEffect, useCallback, ChangeEvent, isValidElement, type ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
@@ -810,8 +811,8 @@ export function MastersPage() {
               onPageChange={setPage}
               onPageSizeChange={(size) => { setPageSize(size); setPage(1); }}
               onView={(r) => setMode({ kind: "view", row: r })}
-              onEdit={(r) => setMode({ kind: "edit", row: r })}
-              onDelete={(r) => setDeleteRow(r)}
+              onEdit={hasPermission("masters:edit") ? (r) => setMode({ kind: "edit", row: r }) : undefined}
+              onDelete={hasPermission("masters:edit") ? (r) => setDeleteRow(r) : undefined}
               onDesign={(r) => { setDesignerRow(r); setDesignerOpen(true); }}
             />
           ) : (
@@ -821,8 +822,8 @@ export function MastersPage() {
               rows={rows}
               loading={loading}
               onView={(r) => setMode({ kind: "view", row: r })}
-              onEdit={(r) => setMode({ kind: "edit", row: r })}
-              onDelete={(r) => setDeleteRow(r)}
+              onEdit={hasPermission("masters:edit") ? (r) => setMode({ kind: "edit", row: r }) : undefined}
+              onDelete={hasPermission("masters:edit") ? (r) => setDeleteRow(r) : undefined}
               onDesign={(r) => { setDesignerRow(r); setDesignerOpen(true); }}
             />
           )}
@@ -918,8 +919,8 @@ export function MastersPage() {
         master={active}
         row={mode.kind === "view" ? mode.row : undefined}
         onClose={() => setMode({ kind: "closed" })}
-        onEdit={(r) => setMode({ kind: "edit", row: r })}
-        getAuditHistory={getAuditHistory}
+        onEdit={hasPermission("masters:edit") ? (r) => setMode({ kind: "edit", row: r }) : undefined}
+        getAuditHistory={hasPermission("audit:view") ? getAuditHistory : undefined}
       />
 
       {/* Barcode Designer Dialog */}
@@ -1167,8 +1168,8 @@ function MasterTable({
   onPageChange?: (page: number) => void;
   onPageSizeChange?: (size: number) => void;
   onView: (r: MasterRow) => void;
-  onEdit: (r: MasterRow) => void;
-  onDelete: (r: MasterRow) => void;
+  onEdit?: (r: MasterRow) => void;
+  onDelete?: (r: MasterRow) => void;
   onDesign?: (r: MasterRow) => void;
 }) {
   return (
@@ -1346,7 +1347,7 @@ function MasterTable({
                     <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onView(r)} aria-label="View" title="View Details"><Eye className="h-3.5 w-3.5" /></Button>
                     {master.kind !== "tax" && (
                       <>
-                        {!(master.kind === "employeeRole" && Boolean(r.meta?.isSystem)) && (
+                        {onEdit && !(master.kind === "employeeRole" && Boolean(r.meta?.isSystem)) && (
                           <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onEdit(r)} aria-label="Edit" title="Edit"><Pencil className="h-3.5 w-3.5" /></Button>
                         )}
                         {master.kind === "barcode" && (
@@ -1426,7 +1427,7 @@ function MasterTable({
 function MasterGrid({ master, rows, loading, onView, onEdit, onDelete, onDesign }: {
   master: MasterDef; rows: MasterRow[];
   loading?: boolean;
-  onView: (r: MasterRow) => void; onEdit: (r: MasterRow) => void; onDelete: (r: MasterRow) => void;
+  onView: (r: MasterRow) => void; onEdit?: (r: MasterRow) => void; onDelete?: (r: MasterRow) => void;
   onDesign?: (r: MasterRow) => void;
 }) {
   if (loading && rows.length === 0) {
@@ -1535,7 +1536,7 @@ function MasterGrid({ master, rows, loading, onView, onEdit, onDelete, onDesign 
                 <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => onView(r)}><Eye className="h-3.5 w-3.5" />View</Button>
                 {master.kind !== "tax" && (
                   <>
-                    {!(master.kind === "employeeRole" && Boolean(r.meta?.isSystem)) && (
+                    {onEdit && !(master.kind === "employeeRole" && Boolean(r.meta?.isSystem)) && (
                       <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => onEdit(r)}><Pencil className="h-3.5 w-3.5" /></Button>
                     )}
                     {master.kind === "barcode" && (
@@ -1604,7 +1605,7 @@ function MasterViewSheet({
   master: MasterDef;
   row?: MasterRow;
   onClose: () => void;
-  onEdit: (r: MasterRow) => void;
+  onEdit?: (r: MasterRow) => void;
   getAuditHistory?: (id: string) => Promise<MasterAuditRecord[]>;
 }) {
   const [auditLogs, setAuditLogs] = useState<MasterAuditRecord[]>([]);
@@ -1644,7 +1645,7 @@ function MasterViewSheet({
             <button onClick={onClose} className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
               <ArrowLeft className="h-4 w-4" /> Back to {shortName(master)}
             </button>
-            {master.kind !== "tax" && !(master.kind === "employeeRole" && Boolean(row?.meta?.isSystem)) && (
+            {onEdit && master.kind !== "tax" && !(master.kind === "employeeRole" && Boolean(row?.meta?.isSystem)) && (
               <div className="flex items-center gap-2">
                 <Button size="sm" onClick={() => { onEdit(row); }}><Pencil className="h-4 w-4" />Edit</Button>
               </div>

@@ -1,4 +1,5 @@
 import { Link, useLoaderData, useParams } from "@tanstack/react-router";
+import { hasPermission } from "@/lib/permissions";
 import { useState, useEffect } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
@@ -185,23 +186,25 @@ export function PurchaseOrderDetailPage() {
               Print
             </Button>
 
-            <Button
-              variant="default"
-              size="sm"
-              asChild
-              className="gap-1.5 cursor-pointer text-xs font-semibold"
-            >
-              <Link
-                to="/purchase/new"
-                search={{
-                  id: po.id,
-                  editId: po.id,
-                }}
+            {hasPermission("purchase:edit") && (
+              <Button
+                variant="default"
+                size="sm"
+                asChild
+                className="gap-1.5 cursor-pointer text-xs font-semibold"
               >
-                <Pencil className="h-4 w-4" />
-                Edit Order
-              </Link>
-            </Button>
+                <Link
+                  to="/purchase/new"
+                  search={{
+                    id: po.id,
+                    editId: po.id,
+                  }}
+                >
+                  <Pencil className="h-4 w-4" />
+                  Edit Order
+                </Link>
+              </Button>
+            )}
           </div>
         </div>
 

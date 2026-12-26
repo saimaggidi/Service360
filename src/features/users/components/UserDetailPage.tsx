@@ -552,7 +552,7 @@ export function UserDetailPage() {
   }, [tasks]);
 
   // Backend RBAC state for the user's assigned security role
-  const canManageUsers = hasPermission("users:manage");
+  const canManageUsers = hasPermission("users:edit");
   const canManageRoles = hasPermission("roles:manage");
   const [securityRoleId, setSecurityRoleId] = useState<string>("");
   const [securityRoles, setSecurityRoles] = useState<SecurityRoleItem[]>([]);

@@ -1,4 +1,5 @@
 import { Link, notFound, useRouter, useLoaderData } from "@tanstack/react-router";
+import { hasPermission } from "@/lib/permissions";
 import { AppShell } from "@/components/app-shell";
 import { StatusBadge, StatCard, type StatusTone } from "@/components/data-primitives";
 import { cn } from "@/lib/utils";
@@ -758,12 +759,23 @@ export function CustomerDetailPage() {
   // Load live unified invoices and due-tracking IDs from PostgreSQL API
   const loadInvoices = useCallback(async () => {
     if (!customer?.id || customer.id === "unknown") return;
+    const canViewInvoices = hasPermission("billing:view") || hasPermission("payments:view");
+    const canViewPayments = hasPermission("payments:view");
+    if (!canViewInvoices) {
+      setInvoiceList([]);
+      setDueTrackedInvoiceIds([]);
+      setInvoicesLoaded(true);
+      setInvoicesLoading(false);
+      return;
+    }
     setInvoicesLoading(true);
     setInvoicesError(null);
     try {
       const [liveInvoices, dueIds] = await Promise.all([
         unifiedInvoiceService.getInvoicesByCustomer(customer.id),
-        paymentService.getCustomerDueInvoiceIds(customer.id),
+        canViewPayments
+          ? paymentService.getCustomerDueInvoiceIds(customer.id)
+          : Promise.resolve([]),
       ]);
       setDueTrackedInvoiceIds(dueIds || []);
       const mapped: CustomerInvoiceViewModel[] = (liveInvoices || []).map((inv) => {
@@ -816,6 +828,7 @@ export function CustomerDetailPage() {
       setInvoicesLoaded(true);
     } catch (err: unknown) {
       setInvoicesError(err instanceof Error ? err.message : "Failed to load customer invoices and due tracking");
+      setInvoicesLoaded(true);
     } finally {
       setInvoicesLoading(false);
     }
@@ -905,6 +918,12 @@ export function CustomerDetailPage() {
 
   const loadLedger = useCallback(async () => {
     if (!customer?.id || customer.id === "unknown") return;
+    if (!hasPermission("payments:view")) {
+      setLedgerData(null);
+      setLedgerError(null);
+      setLedgerLoading(false);
+      return;
+    }
     setLedgerLoading(true);
     setLedgerError(null);
     try {
@@ -942,6 +961,11 @@ export function CustomerDetailPage() {
 
   const loadAdvanceSummary = useCallback(async () => {
     if (!customer?.id || customer.id === "unknown") return;
+    if (!hasPermission("payments:view")) {
+      setAdvanceSummary(null);
+      setAdvanceSummaryLoading(false);
+      return;
+    }
     setAdvanceSummaryLoading(true);
     try {
       const summary = await paymentService.getCustomerAdvanceSummary(customer.id);
@@ -3289,12 +3313,14 @@ export function CustomerDetailPage() {
                 </svg>
                 WhatsApp
               </Button>
-              <Button size="sm" asChild>
-                <Link to="/customers/new" search={{ editId: customer.id }}>
-                  <Edit className="mr-1.5 h-4 w-4" />
-                  Edit Profile
-                </Link>
-              </Button>
+              {hasPermission("customers:edit") && (
+                <Button size="sm" asChild>
+                  <Link to="/customers/new" search={{ editId: customer.id }}>
+                    <Edit className="mr-1.5 h-4 w-4" />
+                    Edit Profile
+                  </Link>
+                </Button>
+              )}
             </div>
           </div>
         </CardContent>
@@ -4537,28 +4563,32 @@ export function CustomerDetailPage() {
                                 >
                                   <Receipt className="h-4 w-4 text-emerald-600" />
                                 </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => {
-                                    if (isServiceBookingInvoice(inv)) {
-                                      void handleEditServiceBookingInvoice(inv);
-                                    } else {
-                                      router.navigate({
-                                        to: "/billing/new",
-                                        search: { editId: inv.rawInvoiceId || inv.id },
-                                      });
+                                {(isServiceBookingInvoice(inv)
+                                  ? hasPermission("services:edit")
+                                  : hasPermission("billing:edit") || hasPermission("sales:edit")) && (
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => {
+                                      if (isServiceBookingInvoice(inv)) {
+                                        void handleEditServiceBookingInvoice(inv);
+                                      } else {
+                                        router.navigate({
+                                          to: "/billing/new",
+                                          search: { editId: inv.rawInvoiceId || inv.id },
+                                        });
+                                      }
+                                    }}
+                                    className="h-8 w-8 p-0 hover:bg-muted rounded-full cursor-pointer"
+                                    title={
+                                      isServiceBookingInvoice(inv)
+                                        ? "Edit Service Closure & Payment"
+                                        : "Edit Invoice"
                                     }
-                                  }}
-                                  className="h-8 w-8 p-0 hover:bg-muted rounded-full cursor-pointer"
-                                  title={
-                                    isServiceBookingInvoice(inv)
-                                      ? "Edit Service Closure & Payment"
-                                      : "Edit Invoice"
-                                  }
-                                >
-                                  <Pencil className="h-3.5 w-3.5 text-primary" />
-                                </Button>
+                                  >
+                                    <Pencil className="h-3.5 w-3.5 text-primary" />
+                                  </Button>
+                                )}
                               </div>
                             </td>
                           </tr>
@@ -5236,7 +5266,8 @@ export function CustomerDetailPage() {
                                   <div className="flex flex-wrap items-center justify-center gap-1.5">
                                     {(cnNote.status === "Draft" || cnNote.status === "Issued") &&
                                       (cnNote.refundedAmount || 0) === 0 &&
-                                      (cnNote.retainedAdvanceAmount || 0) === 0 && (
+                                      (cnNote.retainedAdvanceAmount || 0) === 0 &&
+                                      hasPermission("billing:edit") && (
                                         <Button
                                           size="sm"
                                           variant="outline"
@@ -6494,27 +6525,29 @@ export function CustomerDetailPage() {
                                 >
                                   <Eye className="h-4 w-4 text-primary" />
                                 </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => {
-                                    setEditingPart(p);
-                                    setEditPartForm({
-                                      partName: p.partName,
-                                      partCategory: p.partCategory || "Filters",
-                                      quantity: Number(p.quantity) || 1,
-                                      unitPrice: Number(p.salePrice ?? p.unitPrice ?? 0),
-                                      replacementDueDate: p.replacementDueDate !== "—" ? p.replacementDueDate : "",
-                                      status: (p.status as ReplacementStatus) || "Installed",
-                                      notes: p.notes || "",
-                                    });
-                                    setIsEditPartDialogOpen(true);
-                                  }}
-                                  className="h-8 w-8 p-0 hover:bg-muted rounded-full cursor-pointer text-blue-600 dark:text-blue-400"
-                                  title="Edit / Update Spare Part"
-                                >
-                                  <Pencil className="h-3.5 w-3.5" />
-                                </Button>
+                                {hasPermission("customers:edit") && (
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => {
+                                      setEditingPart(p);
+                                      setEditPartForm({
+                                        partName: p.partName,
+                                        partCategory: p.partCategory || "Filters",
+                                        quantity: Number(p.quantity) || 1,
+                                        unitPrice: Number(p.salePrice ?? p.unitPrice ?? 0),
+                                        replacementDueDate: p.replacementDueDate !== "—" ? p.replacementDueDate : "",
+                                        status: (p.status as ReplacementStatus) || "Installed",
+                                        notes: p.notes || "",
+                                      });
+                                      setIsEditPartDialogOpen(true);
+                                    }}
+                                    className="h-8 w-8 p-0 hover:bg-muted rounded-full cursor-pointer text-blue-600 dark:text-blue-400"
+                                    title="Edit / Update Spare Part"
+                                  >
+                                    <Pencil className="h-3.5 w-3.5" />
+                                  </Button>
+                                )}
                               </div>
                             </td>
                           </tr>
@@ -7495,18 +7528,20 @@ export function CustomerDetailPage() {
                                             </>
                                           )}
                                         </Button>
-                                        <Button
-                                          size="sm"
-                                          variant="ghost"
-                                          className="h-7 w-7 p-0 cursor-pointer text-muted-foreground hover:text-primary hover:bg-primary/10"
-                                          title="Edit Complaint Details"
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            openEditComplaintModal(cmp);
-                                          }}
-                                        >
-                                          <Pencil className="h-3.5 w-3.5" />
-                                        </Button>
+                                        {hasPermission("complaints:edit") && (
+                                          <Button
+                                            size="sm"
+                                            variant="ghost"
+                                            className="h-7 w-7 p-0 cursor-pointer text-muted-foreground hover:text-primary hover:bg-primary/10"
+                                            title="Edit Complaint Details"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              openEditComplaintModal(cmp);
+                                            }}
+                                          >
+                                            <Pencil className="h-3.5 w-3.5" />
+                                          </Button>
+                                        )}
                                       </div>
                                     </td>
                                   </tr>
@@ -7551,17 +7586,19 @@ export function CustomerDetailPage() {
                                                   </span>
                                                 )}
                                               </div>
-                                              <div className="flex items-center gap-2">
-                                                <Button
-                                                  size="sm"
-                                                  variant="outline"
-                                                  className="h-7 px-3 text-xs font-semibold gap-1.5 rounded-full border-emerald-500 text-slate-800 bg-white hover:bg-emerald-50 hover:border-emerald-600 shadow-2xs transition-colors cursor-pointer"
-                                                  onClick={() => openEditComplaintModal(cmp)}
-                                                >
-                                                  <Pencil className="h-3.5 w-3.5 text-slate-700" />
-                                                  <span>Edit</span>
-                                                </Button>
-                                              </div>
+                                              {hasPermission("complaints:edit") && (
+                                                <div className="flex items-center gap-2">
+                                                  <Button
+                                                    size="sm"
+                                                    variant="outline"
+                                                    className="h-7 px-3 text-xs font-semibold gap-1.5 rounded-full border-emerald-500 text-slate-800 bg-white hover:bg-emerald-50 hover:border-emerald-600 shadow-2xs transition-colors cursor-pointer"
+                                                    onClick={() => openEditComplaintModal(cmp)}
+                                                  >
+                                                    <Pencil className="h-3.5 w-3.5 text-slate-700" />
+                                                    <span>Edit</span>
+                                                  </Button>
+                                                </div>
+                                              )}
                                             </div>
                                           </CardHeader>
                                           <CardContent className="p-5 space-y-4">
@@ -8839,30 +8876,32 @@ export function CustomerDetailPage() {
                                 )}
                               </div>
                             </div>
-                            <div className="flex items-center gap-1 shrink-0">
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                className="h-7 px-2 text-muted-foreground hover:text-foreground"
-                                onClick={() => {
-                                  setEditingNote(note);
-                                  setEditNoteTitle(note.title || "");
-                                  setEditNoteText(note.description);
-                                }}
-                                title="Edit Note"
-                              >
-                                <Pencil className="h-3.5 w-3.5" />
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                className="h-7 px-2 text-destructive hover:bg-destructive/10"
-                                onClick={() => handleDeleteNote(note.id)}
-                                title="Delete Note"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </Button>
-                            </div>
+                            {hasPermission("customers:edit") && (
+                              <div className="flex items-center gap-1 shrink-0">
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  className="h-7 px-2 text-muted-foreground hover:text-foreground"
+                                  onClick={() => {
+                                    setEditingNote(note);
+                                    setEditNoteTitle(note.title || "");
+                                    setEditNoteText(note.description);
+                                  }}
+                                  title="Edit Note"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  className="h-7 px-2 text-destructive hover:bg-destructive/10"
+                                  onClick={() => handleDeleteNote(note.id)}
+                                  title="Delete Note"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </Button>
+                              </div>
+                            )}
                           </div>
                           <p className="text-foreground whitespace-pre-wrap leading-relaxed">{note.description}</p>
                         </div>

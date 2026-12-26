@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { hasPermission } from "@/lib/permissions";
 import { toast } from "sonner";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
@@ -491,14 +492,16 @@ export function LeadsPage() {
             <span className="hidden sm:inline">Refresh</span>
           </Button>
 
-          <Button
-            size="sm"
-            onClick={handleOpenAddDrawer}
-            className="gap-1.5 font-semibold shadow-sm cursor-pointer"
-          >
-            <Plus className="h-4 w-4" />
-            Add Lead
-          </Button>
+          {hasPermission("leads:create") && (
+            <Button
+              size="sm"
+              onClick={handleOpenAddDrawer}
+              className="gap-1.5 font-semibold shadow-sm cursor-pointer"
+            >
+              <Plus className="h-4 w-4" />
+              Add Lead
+            </Button>
+          )}
         </div>
       }
     >
@@ -608,13 +611,15 @@ export function LeadsPage() {
                   <Download className="h-4 w-4 text-muted-foreground" />
                   <span>Export CSV</span>
                 </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={handleOpenBulkUpload}
-                  className="cursor-pointer gap-2 text-xs font-medium hover:bg-accent"
-                >
-                  <Upload className="h-4 w-4 text-primary" />
-                  <span>Bulk Upload</span>
-                </DropdownMenuItem>
+                {hasPermission("leads:create") && (
+                  <DropdownMenuItem
+                    onClick={handleOpenBulkUpload}
+                    className="cursor-pointer gap-2 text-xs font-medium hover:bg-accent"
+                  >
+                    <Upload className="h-4 w-4 text-primary" />
+                    <span>Bulk Upload</span>
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem
                   onClick={handleDownloadTemplate}
                   className="cursor-pointer gap-2 text-xs font-medium hover:bg-accent"

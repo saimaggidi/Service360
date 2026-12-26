@@ -42,6 +42,8 @@ export interface NavItem {
   url: string;
   icon: LucideIcon;
   permission?: PermissionKey;
+  /** If set, item is visible when the user holds at least one of these permissions. */
+  anyPermissions?: PermissionKey[];
 }
 
 export interface NavSection {
@@ -90,14 +92,26 @@ export const ERP_NAV_SECTIONS: NavSection[] = [
       { title: "Billing", url: "/billing", icon: Receipt, permission: "billing:view" },
       { title: "Credit Notes", url: "/credit-notes", icon: ReceiptText, permission: "billing:view" },
       { title: "Referrals", url: "/referrals", icon: Gift, permission: "referrals:view" },
-      { title: "Follow ups", url: "/follow-ups", icon: PhoneCall, permission: "leads:edit" },
+      {
+        title: "Follow ups",
+        url: "/follow-ups",
+        icon: PhoneCall,
+        permission: "leads:edit",
+        anyPermissions: ["leads:view", "leads:edit"],
+      },
     ],
   },
   {
     label: "Operations",
     items: [
       { title: "Inventory", url: "/inventory", icon: Package, permission: "inventory:view" },
-      { title: "Service Calls", url: "/services", icon: PhoneCall, permission: "services:view" },
+      {
+        title: "Service Calls",
+        url: "/services",
+        icon: PhoneCall,
+        permission: "services:view",
+        anyPermissions: ["services:view", "services:create", "services:edit", "services:approve", "services:close"],
+      },
       { title: "Service List", url: "/service-list", icon: ClipboardList, permission: "services:view" },
       { title: "Service Parts Tracker", url: "/service-parts-tracker", icon: Wrench, permission: "services:view" },
       { title: "Calendar", url: "/calendar", icon: CalendarDays, permission: "services:assign" },
@@ -128,7 +142,13 @@ export const ERP_NAV_SECTIONS: NavSection[] = [
   {
     label: "Admin",
     items: [
-      { title: "Staff List", url: "/staff-list", icon: Users, permission: "staff:view" },
+      {
+        title: "Staff List",
+        url: "/staff-list",
+        icon: Users,
+        permission: "staff:view",
+        anyPermissions: ["staff:view", "staff:create", "staff:edit", "staff:change_password"],
+      },
       { title: "Users & Roles", url: "/users", icon: UserCog, permission: "users:view" },
       { title: "Masters", url: "/masters", icon: Database, permission: "masters:view" },
       { title: "Reports", url: "/reports", icon: BarChart3, permission: "reports:view" },
@@ -194,7 +214,7 @@ export const QUICK_CREATE_ACTIONS: QuickCreateAction[] = [
     description: "Register new customer",
     url: "/customers/new",
     icon: UserPlus,
-    permission: "customers:manage",
+    permission: "customers:create",
     accentClass: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
   },
   {

@@ -62,7 +62,7 @@ test("Dashboard-only user (e.g. RAM 4488) can access only /dashboard and / and i
 
 test("dynamic route parameters resolve to the right permission", () => {
   assert.deepEqual(getRequiredPermissionsForRoute("/leads/abc-123"), ["leads:view"]);
-  assert.deepEqual(getRequiredPermissionsForRoute("/staff-list/stf-1/edit"), ["staff:manage"]);
+  assert.deepEqual(getRequiredPermissionsForRoute("/staff-list/stf-1/edit"), ["staff:edit"]);
   assert.deepEqual(getRequiredPermissionsForRoute("/customers/c1/new-service"), ["services:create"]);
   assert.deepEqual(getRequiredPermissionsForRoute("/customers/c1/billing"), ["billing:create"]);
 });
@@ -79,4 +79,33 @@ test("role-specific permission sets grant only their designated routes", () => {
   assert.equal(canAccessRoute("/", summaryOnly), false);
   assert.equal(canAccessRoute("/summary", summaryOnly), true);
   assert.equal(getFirstAuthorizedRoute(summaryOnly), "/summary");
+});
+
+test("edit-mode query params (?editId=...) strictly enforce :edit permissions", () => {
+  const createOnly = checkerFor([
+    "customers:view",
+    "customers:create",
+    "billing:view",
+    "billing:create",
+    "purchase:view",
+    "purchase:create",
+  ]);
+  assert.equal(canAccessRoute("/customers/new", createOnly), true);
+  assert.equal(canAccessRoute("/customers/new", createOnly, "?editId=abc-123"), false);
+  assert.equal(canAccessRoute("/customers/new?editId=abc-123", createOnly), false);
+
+  assert.equal(canAccessRoute("/billing/new", createOnly), true);
+  assert.equal(canAccessRoute("/billing/new", createOnly, "?editId=inv-1"), false);
+  assert.equal(canAccessRoute("/billing/inv-1/return", createOnly), false);
+
+  assert.equal(canAccessRoute("/purchase/new", createOnly), true);
+  assert.equal(canAccessRoute("/purchase/new", createOnly, "?editId=po-1"), false);
+
+  const editUser = checkerFor(["customers:edit", "billing:edit", "purchase:edit"]);
+  assert.equal(canAccessRoute("/customers/new", editUser, "?editId=abc-123"), true);
+  assert.equal(canAccessRoute("/customers/new", editUser), false);
+  assert.equal(canAccessRoute("/billing/new", editUser, "?editId=inv-1"), true);
+  assert.equal(canAccessRoute("/billing/new", editUser), false);
+  assert.equal(canAccessRoute("/billing/inv-1/return", editUser), true);
+  assert.equal(canAccessRoute("/purchase/new", editUser, "?editId=po-1"), true);
 });
