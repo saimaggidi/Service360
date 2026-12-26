@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import { Field } from "@/components/data-primitives";
 import {
   Select,
@@ -14,6 +15,7 @@ import {
 } from "@/components/ui/select";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { sanitizePhoneInput } from "@/lib/phone";
 import { mastersService } from "@/features/masters/services/masters.service";
 import { staffService } from "@/features/staff/services/staff.service";
 import { useAuth } from "@/features/auth";
@@ -25,7 +27,8 @@ import {
   isMediaUuid,
   uploadSingleMediaDocument,
 } from "@/features/media/components/DispatchAttachmentCard";
-import { Download, Check, Loader2, FileText } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Download, Check, Loader2, FileText, ChevronsUpDown, Plus, Search } from "lucide-react";
 
 export interface ExpenseClaimInput {
   date: string;
@@ -36,12 +39,24 @@ export interface ExpenseClaimInput {
   technician?: string;
   technicianId?: string | null;
   technicianName?: string | null;
+  expenseForPersonId?: string | null;
+  expenseForPersonName?: string | null;
+  expenseForPersonPhone?: string | null;
+  expenseForPersonPurpose?: string | null;
   description: string;
   paymentMethod: string;
   paidTo: string;
   receiptAttached: string;
   receiptUrl: string;
   receiptMediaId?: string | null;
+}
+
+interface ExpenseForPersonOption {
+  id: string;
+  name: string;
+  phone?: string;
+  reasonCategory?: string;
+  isActive: boolean;
 }
 
 export interface ExpenseClaimDrawerProps {
@@ -84,6 +99,19 @@ export function ExpenseClaimDrawer({
   const [loadingTechnicians, setLoadingTechnicians] = useState(false);
   const [officeStaff, setOfficeStaff] = useState<StaffOption[]>([]);
   const [loadingOfficeStaff, setLoadingOfficeStaff] = useState(false);
+  const [expenseForPersons, setExpenseForPersons] = useState<ExpenseForPersonOption[]>([]);
+  const [loadingExpenseForPersons, setLoadingExpenseForPersons] = useState(false);
+  const [expenseForPersonsError, setExpenseForPersonsError] = useState<string | null>(null);
+
+  // Operations searchable combobox & manual entry state
+  const [opsPopoverOpen, setOpsPopoverOpen] = useState(false);
+  const [opsSearch, setOpsSearch] = useState("");
+  const [opsMode, setOpsMode] = useState<"master" | "manual">("master");
+  const [selectedOpsPersonId, setSelectedOpsPersonId] = useState("");
+  const [selectedOpsPersonName, setSelectedOpsPersonName] = useState("");
+  const [manualPurpose, setManualPurpose] = useState("");
+  const [manualName, setManualName] = useState("");
+  const [manualPhone, setManualPhone] = useState("");
 
   // Form states
   const [newDate, setNewDate] = useState(new Date().toISOString().split("T")[0]);
@@ -110,6 +138,14 @@ export function ExpenseClaimDrawer({
     setNewExpenseFor("Office");
     setNewTechnician("");
     setNewOfficeStaff("");
+    setOpsPopoverOpen(false);
+    setOpsSearch("");
+    setOpsMode("master");
+    setSelectedOpsPersonId("");
+    setSelectedOpsPersonName("");
+    setManualPurpose("");
+    setManualName("");
+    setManualPhone("");
     setNewPaidTo("");
     setPaidBy(defaultSubmittedBy || user?.name || getActiveUser()?.name || "Administrator");
     setNewDescription("");
@@ -130,6 +166,41 @@ export function ExpenseClaimDrawer({
         setNewExpenseFor(initialData.expenseFor || "Office");
         setNewTechnician(initialData.expenseFor === "Technician" ? (initialData.technician || "") : "");
         setNewOfficeStaff(initialData.expenseFor === "Office" ? (initialData.technician || "") : "");
+        if (initialData.expenseFor === "Operations") {
+          if (initialData.expenseForPersonId) {
+            setOpsMode("master");
+            setSelectedOpsPersonId(initialData.expenseForPersonId);
+            setSelectedOpsPersonName(initialData.expenseForPersonName || "");
+            setManualPurpose("");
+            setManualName("");
+            setManualPhone("");
+          } else if (
+            initialData.expenseForPersonName ||
+            initialData.expenseForPersonPhone ||
+            initialData.expenseForPersonPurpose
+          ) {
+            setOpsMode("manual");
+            setSelectedOpsPersonId("");
+            setSelectedOpsPersonName("");
+            setManualName(initialData.expenseForPersonName || "");
+            setManualPhone(initialData.expenseForPersonPhone || "");
+            setManualPurpose(initialData.expenseForPersonPurpose || "");
+          } else {
+            setOpsMode("master");
+            setSelectedOpsPersonId("");
+            setSelectedOpsPersonName("");
+            setManualName("");
+            setManualPhone("");
+            setManualPurpose("");
+          }
+        } else {
+          setOpsMode("master");
+          setSelectedOpsPersonId("");
+          setSelectedOpsPersonName("");
+          setManualName("");
+          setManualPhone("");
+          setManualPurpose("");
+        }
         setNewPaidTo(initialData.paidTo || "");
         setPaidBy(initialData.submittedBy || loggedInUserName);
         setNewDescription(initialData.description || "");
@@ -228,6 +299,32 @@ export function ExpenseClaimDrawer({
           setLoadingOfficeStaff(false);
         }
       }
+      // 4. Expenses For Master (Operations beneficiaries)
+      try {
+        setLoadingExpenseForPersons(true);
+        setExpenseForPersonsError(null);
+        const res = await mastersService.getOptions("expense-for-persons");
+        if (isMounted) {
+          const list = Array.isArray(res) ? res : [];
+          setExpenseForPersons(
+            list.map((p) => ({
+              id: String(p.expenseForPersonId || p.id || p._id || ""),
+              name: String(p.name || ""),
+              phone: p.phone ? String(p.phone) : undefined,
+              reasonCategory: p.reasonCategory ? String(p.reasonCategory) : undefined,
+              isActive: p.isActive !== false,
+            })).filter((p) => p.id && p.name),
+          );
+        }
+      } catch (err: unknown) {
+        if (isMounted) {
+          setExpenseForPersonsError(
+            err instanceof Error ? err.message : "Failed to load Expenses For options",
+          );
+        }
+      } finally {
+        if (isMounted) setLoadingExpenseForPersons(false);
+      }
     }
 
     loadOptions();
@@ -281,6 +378,39 @@ export function ExpenseClaimDrawer({
       ? staffOptions.find((s) => s.name === resolvedStaffName)
       : null;
     const resolvedTechnicianId = selectedStaff?.id || null;
+
+    let expenseForPersonId: string | null = null;
+    let expenseForPersonName: string | null = null;
+    let expenseForPersonPhone: string | null = null;
+    let expenseForPersonPurpose: string | null = null;
+
+    if (newExpenseFor === "Operations") {
+      if (opsMode === "manual") {
+        const cleanPhone = sanitizePhoneInput(manualPhone);
+        if (!manualPurpose.trim() || !manualName.trim() || !cleanPhone) {
+          toast.error("Please enter Purpose, Name, and Phone Number for manual entry.");
+          return;
+        }
+        if (cleanPhone.length !== 10) {
+          toast.error("Please enter a valid 10-digit Phone Number.");
+          return;
+        }
+        expenseForPersonName = manualName.trim();
+        expenseForPersonPhone = cleanPhone;
+        expenseForPersonPurpose = manualPurpose.trim();
+      } else {
+        if (!selectedOpsPersonId) {
+          toast.error("Please select a person from Expenses For (or choose + Add Manual).");
+          return;
+        }
+        const match = expenseForPersons.find((p) => p.id === selectedOpsPersonId);
+        expenseForPersonId = selectedOpsPersonId;
+        expenseForPersonName = match?.name || selectedOpsPersonName || null;
+        expenseForPersonPhone = match?.phone || null;
+        expenseForPersonPurpose = match?.reasonCategory || null;
+      }
+    }
+
     const resolvedPaidTo = newExpenseFor === "Technician" ? "" : newPaidTo.trim();
     const resolvedPaidBy = paidBy.trim() || loggedInUserName;
 
@@ -297,6 +427,10 @@ export function ExpenseClaimDrawer({
         technician: resolvedStaffName,
         technicianId: resolvedTechnicianId,
         technicianName: resolvedStaffName || null,
+        expenseForPersonId,
+        expenseForPersonName,
+        expenseForPersonPhone,
+        expenseForPersonPurpose,
         description: newDescription,
         paymentMethod: resolvedPaymentMethod,
         paidTo: resolvedPaidTo,
@@ -516,26 +650,175 @@ export function ExpenseClaimDrawer({
                   </Select>
                 </Field>
               ) : (
-                <Field label="Beneficiary Details">
-                  <div className="h-9 flex items-center px-3 rounded-md bg-muted/40 text-xs text-muted-foreground border border-dashed border-border/80">
-                    Billed directly to corporate operations
-                  </div>
+                <Field label="Expenses For" required>
+                  <Popover open={opsPopoverOpen} onOpenChange={setOpsPopoverOpen}>
+                    <PopoverTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        role="combobox"
+                        aria-expanded={opsPopoverOpen}
+                        className="w-full justify-between font-normal bg-background"
+                      >
+                        <span className="truncate">
+                          {opsMode === "manual"
+                            ? manualName.trim()
+                              ? `Manual: ${manualName.trim()}`
+                              : "+ Add Manual (One-time)"
+                            : selectedOpsPersonId
+                              ? (() => {
+                                  const match = expenseForPersons.find(
+                                    (p) => p.id === selectedOpsPersonId,
+                                  );
+                                  const label = match?.name || selectedOpsPersonName || "Selected";
+                                  return match && !match.isActive ? `${label} (Inactive)` : label;
+                                })()
+                              : loadingExpenseForPersons
+                                ? "Loading Expenses For..."
+                                : "Select person or + Add Manual"}
+                        </span>
+                        <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-[320px] p-0" align="start">
+                      <div className="p-2 border-b">
+                        <div className="relative">
+                          <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2" />
+                          <Input
+                            value={opsSearch}
+                            onChange={(e) => setOpsSearch(e.target.value)}
+                            placeholder="Search name, phone, reason..."
+                            className="h-8 pl-8 text-xs"
+                          />
+                        </div>
+                      </div>
+                      <div className="max-h-60 overflow-y-auto p-1">
+                        {/* Pinned Top Action: + Add Manual */}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpsMode("manual");
+                            setSelectedOpsPersonId("");
+                            setSelectedOpsPersonName("");
+                            setOpsPopoverOpen(false);
+                          }}
+                          className={cn(
+                            "w-full flex items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs font-semibold text-primary hover:bg-primary/10 transition-colors cursor-pointer",
+                            opsMode === "manual" && "bg-primary/10",
+                          )}
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          <span>Add Manual</span>
+                        </button>
+                        <div className="my-1 border-t" />
+                        {loadingExpenseForPersons ? (
+                          <div className="flex items-center justify-center gap-2 py-4 text-xs text-muted-foreground">
+                            <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                            <span>Loading...</span>
+                          </div>
+                        ) : expenseForPersonsError ? (
+                          <div className="p-3 text-xs text-destructive text-center">
+                            {expenseForPersonsError}
+                          </div>
+                        ) : (() => {
+                          const q = opsSearch.trim().toLowerCase();
+                          const filtered = expenseForPersons.filter(
+                            (p) =>
+                              p.isActive &&
+                              (!q ||
+                                p.name.toLowerCase().includes(q) ||
+                                (p.phone || "").toLowerCase().includes(q) ||
+                                (p.reasonCategory || "").toLowerCase().includes(q)),
+                          );
+                          if (filtered.length === 0) {
+                            return (
+                              <div className="p-3 text-xs text-muted-foreground text-center">
+                                No matching Expenses For records
+                              </div>
+                            );
+                          }
+                          return filtered.map((p) => (
+                            <button
+                              key={p.id}
+                              type="button"
+                              onClick={() => {
+                                setOpsMode("master");
+                                setSelectedOpsPersonId(p.id);
+                                setSelectedOpsPersonName(p.name);
+                                setOpsPopoverOpen(false);
+                                setOpsSearch("");
+                              }}
+                              className={cn(
+                                "w-full flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-xs hover:bg-muted cursor-pointer",
+                                opsMode === "master" &&
+                                  selectedOpsPersonId === p.id &&
+                                  "bg-muted font-semibold",
+                              )}
+                            >
+                              <div className="min-w-0 space-y-0.5">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="truncate font-medium text-foreground">{p.name}</span>
+                                  {p.reasonCategory && (
+                                    <Badge
+                                      variant="outline"
+                                      className="text-[10px] font-medium px-1.5 py-0 h-4 rounded-full bg-primary/5 text-primary border-primary/25 shrink-0"
+                                    >
+                                      {p.reasonCategory}
+                                    </Badge>
+                                  )}
+                                </div>
+                                {p.phone && (
+                                  <div className="text-[11px] font-mono text-muted-foreground">
+                                    {p.phone}
+                                  </div>
+                                )}
+                              </div>
+                              {opsMode === "master" && selectedOpsPersonId === p.id && (
+                                <Check className="h-3.5 w-3.5 text-primary shrink-0" />
+                              )}
+                            </button>
+                          ));
+                        })()}
+                      </div>
+                    </PopoverContent>
+                  </Popover>
                 </Field>
               )}
             </div>
 
-            <div className={cn("grid gap-3", newExpenseFor === "Technician" ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-2")}>
-              {newExpenseFor !== "Technician" && (
-                <Field label="Paid To (Vendor)">
+            {newExpenseFor === "Operations" && opsMode === "manual" && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-lg border border-dashed border-primary/40 bg-primary/5 p-3">
+                <Field label="Purpose" required>
                   <Input
-                    placeholder="e.g. Local vendor / Shell petrol station"
-                    value={newPaidTo}
-                    onChange={(e) => setNewPaidTo(e.target.value)}
+                    placeholder="e.g. Freight / Repair"
+                    value={manualPurpose}
+                    onChange={(e) => setManualPurpose(e.target.value)}
                     className="bg-background"
                   />
                 </Field>
-              )}
+                <Field label="Name" required>
+                  <Input
+                    placeholder="Person / Vendor name"
+                    value={manualName}
+                    onChange={(e) => setManualName(e.target.value)}
+                    className="bg-background"
+                  />
+                </Field>
+                <Field label="Phone Number" required>
+                  <Input
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={10}
+                    placeholder="10-digit mobile"
+                    value={manualPhone}
+                    onChange={(e) => setManualPhone(sanitizePhoneInput(e.target.value))}
+                    className="bg-background"
+                  />
+                </Field>
+              </div>
+            )}
 
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Field label="Paid By (Logged-in User)">
                 <Input
                   value={paidBy}

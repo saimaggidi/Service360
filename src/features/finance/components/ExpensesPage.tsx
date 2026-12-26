@@ -180,14 +180,18 @@ export function ExpensesPage() {
 
   // Filtering
   const filtered = expenses.filter((row) => {
+    const q = search.trim().toLowerCase();
     const matchesSearch =
-      !search ||
-      row.id.toLowerCase().includes(search.toLowerCase()) ||
-      (row.code && row.code.toLowerCase().includes(search.toLowerCase())) ||
-      row.submittedBy.toLowerCase().includes(search.toLowerCase()) ||
-      (row.technician && row.technician.toLowerCase().includes(search.toLowerCase())) ||
-      (row.paidTo && row.paidTo.toLowerCase().includes(search.toLowerCase())) ||
-      (row.description && row.description.toLowerCase().includes(search.toLowerCase()));
+      !q ||
+      row.id.toLowerCase().includes(q) ||
+      (row.code && row.code.toLowerCase().includes(q)) ||
+      row.submittedBy.toLowerCase().includes(q) ||
+      (row.technician && row.technician.toLowerCase().includes(q)) ||
+      (row.expenseForPersonName && row.expenseForPersonName.toLowerCase().includes(q)) ||
+      (row.expenseForPersonPhone && row.expenseForPersonPhone.toLowerCase().includes(q)) ||
+      (row.expenseForPersonPurpose && row.expenseForPersonPurpose.toLowerCase().includes(q)) ||
+      (row.paidTo && row.paidTo.toLowerCase().includes(q)) ||
+      (row.description && row.description.toLowerCase().includes(q));
 
     const matchesCategory = categoryFilter === "All" || row.category === categoryFilter;
     const matchesExpenseFor = expenseForFilter === "All" || row.expenseFor === expenseForFilter;
@@ -496,6 +500,19 @@ export function ExpensesPage() {
                                 <HardHat className="h-3.5 w-3.5 text-primary" />
                                 {e.technician || "Technician"}
                               </span>
+                            ) : e.expenseFor === "Operations" && e.expenseForPersonName ? (
+                              <div>
+                                <div className="font-semibold text-foreground">
+                                  {e.expenseForPersonName}
+                                </div>
+                                {(e.expenseForPersonPurpose || e.expenseForPersonPhone) && (
+                                  <div className="text-[11px] font-normal text-muted-foreground">
+                                    {[e.expenseForPersonPurpose, e.expenseForPersonPhone]
+                                      .filter(Boolean)
+                                      .join(" · ")}
+                                  </div>
+                                )}
+                              </div>
                             ) : (
                               e.paidTo || "Office Corporate"
                             )}
@@ -647,10 +664,18 @@ export function ExpensesPage() {
                         </div>
                         <div>
                           <span className="text-muted-foreground block text-[10px] uppercase font-bold tracking-wider">
-                            {e.expenseFor === "Technician" ? "Technician" : "Paid To"}
+                            {e.expenseFor === "Technician"
+                              ? "Technician"
+                              : e.expenseFor === "Operations" && e.expenseForPersonName
+                                ? "Expenses For"
+                                : "Paid To"}
                           </span>
                           <span className="font-semibold text-foreground truncate block">
-                            {e.expenseFor === "Technician" ? (e.technician || "—") : (e.paidTo || "Corporate")}
+                            {e.expenseFor === "Technician"
+                              ? e.technician || "—"
+                              : e.expenseFor === "Operations" && e.expenseForPersonName
+                                ? e.expenseForPersonName
+                                : e.paidTo || "Corporate"}
                           </span>
                         </div>
                       </div>

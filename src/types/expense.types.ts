@@ -11,6 +11,10 @@ export interface ExpenseRecord {
   submittedBy: string;
   expenseFor: string;
   technician: string | null;
+  expenseForPersonId?: string | null;
+  expenseForPersonName?: string | null;
+  expenseForPersonPhone?: string | null;
+  expenseForPersonPurpose?: string | null;
   paidTo?: string;
   paymentMethod: string;
   description: string;
@@ -31,6 +35,10 @@ export interface CreateExpenseInput {
   technicianId?: string | null;
   technicianName?: string | null;
   technician?: string | null;
+  expenseForPersonId?: string | null;
+  expenseForPersonName?: string | null;
+  expenseForPersonPhone?: string | null;
+  expenseForPersonPurpose?: string | null;
   paidTo?: string | null;
   paymentMethod: string;
   paymentMode?: string;
@@ -89,6 +97,14 @@ export interface ExpenseApiDto {
   technicianName?: string | null;
   technician_name?: string | null;
   technician?: string | null;
+  expenseForPersonId?: string | null;
+  expense_for_person_id?: string | null;
+  expenseForPersonName?: string | null;
+  expense_for_person_name?: string | null;
+  expenseForPersonPhone?: string | null;
+  expense_for_person_phone?: string | null;
+  expenseForPersonPurpose?: string | null;
+  expense_for_person_purpose?: string | null;
   paidTo?: string | null;
   paid_to?: string | null;
   paymentMethod?: string;
@@ -136,6 +152,22 @@ export function normalizeExpenseRecord(item?: ExpenseApiDto | null): ExpenseReco
     (raw.technicianId || raw.technician_id || raw.technicianName || raw.technician ? "Technician" : "Office")
   );
   const technician = raw.technicianName || raw.technician ? String(raw.technicianName || raw.technician) : null;
+  const expenseForPersonId =
+    raw.expenseForPersonId || raw.expense_for_person_id
+      ? String(raw.expenseForPersonId || raw.expense_for_person_id)
+      : null;
+  const expenseForPersonName =
+    raw.expenseForPersonName || raw.expense_for_person_name
+      ? String(raw.expenseForPersonName || raw.expense_for_person_name)
+      : null;
+  const expenseForPersonPhone =
+    raw.expenseForPersonPhone || raw.expense_for_person_phone
+      ? String(raw.expenseForPersonPhone || raw.expense_for_person_phone)
+      : null;
+  const expenseForPersonPurpose =
+    raw.expenseForPersonPurpose || raw.expense_for_person_purpose
+      ? String(raw.expenseForPersonPurpose || raw.expense_for_person_purpose)
+      : null;
   const paidTo = raw.paidTo ? String(raw.paidTo) : (raw.paid_to ? String(raw.paid_to) : "");
   const paymentMethod = String(raw.paymentMode || raw.paymentMethod || raw.payment_mode || "Cash");
   const description = String(raw.description || raw.remarks || "");
@@ -160,6 +192,10 @@ export function normalizeExpenseRecord(item?: ExpenseApiDto | null): ExpenseReco
     submittedBy,
     expenseFor,
     technician,
+    expenseForPersonId,
+    expenseForPersonName,
+    expenseForPersonPhone,
+    expenseForPersonPurpose,
     paidTo,
     paymentMethod,
     description,

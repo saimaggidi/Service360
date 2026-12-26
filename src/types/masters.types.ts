@@ -31,6 +31,7 @@ export type MasterResourceKey =
   | "quotation-statuses"
   | "sales-statuses"
   | "expense-categories"
+  | "expense-for-persons"
   | "roles"
   | "barcodes";
 

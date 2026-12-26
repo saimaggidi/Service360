@@ -79,6 +79,8 @@ export const MASTER_KEY_TO_RESOURCE: Record<string, MasterResourceKey> = {
   "suppliers": "suppliers",
   "pay-mode": "payment-modes",
   "payment-modes": "payment-modes",
+  "exp-for": "expense-for-persons",
+  "expense-for-persons": "expense-for-persons",
 
   // Simple Master Resources
   "color-master": "colors",
@@ -310,6 +312,8 @@ export function masterRecordToRow(record: MasterRecord, resourceOrKey?: string):
   if (record.mainAreas) meta.mainAreas = record.mainAreas;
   if (record.referencePerson) meta.referencePerson = extractStringValue(record.referencePerson) || record.referencePerson;
   if (record.referencePhone) meta.referencePhone = extractStringValue(record.referencePhone) || record.referencePhone;
+  if (record.phone) meta.phone = extractStringValue(record.phone) || record.phone;
+  if (record.reasonCategory) meta.reasonCategory = extractStringValue(record.reasonCategory) || record.reasonCategory;
 
   // Service Type & Taxes
   if (record.price !== undefined && record.price !== null) meta.price = record.price;
@@ -724,6 +728,17 @@ export function masterRowToApiInput(
         ...basePayload,
         ...(referencePerson ? { referencePerson: String(referencePerson).trim() } : {}),
         ...(referencePhone ? { referencePhone: String(referencePhone).trim() } : {}),
+      };
+      break;
+    }
+
+    case "expense-for-persons": {
+      const phone = meta.phone ?? (row as { phone?: string }).phone;
+      const reasonCategory = meta.reasonCategory ?? (row as { reasonCategory?: string }).reasonCategory;
+      payload = {
+        ...basePayload,
+        phone: phone ? String(phone).trim() : null,
+        reasonCategory: reasonCategory ? String(reasonCategory).trim() : null,
       };
       break;
     }
