@@ -3,6 +3,15 @@
  * Handles epoch seconds, epoch milliseconds, ISO strings, and Date objects safely.
  */
 
+export function isDateOnlyValue(value: unknown): boolean {
+  if (typeof value !== "string") return false;
+  const trimmed = value.trim();
+  return (
+    /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ||
+    /^\d{4}-\d{2}-\d{2}T00:00:00(?:\.000)?Z$/i.test(trimmed)
+  );
+}
+
 export function toSafeDate(value?: number | string | Date | null): Date | null {
   if (value === undefined || value === null || value === "") return null;
   if (value instanceof Date) return isNaN(value.getTime()) ? null : value;
@@ -15,8 +24,11 @@ export function toSafeDate(value?: number | string | Date | null): Date | null {
   }
   if (typeof value === "string") {
     const trimmed = value.trim();
-    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-      const [year, month, day] = trimmed.split("-").map(Number);
+    const dateOnlyMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})(?:T00:00:00(?:\.000)?Z)?$/i);
+    if (dateOnlyMatch) {
+      const year = Number(dateOnlyMatch[1]);
+      const month = Number(dateOnlyMatch[2]);
+      const day = Number(dateOnlyMatch[3]);
       const d = new Date(year, month - 1, day, 12, 0, 0);
       return isNaN(d.getTime()) ? null : d;
     }
@@ -52,8 +64,8 @@ export function formatDisplayDateTime(
   fallback = "—"
 ): string {
   if (value === undefined || value === null || value === "") return fallback;
-  // If string is strictly a date-only format (e.g. "2026-10-19"), avoid timezone offset showing artificial 05:30 am
-  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value.trim())) {
+  // Date-only strings (or UTC midnight ISO strings) have no real clock time; avoid artificial 05:30 am in IST
+  if (isDateOnlyValue(value)) {
     return formatDisplayDate(value, undefined, fallback);
   }
   const d = toSafeDate(value);
@@ -66,6 +78,35 @@ export function formatDisplayDateTime(
     minute: "2-digit",
     hour12: true,
   });
+}
+
+/**
+ * Format date and optional time into separate strings for stacked table cells.
+ * Returns `time: null` for date-only values so UTC midnight never renders as 05:30 am.
+ */
+export function formatDateTimeParts(
+  value?: number | string | Date | null,
+  fallback = "—"
+): { date: string; time: string | null } {
+  if (value === undefined || value === null || value === "") {
+    return { date: fallback, time: null };
+  }
+  const d = toSafeDate(value);
+  if (!d) return { date: String(value), time: null };
+  const date = d.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+  if (isDateOnlyValue(value)) {
+    return { date, time: null };
+  }
+  const time = d.toLocaleTimeString("en-IN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  });
+  return { date, time };
 }
 
 /**

@@ -763,7 +763,7 @@ export function NewServicePage() {
       }
 
       toast.success(`Service request ${res.requestNumber} scheduled successfully!`);
-      router.navigate({ to: "/services" });
+      router.navigate({ to: "/services", search: { tab: "assigned" } as never });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       toast.error(`Failed to schedule service request: ${msg}`);

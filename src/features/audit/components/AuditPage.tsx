@@ -39,6 +39,7 @@ import {
   ShieldAlert,
   UserRound,
 } from "lucide-react";
+import { formatDisplayDateTime } from "@/lib/date-utils";
 import { useAudit } from "../hooks/useAudit";
 import type { AuditLogDto } from "../services/audit.service";
 import { EntityAuditDialog } from "./EntityAuditDialog";
@@ -148,14 +149,7 @@ function formatDiffValue(val: unknown, key = ""): string {
   if (typeof val === "string") {
     if (UUID_PATTERN.test(val.trim())) return "—";
     if (/(date|at|time)$/i.test(key) && !Number.isNaN(Date.parse(val))) {
-      return new Date(val).toLocaleString("en-IN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: true,
-      });
+      return formatDisplayDateTime(val);
     }
     return val;
   }

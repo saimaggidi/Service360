@@ -476,7 +476,7 @@ export function NewCustomerServicePage() {
       }
 
       toast.success(`Service request ${res.requestNumber} created successfully!`);
-      router.navigate({ to: "/customers/$id", params: { id: customer.id } });
+      router.navigate({ to: "/services", search: { tab: "assigned" } as never });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       toast.error(`Failed to create service request: ${msg}`);
