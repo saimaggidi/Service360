@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { cn } from "@/lib/utils";
 import { AppShell } from "@/components/app-shell";
 import { StatCard, StatusBadge } from "@/components/data-primitives";
 import {
@@ -40,6 +41,16 @@ import {
 } from "lucide-react";
 import { useAudit } from "../hooks/useAudit";
 import type { AuditLogDto } from "../services/audit.service";
+import { EntityAuditDialog } from "./EntityAuditDialog";
+
+const INVOICE_ENTITY_TYPES = new Set([
+  "invoice",
+  "sales_order",
+  "service_invoice",
+  "purchase_order",
+  "credit_note",
+  "expense",
+]);
 
 function getEpochRange(preset: string, startDate: string, endDate: string) {
   const now = new Date();
@@ -84,6 +95,43 @@ function formatTimestamp(epochSeconds: number): string {
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+const FIELD_LABEL_OVERRIDES: Record<string, string> = {
+  sparePartName: "Spare Part",
+  staffName: "Staff Member",
+  technicianName: "Technician",
+  assignedAgent: "Assigned Agent",
+  productName: "Product",
+  customerName: "Customer",
+  supplierName: "Supplier",
+  roleName: "Security Role",
+  paymentMode: "Payment Mode",
+  taxName: "Tax",
+  brandName: "Brand",
+  categoryName: "Category",
+  unitName: "Unit",
+  locationName: "Location",
+  referralName: "Referral",
+  serviceType: "Service Type",
+  serviceRequests: "Service Requests",
+  invoices: "Invoices",
+  salesOrders: "Sales Orders",
+  productNames: "Products",
+  sparePartNames: "Spare Parts",
+  staffNames: "Staff Members",
+  leads: "Leads",
+  customers: "Customers",
+};
+
+function humanizeFieldKey(key: string): string {
+  if (FIELD_LABEL_OVERRIDES[key]) return FIELD_LABEL_OVERRIDES[key];
+  return key
+    .replace(/_/g, " ")
+    .replace(/([A-Z])/g, " $1")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^./, (s) => s.toUpperCase());
+}
+
 function formatDiffValue(val: unknown, key = ""): string {
   if (val === undefined || val === null || val === "") return "—";
   if (typeof val === "number") {
@@ -113,20 +161,28 @@ function formatDiffValue(val: unknown, key = ""): string {
   }
   if (Array.isArray(val)) {
     if (val.length === 0) return "None";
-    return val
+    const formatted = val
       .map((item) => {
+        if (typeof item === "string" && UUID_PATTERN.test(item.trim())) return null;
         if (!item || typeof item !== "object") return String(item);
         const obj = item as Record<string, unknown>;
         const label =
           (typeof obj.itemName === "string" && obj.itemName) ||
           (typeof obj.productName === "string" && obj.productName) ||
+          (typeof obj.sparePartName === "string" && obj.sparePartName) ||
           (typeof obj.name === "string" && obj.name) ||
           (typeof obj.sku === "string" && obj.sku) ||
+          (typeof obj.paymentMode === "string" && obj.paymentMode) ||
+          (typeof obj.metricLabel === "string" && obj.metricLabel) ||
           "Item";
         const qty = obj.quantity ?? obj.qty;
-        return qty !== undefined ? `${label} (Qty: ${String(qty)})` : label;
+        const amount = obj.amount ?? obj.totalAmount ?? obj.lineTotal;
+        if (qty !== undefined) return `${label} (Qty: ${String(qty)})`;
+        if (amount !== undefined) return `${label}: ₹${String(amount)}`;
+        return label;
       })
-      .join(", ");
+      .filter((v): v is string => Boolean(v));
+    return formatted.length > 0 ? formatted.join(", ") : "—";
   }
   if (typeof val === "object") {
     const obj = val as Record<string, unknown>;
@@ -135,7 +191,15 @@ function formatDiffValue(val: unknown, key = ""): string {
       (typeof obj.itemName === "string" && obj.itemName) ||
       (typeof obj.code === "string" && obj.code);
     if (label) return label;
-    return "Updated details";
+    const summary = Object.entries(obj)
+      .filter(([k, v]) => !/(Ids?|_(id|ids))$/.test(k) && v !== null && v !== undefined && v !== "")
+      .map(([k, v]) => {
+        const formatted = formatDiffValue(v, k);
+        return formatted === "—" ? null : `${humanizeFieldKey(k)}: ${formatted}`;
+      })
+      .filter(Boolean)
+      .slice(0, 6);
+    return summary.length > 0 ? summary.join(", ") : "—";
   }
   return String(val);
 }
@@ -144,11 +208,11 @@ function getDeltaRows(entry: AuditLogDto) {
   const oldObj = entry.oldValue && typeof entry.oldValue === "object" ? entry.oldValue : {};
   const newObj = entry.newValue && typeof entry.newValue === "object" ? entry.newValue : {};
   const keys = Array.from(new Set([...Object.keys(oldObj), ...Object.keys(newObj)])).filter(
-    (key) => !/Id$/i.test(key) && key !== "id" && key !== "receiptAttached",
+    (key) => !/(Ids?|_(id|ids))$/.test(key) && key !== "id" && key !== "receiptAttached",
   );
   return keys
     .map((key) => ({
-      field: key.replace(/([A-Z])/g, " $1").replace(/^./, (s) => s.toUpperCase()),
+      field: humanizeFieldKey(key),
       oldValue: formatDiffValue(oldObj[key], key),
       newValue: formatDiffValue(newObj[key], key),
     }))
@@ -166,6 +230,7 @@ export function AuditPage() {
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
   const [showFilters, setShowFilters] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState<AuditLogDto | null>(null);
   const [showRawJson, setShowRawJson] = useState(false);
@@ -178,7 +243,7 @@ export function AuditPage() {
   const { items, overview, options, totalElements, totalPages, loading, error, refetch } =
     useAudit({
       page,
-      limit: 25,
+      limit: pageSize,
       search: q.trim() || undefined,
       module: moduleFilter,
       action: actionFilter,
@@ -293,6 +358,17 @@ export function AuditPage() {
     endDate,
     options.actors,
   ]);
+
+  const dedupedItems = useMemo(() => {
+    const seen = new Set<string>();
+    return items.filter((evt) => {
+      const bucket = Math.floor((evt.createdDate || 0) / 10);
+      const key = `${evt.module}|${evt.action}|${evt.entityLabel || evt.entityId}|${bucket}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [items]);
 
   const deltaRows = selectedEvent ? getDeltaRows(selectedEvent) : [];
 
@@ -568,7 +644,7 @@ export function AuditPage() {
           </Card>
         ) : (
           <>
-            {items.map((evt) => (
+            {dedupedItems.map((evt) => (
               <Card
                 key={evt.id}
                 className="transition-colors hover:bg-muted/20 cursor-pointer"
@@ -633,11 +709,32 @@ export function AuditPage() {
               </Card>
             ))}
 
-            {totalPages > 1 && (
-              <div className="flex items-center justify-between pt-2 text-xs text-muted-foreground">
-                <span>
-                  Page {page} of {totalPages} ({totalElements} events)
-                </span>
+            {totalElements > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 text-xs text-muted-foreground">
+                <div className="flex items-center gap-3">
+                  <span>
+                    Page {page} of {totalPages} ({totalElements} events)
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <span>Rows:</span>
+                    <Select
+                      value={String(pageSize)}
+                      onValueChange={(v) => {
+                        setPageSize(Number(v));
+                        setPage(1);
+                      }}
+                    >
+                      <SelectTrigger className="h-8 w-[72px] bg-background text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="25">25</SelectItem>
+                        <SelectItem value="50">50</SelectItem>
+                        <SelectItem value="100">100</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
                 <div className="flex gap-2">
                   <Button
                     variant="outline"
@@ -662,7 +759,18 @@ export function AuditPage() {
         )}
       </div>
 
-      <Dialog open={!!selectedEvent} onOpenChange={(o) => !o && setSelectedEvent(null)}>
+      <EntityAuditDialog
+        open={!!selectedEvent && INVOICE_ENTITY_TYPES.has(selectedEvent.entityType)}
+        onOpenChange={(o) => !o && setSelectedEvent(null)}
+        entityType={selectedEvent?.entityType || ""}
+        entityId={selectedEvent?.entityLabel || selectedEvent?.entityId || ""}
+        entityLabel={selectedEvent?.entityLabel || selectedEvent?.entityId || undefined}
+      />
+
+      <Dialog
+        open={!!selectedEvent && !INVOICE_ENTITY_TYPES.has(selectedEvent.entityType)}
+        onOpenChange={(o) => !o && setSelectedEvent(null)}
+      >
         <DialogContent className="sm:max-w-2xl max-h-[88dvh] flex flex-col overflow-hidden">
           <DialogHeader>
             <DialogTitle className="flex flex-wrap items-center gap-2">
@@ -730,16 +838,41 @@ export function AuditPage() {
                     <thead className="bg-muted/50 border-b">
                       <tr>
                         <th className="p-2 font-semibold">Field</th>
-                        <th className="p-2 font-semibold">New Value</th>
+                        {(selectedEvent.action === "Updated" || selectedEvent.action === "Edited") && (
+                          <th className="p-2 font-semibold">Previous Value</th>
+                        )}
+                        <th className="p-2 font-semibold">
+                          {selectedEvent.action === "Updated" || selectedEvent.action === "Edited"
+                            ? "New Value"
+                            : "Value"}
+                        </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y">
-                      {deltaRows.map((row) => (
-                        <tr key={row.field}>
-                          <td className="p-2 font-medium">{row.field}</td>
-                          <td className="p-2 font-mono text-foreground">{row.newValue}</td>
-                        </tr>
-                      ))}
+                      {deltaRows.map((row) => {
+                        const isEdit =
+                          selectedEvent.action === "Updated" || selectedEvent.action === "Edited";
+                        const changed = isEdit && row.oldValue !== "—" && row.oldValue !== row.newValue;
+                        return (
+                          <tr
+                            key={row.field}
+                            className={cn(changed && "bg-amber-50/70 dark:bg-amber-950/20")}
+                          >
+                            <td className="p-2 font-medium">{row.field}</td>
+                            {isEdit && (
+                              <td className="p-2 font-mono text-muted-foreground">{row.oldValue}</td>
+                            )}
+                            <td
+                              className={cn(
+                                "p-2 font-mono",
+                                changed ? "font-semibold text-primary" : "text-foreground",
+                              )}
+                            >
+                              {row.newValue}
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>

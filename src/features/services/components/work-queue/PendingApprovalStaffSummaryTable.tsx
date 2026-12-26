@@ -1,4 +1,5 @@
 import { Fragment, useMemo, useState } from "react";
+import { hasPermission } from "@/lib/permissions";
 import {
   CheckCircle2,
   ChevronDown,
@@ -424,6 +425,7 @@ export function PendingApprovalStaffSummaryTable({
                                       >
                                         <div className="inline-flex items-center gap-1">
                                           {canSettleOrReopen &&
+                                            hasPermission("services:approve") &&
                                             item.approvalStatus !== "approved" && (
                                               <Button
                                                 type="button"

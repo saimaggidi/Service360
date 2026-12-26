@@ -1,4 +1,5 @@
 import { useRouter, useParams, Link } from "@tanstack/react-router";
+import { hasPermission } from "@/lib/permissions";
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { AppShell } from "@/components/app-shell";
 import { BackButton } from "@/components/shared";
@@ -836,14 +837,16 @@ export function SupplierDetailPage() {
                   Clear Payables (₹{dueAmount.toLocaleString("en-IN")})
                 </Button>
               )}
-              <Button
-                size="sm"
-                className="gap-1.5 font-bold bg-primary text-white hover:bg-primary/95 cursor-pointer shadow-xs"
-                onClick={() => setIsEditDrawerOpen(true)}
-              >
-                <Edit3 className="mr-1.5 h-4 w-4" />
-                Edit Profile
-              </Button>
+              {hasPermission("purchase:edit") && (
+                <Button
+                  size="sm"
+                  className="gap-1.5 font-bold bg-primary text-white hover:bg-primary/95 cursor-pointer shadow-xs"
+                  onClick={() => setIsEditDrawerOpen(true)}
+                >
+                  <Edit3 className="mr-1.5 h-4 w-4" />
+                  Edit Profile
+                </Button>
+              )}
             </div>
           </div>
         </CardContent>

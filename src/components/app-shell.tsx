@@ -32,7 +32,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { getActiveUser, hasPermission, type PermissionKey } from "@/lib/permissions";
+import { getActiveUser, hasPermission, isAdministrator, type PermissionKey } from "@/lib/permissions";
+import { canAccessRoute } from "@/lib/route-permissions";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -156,6 +157,9 @@ function AppSidebar({ badges }: { badges: NavBadgeMap }) {
       <SidebarContent>
         {ERP_NAV_SECTIONS.map((section) => {
           const permittedItems = section.items.filter((item) => {
+            if (item.anyPermissions && item.anyPermissions.length > 0) {
+              return item.anyPermissions.some((p) => hasPermission(p));
+            }
             if (!item.permission) return true;
             return hasPermission(item.permission as PermissionKey);
           });
@@ -237,7 +241,9 @@ function AppSidebar({ badges }: { badges: NavBadgeMap }) {
             (section) =>
               section.items.filter(
                 (item) =>
-                  (!item.permission || hasPermission(item.permission as PermissionKey)) &&
+                  (item.anyPermissions && item.anyPermissions.length > 0
+                    ? item.anyPermissions.some((p) => hasPermission(p))
+                    : !item.permission || hasPermission(item.permission as PermissionKey)) &&
                   (item.title.toLowerCase().includes(normalizedQuery) ||
                     section.label.toLowerCase().includes(normalizedQuery)),
               ).length === 0,
@@ -307,6 +313,7 @@ export function AppShell({
 }) {
   const router = useRouter();
   const currentPathname = useRouterState({ select: (s) => s.location.pathname });
+  const currentSearch = useRouterState({ select: (s) => s.location.searchStr || "" });
   const [currentUser, setCurrentUser] = useState(() => getActiveUser());
   const [isAuthChecking, setIsAuthChecking] = useState(true);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -347,8 +354,24 @@ export function AppShell({
       router.navigate({ to: "/login" });
     } else {
       setIsAuthChecking(false);
+      void authService.refreshSession();
     }
   }, [router]);
+
+  useEffect(() => {
+    if (isAuthChecking) return;
+    const handleFocusRefresh = () => {
+      if (document.visibilityState === "visible") {
+        void authService.refreshSession();
+      }
+    };
+    window.addEventListener("focus", handleFocusRefresh);
+    document.addEventListener("visibilitychange", handleFocusRefresh);
+    return () => {
+      window.removeEventListener("focus", handleFocusRefresh);
+      document.removeEventListener("visibilitychange", handleFocusRefresh);
+    };
+  }, [isAuthChecking]);
 
   useEffect(() => {
     const handleUpdate = () => {
@@ -426,7 +449,7 @@ export function AppShell({
                   !isAuthChecking &&
                   (hasPermission("notifications:view") ||
                     hasPermission("staff:view") ||
-                    hasPermission("staff:manage"))
+                    hasPermission("staff:edit"))
                 }
               />
               <DropdownMenu>
@@ -521,7 +544,22 @@ export function AppShell({
           )}
 
           <main className="flex-1 px-4 pt-5 sm:px-6 sm:pt-6 pb-[calc(9.5rem+env(safe-area-inset-bottom,0px))] lg:pb-8">
-            {children}
+            {isAdministrator() || canAccessRoute(currentPathname, hasPermission, currentSearch) ? (
+              children
+            ) : (
+              <div className="mx-auto max-w-md rounded-xl border bg-card p-8 text-center shadow-sm mt-10 space-y-3">
+                <div className="text-lg font-bold text-destructive">Access Restricted</div>
+                <p className="text-xs text-muted-foreground">
+                  Your role does not have permission to view this page. Contact your administrator if you need access.
+                </p>
+                <Link
+                  to="/dashboard"
+                  className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
+                >
+                  Back to Dashboard
+                </Link>
+              </div>
+            )}
           </main>
         </SidebarInset>
         <MobileBottomNav badges={badges} />

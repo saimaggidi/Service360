@@ -154,13 +154,14 @@ export interface CatalogViewDrawerProps {
   type: "product" | "spare" | "pricing";
   item: CatalogViewItem | null;
   onClose: () => void;
-  onEdit: (item: CatalogViewItem) => void;
+  onEdit?: (item: CatalogViewItem) => void;
   onDuplicate?: (item: CatalogViewItem) => void;
   onAdjustStock?: (
     updatedItem: CatalogViewItem,
     adjustment: StockAdjustmentRecord
   ) => void;
   getAuditHistory?: (id: string) => Promise<MasterAuditRecord[]>;
+  showCostPrice?: boolean;
 }
 
 export function CatalogViewDrawer({
@@ -172,6 +173,7 @@ export function CatalogViewDrawer({
   onDuplicate,
   onAdjustStock,
   getAuditHistory,
+  showCostPrice = true,
 }: CatalogViewDrawerProps) {
   const { colors } = useMasterOptions(["colors"], open);
   const [auditLogs, setAuditLogs] = useState<MasterAuditRecord[]>([]);
@@ -312,9 +314,11 @@ export function CatalogViewDrawer({
             <ArrowLeft className="h-4 w-4" /> Back to List
           </button>
           <div className="flex items-center gap-2 shrink-0">
-            <Button size="sm" onClick={() => onEdit(item)}>
-              <Pencil className="h-3.5 w-3.5" /> Edit
-            </Button>
+            {onEdit && (
+              <Button size="sm" onClick={() => onEdit(item)}>
+                <Pencil className="h-3.5 w-3.5" /> Edit
+              </Button>
+            )}
           </div>
         </div>
 
@@ -480,7 +484,7 @@ export function CatalogViewDrawer({
                         ["Barcode", item.barcode || "—"],
                         ["MRP", formatMoney(item.mrp)],
                         ["Selling Price", formatMoney(item.price ?? item.sellPrice)],
-                        ["Cost", formatMoney(item.cost)],
+                        ...(showCostPrice ? ([["Cost", formatMoney(item.cost)]] as [string, string][]) : []),
                         [
                           "Tax",
                           item.tax || (item.taxRate ? `${item.taxRate}%` : "—"),
@@ -567,13 +571,17 @@ export function CatalogViewDrawer({
                         ["Barcode", item.barcode || "—"],
                         ["MRP", formatMoney(item.mrp)],
                         ["Selling Price", formatMoney(item.price ?? item.sellPrice)],
-                        ["Cost Price", formatMoney(item.cost)],
-                        [
-                          "Estimated Margin",
-                          Number(item.price || 0) > 0 && Number(item.cost || 0) > 0
-                            ? formatMoney(Number(item.price) - Number(item.cost))
-                            : "—",
-                        ],
+                        ...(showCostPrice
+                          ? ([
+                              ["Cost Price", formatMoney(item.cost)],
+                              [
+                                "Estimated Margin",
+                                Number(item.price || 0) > 0 && Number(item.cost || 0) > 0
+                                  ? formatMoney(Number(item.price) - Number(item.cost))
+                                  : "—",
+                              ],
+                            ] as [string, string][])
+                          : []),
                         [
                           "Tax Slab",
                           item.tax || (item.taxRate ? `${item.taxRate}%` : "—"),
@@ -808,7 +816,7 @@ export function CatalogViewDrawer({
                         <span className="font-medium text-foreground">{item.renewalMonths} months ({item.renewalType || "Recurring"})</span>
                       </div>
                     ) : null}
-                    {Number(item.cost || 0) > 0 && (
+                    {showCostPrice && Number(item.cost || 0) > 0 && (
                       <div className="flex items-center justify-between last:border-0 pb-1">
                         <span className="text-muted-foreground font-medium">Total Inventory Valuation</span>
                         <span className="font-bold tabular-nums text-foreground">{formatMoney(Number(item.totalStock ?? item.stock ?? 0) * Number(item.cost))}</span>

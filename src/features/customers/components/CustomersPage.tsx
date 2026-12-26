@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { hasPermission } from "@/lib/permissions";
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { AppShell } from "@/components/app-shell";
 import { PaginationBar, StatCard, StatusBadge, type StatusTone } from "@/components/data-primitives";
@@ -449,12 +450,14 @@ export function CustomersPage() {
             Refresh
           </Button>
 
-          <Button size="sm" asChild>
-            <Link to="/customers/new">
-              <Plus className="h-4 w-4 mr-1" />
-              Add Customer
-            </Link>
-          </Button>
+          {hasPermission("customers:create") && (
+            <Button size="sm" asChild>
+              <Link to="/customers/new">
+                <Plus className="h-4 w-4 mr-1" />
+                Add Customer
+              </Link>
+            </Button>
+          )}
         </div>
       </div>
 

@@ -34,7 +34,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { customerServiceRequestService } from "@/features/customers/services/customer-service-request.service";
 import { staffService } from "@/features/staff/services/staff.service";
-import { getActiveUser } from "@/lib/permissions";
+import { getActiveUser, hasPermission } from "@/lib/permissions";
 import { ServiceCompletionClosureModal } from "./ServiceCompletionClosureModal";
 import { CompletedServiceDetailsModal } from "./CompletedServiceDetailsModal";
 import { useServiceWorkQueue } from "../hooks/useServiceWorkQueue";
@@ -167,7 +167,7 @@ export function ServicesPage() {
   // Work-Queue State & Modals
   const wq = useServiceWorkQueue();
   const activeUser = getActiveUser();
-  const canSettleOrReopen = canSettleOrReopenRole(activeUser?.role);
+  const canSettleOrReopen = hasPermission("services:approve");
   const [approvalTarget, setApprovalTarget] = useState<WorkQueueItemDto | null>(null);
   const [bulkSettleTarget, setBulkSettleTarget] = useState<{
     techName: string;

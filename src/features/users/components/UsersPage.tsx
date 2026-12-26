@@ -35,7 +35,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { hasPermission } from "@/lib/permissions";
+import { hasPermission, getActiveUser } from "@/lib/permissions";
+import { authService } from "@/features/auth/services/auth.service";
 import { usersService, type ApiUserDto } from "../services/users.service";
 import {
   securityRolesService,
@@ -105,7 +106,8 @@ function mapApiUser(u: ApiUserDto): UserRow {
 }
 
 export function UsersPage() {
-  const canManageUsers = hasPermission("users:manage");
+  const canCreateUsers = hasPermission("users:create");
+  const canEditUsers = hasPermission("users:edit");
   const canManageRoles = hasPermission("roles:manage");
   const [users, setUsers] = useState<UserRow[]>([]);
   const [roles, setRoles] = useState<SecurityRoleItem[]>([]);
@@ -141,6 +143,7 @@ export function UsersPage() {
   const [statusFilter, setStatusFilter] = useState("All");
   const [showFilters, setShowFilters] = useState(false);
   const [permSearch, setPermSearch] = useState("");
+  const [globalEditEnabled, setGlobalEditEnabled] = useState(true);
 
   const activeFilterChips = useMemo<ActiveFilterChipItem[]>(() => {
     const chips: ActiveFilterChipItem[] = [];
@@ -274,9 +277,12 @@ export function UsersPage() {
     toast.success("User profile updated successfully");
   };
 
-  // Delete User
+  // Delete User (revokes ERP Portal role while keeping Staff Portal access active for linked staff)
   const handleDeleteUser = async (user: UserRow) => {
-    if (!confirm(`Are you sure you want to delete user ${user.name}?`)) return;
+    const promptMsg = user.staffCode
+      ? `Revoke ERP / Admin Portal access for ${user.name}? Their Staff Portal login will remain active.`
+      : `Are you sure you want to delete user ${user.name}?`;
+    if (!confirm(promptMsg)) return;
     try {
       await usersService.remove(user.id);
       setUsers((prev) => prev.filter((u) => u.id !== user.id));
@@ -285,7 +291,11 @@ export function UsersPage() {
           r.id === user.securityRoleId ? { ...r, userCount: Math.max(0, r.userCount - 1) } : r
         )
       );
-      toast.success(`User ${user.name} has been deleted`);
+      toast.success(
+        user.staffCode
+          ? `ERP Portal access revoked for ${user.name} (Staff Portal login remains active)`
+          : `User ${user.name} has been deleted`,
+      );
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Failed to delete user");
     }
@@ -295,20 +305,45 @@ export function UsersPage() {
   const handleOpenPermissions = (role: SecurityRoleItem) => {
     setSelectedRoleForPermissions(role);
     setTempPermissions([...role.permissions]);
+    const hasAnyEditOrAudit = role.permissions.some(
+      (code) => code.endsWith(":edit") || code === "audit:view",
+    );
+    setGlobalEditEnabled(hasAnyEditOrAudit);
   };
 
   const handleTogglePermission = (permCode: string) => {
     setTempPermissions((prev) => {
       if (!prev) return prev;
-      return prev.includes(permCode) ? prev.filter((p) => p !== permCode) : [...prev, permCode];
+      const isCurrentlyOn = prev.includes(permCode);
+      const [prefix, action] = permCode.split(":");
+
+      if (isCurrentlyOn) {
+        // Turning OFF `<module>:view` also disables dependent `<module>:*` action permissions
+        if (action === "view" && prefix) {
+          return prev.filter((p) => !p.startsWith(`${prefix}:`));
+        }
+        return prev.filter((p) => p !== permCode);
+      }
+
+      // Turning ON any action permission automatically enables `<module>:view` if present in catalog
+      const next = new Set([...prev, permCode]);
+      if (prefix && action && action !== "view") {
+        const viewCode = `${prefix}:view`;
+        if (catalog.some((c) => c.code === viewCode)) {
+          next.add(viewCode);
+        }
+      }
+      return Array.from(next);
     });
   };
 
   const handleToggleModulePermissions = (items: PermissionCatalogItem[]) => {
     setTempPermissions((prev) => {
       if (!prev) return prev;
-      const codes = items.map((i) => i.code);
-      const allActive = codes.every((c) => prev.includes(c));
+      const codes = items
+        .filter((i) => globalEditEnabled || (!i.code.endsWith(":edit") && i.code !== "audit:view"))
+        .map((i) => i.code);
+      const allActive = codes.length > 0 && codes.every((c) => prev.includes(c));
       if (allActive) {
         return prev.filter((c) => !codes.includes(c));
       }
@@ -325,6 +360,9 @@ export function UsersPage() {
         tempPermissions
       );
       setRoles((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+      if (getActiveUser().securityRole?.id === updated.id) {
+        await authService.refreshSession(true);
+      }
       toast.success(`Permissions matrix updated for ${selectedRoleForPermissions.name}`);
       setSelectedRoleForPermissions(null);
       setTempPermissions(null);
@@ -376,7 +414,7 @@ export function UsersPage() {
       title="Users & Roles"
       actions={
         <div className="flex items-center gap-2">
-          {activeTab === "users" && canManageUsers && (
+          {activeTab === "users" && canCreateUsers && (
             <Button size="sm" onClick={() => setIsAddingUser(true)} className="cursor-pointer">
               <Plus className="h-4 w-4 mr-1.5" />
               Add User
@@ -528,7 +566,7 @@ export function UsersPage() {
                   key: "action",
                   header: "Action",
                   cell: (row: UserRow) => {
-                    if (!canManageUsers) {
+                    if (!canEditUsers) {
                       return <span className="text-xs text-muted-foreground">—</span>;
                     }
                     const isAdminUser =
@@ -749,23 +787,56 @@ export function UsersPage() {
                   . Toggle switches below to restrict or expand micro-level module and action access.
                 </p>
 
+                <div className="flex items-center justify-between rounded-lg border border-border/80 bg-card p-3.5 shadow-2xs">
+                  <div className="space-y-0.5 pr-4">
+                    <div className="text-sm font-semibold text-foreground">
+                      Global Edit Access
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                      When off, all module Edit permissions and Audit Trail access are disabled for this role. Turn on to configure Edit &amp; Audit access per module.
+                    </div>
+                  </div>
+                  <Switch
+                    checked={globalEditEnabled}
+                    onCheckedChange={(checked) => {
+                      setGlobalEditEnabled(checked);
+                      if (!checked) {
+                        setTempPermissions((prev) =>
+                          prev
+                            ? prev.filter((code) => !code.endsWith(":edit") && code !== "audit:view")
+                            : prev,
+                        );
+                      }
+                    }}
+                  />
+                </div>
+
                 <Input
                   value={permSearch}
                   onChange={(e) => setPermSearch(e.target.value)}
-                  placeholder="Search permissions (e.g. notification, billing, staff)..."
+                  placeholder="Search permissions (e.g. payments, leads, service, billing)..."
                   className="h-9 bg-background text-xs"
                 />
 
-                {MODULE_META.map((mod) => {
+                {[
+                  ...MODULE_META,
+                  ...(catalog.some((c) => !MODULE_META.some((m) => m.key === c.module))
+                    ? [{ key: "__other__", label: "Other Permissions", dotClass: "bg-slate-400" }]
+                    : []),
+                ].map((mod) => {
                   const q = permSearch.trim().toLowerCase();
-                  const items = catalog.filter(
-                    (c) =>
-                      c.module === mod.key &&
-                      (!q ||
-                        c.name.toLowerCase().includes(q) ||
-                        c.code.toLowerCase().includes(q) ||
-                        (c.description || "").toLowerCase().includes(q)),
-                  );
+                  const items = catalog
+                    .filter(
+                      (c) =>
+                        (mod.key === "__other__"
+                          ? !MODULE_META.some((m) => m.key === c.module)
+                          : c.module === mod.key) &&
+                        (!q ||
+                          c.name.toLowerCase().includes(q) ||
+                          c.code.toLowerCase().includes(q) ||
+                          (c.description || "").toLowerCase().includes(q)),
+                    )
+                    .sort((a, b) => a.code.localeCompare(b.code));
                   if (items.length === 0) return null;
                   const allSelected = items.every((i) => tempPermissions.includes(i.code));
 
@@ -787,14 +858,29 @@ export function UsersPage() {
                       <Card className="divide-y border-border/70 overflow-hidden shadow-2xs">
                         {items.map((p) => {
                           const isActive = tempPermissions.includes(p.code);
+                          const isEditOrAudit = p.code.endsWith(":edit") || p.code === "audit:view";
+                          const disabledByGlobal = isEditOrAudit && !globalEditEnabled;
+                          const resourceLabel = p.code.split(":")[0]?.replace(/_/g, " ") || "";
                           return (
                             <div
                               key={p.code}
-                              className="flex items-center justify-between p-3.5 bg-card hover:bg-muted/10 transition-colors"
+                              className={`flex items-center justify-between p-3.5 bg-card transition-colors ${
+                                disabledByGlobal ? "opacity-50" : "hover:bg-muted/10"
+                              }`}
                             >
                               <div className="space-y-0.5 max-w-[80%]">
-                                <div className="text-sm font-semibold text-foreground">
-                                  {p.name}
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <div className="text-sm font-semibold text-foreground">
+                                    {p.name}
+                                  </div>
+                                  {resourceLabel && (
+                                    <Badge
+                                      variant="outline"
+                                      className="text-[10px] font-medium capitalize px-1.5 py-0 h-4 text-muted-foreground"
+                                    >
+                                      {resourceLabel}
+                                    </Badge>
+                                  )}
                                 </div>
                                 {p.description && (
                                   <div className="text-xs text-muted-foreground leading-relaxed">
@@ -804,6 +890,7 @@ export function UsersPage() {
                               </div>
                               <Switch
                                 checked={isActive}
+                                disabled={disabledByGlobal}
                                 onCheckedChange={() => handleTogglePermission(p.code)}
                               />
                             </div>

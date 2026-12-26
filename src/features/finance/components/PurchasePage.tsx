@@ -311,7 +311,7 @@ export function PurchasePage() {
             size="sm"
             className="cursor-pointer"
             onClick={() => {
-              if (checkAccess("purchase:manage", "raise purchase orders")) {
+              if (checkAccess("purchase:create", "raise purchase orders")) {
                 router.navigate({ to: "/purchase/new" });
               }
             }}

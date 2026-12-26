@@ -1,4 +1,5 @@
 import { Link, useLoaderData, useParams } from "@tanstack/react-router";
+import { hasPermission } from "@/lib/permissions";
 import { useState, useEffect, useMemo } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
@@ -545,25 +546,27 @@ export function InvoiceDetailPage() {
               Print
             </Button>
 
-            <Button
-              variant={order.status === "Completed" ? "outline" : "default"}
-              size="sm"
-              asChild
-              className="gap-1.5 cursor-pointer text-xs font-semibold"
-            >
-              <Link
-                to="/billing/new"
-                search={{
-                  id: order.id,
-                  editId: order.id,
-                }}
+            {(hasPermission("billing:edit") || hasPermission("sales:edit")) && (
+              <Button
+                variant={order.status === "Completed" ? "outline" : "default"}
+                size="sm"
+                asChild
+                className="gap-1.5 cursor-pointer text-xs font-semibold"
               >
-                <Pencil className="h-4 w-4" />
-                Edit Invoice
-              </Link>
-            </Button>
+                <Link
+                  to="/billing/new"
+                  search={{
+                    id: order.id,
+                    editId: order.id,
+                  }}
+                >
+                  <Pencil className="h-4 w-4" />
+                  Edit Invoice
+                </Link>
+              </Button>
+            )}
 
-            {order.status === "Completed" && (
+            {order.status === "Completed" && (hasPermission("billing:edit") || hasPermission("sales:edit")) && (
               <Button
                 variant="default"
                 size="sm"
@@ -900,7 +903,7 @@ export function InvoiceDetailPage() {
               <SalesInvoiceDocumentCard order={order} branding={branding} />
             )}
 
-            {order.status === "Completed" && (
+            {order.status === "Completed" && (hasPermission("billing:edit") || hasPermission("sales:edit")) && (
               <div className="border border-dashed rounded-xl p-4 text-center space-y-1 text-muted-foreground no-print bg-muted/10">
                 <p className="text-xs font-medium">No product returns processed for this sales invoice.</p>
                 <p className="text-[11px] text-muted-foreground/80">

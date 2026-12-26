@@ -354,7 +354,7 @@ export const ERP_SHORTCUTS: ErpShortcutItem[] = [
     label: "New Customer",
     destination: "Opens /customers/new",
     route: "/customers/new",
-    permission: "customers:manage",
+    permission: "customers:create",
   },
   {
     id: "create-lead",
@@ -376,7 +376,7 @@ export const ERP_SHORTCUTS: ErpShortcutItem[] = [
     label: "New Purchase Order",
     destination: "Opens /purchase/new",
     route: "/purchase/new",
-    permission: "purchase:manage",
+    permission: "purchase:create",
   },
   {
     id: "create-amc",
@@ -387,6 +387,6 @@ export const ERP_SHORTCUTS: ErpShortcutItem[] = [
     label: "New AMC Contract",
     destination: "Opens /amc/new",
     route: "/amc/new",
-    permission: "amc:manage",
+    permission: "amc:create",
   },
 ];

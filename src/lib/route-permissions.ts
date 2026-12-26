@@ -5,6 +5,8 @@ export interface RoutePermissionRule {
   pattern: string;
   /** Required permission(s) — user needs at least one. Empty array means any authenticated user. */
   permissions: PermissionKey[];
+  /** Optional required permission(s) when URL search params include `editId` (or `id` on `/new`). */
+  editPermissions?: PermissionKey[];
 }
 
 const PUBLIC_ROUTE_PREFIXES = [
@@ -34,24 +36,24 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
   { pattern: "/support", permissions: [] },
 
   // Sales & CRM
-  { pattern: "/leads/new", permissions: ["leads:create"] },
+  { pattern: "/leads/new", permissions: ["leads:create"], editPermissions: ["leads:edit"] },
   { pattern: "/leads/$id", permissions: ["leads:view"] },
   { pattern: "/leads", permissions: ["leads:view"] },
   { pattern: "/follow-ups", permissions: ["leads:edit", "leads:view"] },
 
-  { pattern: "/customers/new", permissions: ["customers:manage", "leads:convert"] },
-  { pattern: "/customers/$id/add-product", permissions: ["customers:manage"] },
+  { pattern: "/customers/new", permissions: ["customers:create", "leads:convert"], editPermissions: ["customers:edit"] },
+  { pattern: "/customers/$id/add-product", permissions: ["customers:create", "customers:edit"] },
   { pattern: "/customers/$id/new-service", permissions: ["services:create"] },
   { pattern: "/customers/$id/billing", permissions: ["billing:create"] },
   { pattern: "/customers/$id", permissions: ["customers:view"] },
   { pattern: "/customers", permissions: ["customers:view"] },
   { pattern: "/guests/$phone", permissions: ["customers:view", "services:view"] },
 
-  { pattern: "/quotations/new", permissions: ["quotations:create"] },
+  { pattern: "/quotations/new", permissions: ["quotations:create"], editPermissions: ["quotations:edit"] },
   { pattern: "/quotations/$id", permissions: ["quotations:view"] },
   { pattern: "/quotations", permissions: ["quotations:view"] },
 
-  { pattern: "/sales/new", permissions: ["sales:create"] },
+  { pattern: "/sales/new", permissions: ["sales:create"], editPermissions: ["sales:edit"] },
   { pattern: "/sales", permissions: ["sales:view"] },
 
   { pattern: "/referrals/$id", permissions: ["referrals:view"] },
@@ -59,8 +61,8 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
 
   // Operations
   { pattern: "/inventory", permissions: ["inventory:view"] },
-  { pattern: "/services/new", permissions: ["services:create"] },
-  { pattern: "/services", permissions: ["services:view"] },
+  { pattern: "/services/new", permissions: ["services:create"], editPermissions: ["services:edit"] },
+  { pattern: "/services", permissions: ["services:view", "services:create", "services:edit", "services:approve", "services:close"] },
   { pattern: "/service-list", permissions: ["services:view"] },
   { pattern: "/service-parts-tracker", permissions: ["services:view"] },
   { pattern: "/assigned-calls", permissions: ["services:close", "services:view"] },
@@ -68,26 +70,26 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
   { pattern: "/route-planning", permissions: ["services:assign"] },
 
   // Contracts
-  { pattern: "/amc/new", permissions: ["amc:manage"] },
+  { pattern: "/amc/new", permissions: ["amc:create"], editPermissions: ["amc:edit"] },
   { pattern: "/amc", permissions: ["amc:view"] },
   { pattern: "/warranty", permissions: ["warranty:view"] },
   { pattern: "/complaints", permissions: ["complaints:view"] },
 
   // Finance
-  { pattern: "/billing/new", permissions: ["billing:create"] },
-  { pattern: "/billing/$id/return", permissions: ["billing:create"] },
+  { pattern: "/billing/new", permissions: ["billing:create"], editPermissions: ["billing:edit", "sales:edit"] },
+  { pattern: "/billing/$id/return", permissions: ["billing:edit", "sales:edit"] },
   { pattern: "/billing/$id", permissions: ["billing:view"] },
   { pattern: "/billing", permissions: ["billing:view"] },
-  { pattern: "/credit-notes", permissions: ["billing:view"] },
+  { pattern: "/credit-notes", permissions: ["billing:view"], editPermissions: ["billing:edit"] },
 
   { pattern: "/payments", permissions: ["payments:view"] },
   { pattern: "/due-payments", permissions: ["payments:view"] },
   { pattern: "/emi", permissions: ["payments:view"] },
 
-  { pattern: "/expenses", permissions: ["expenses:view"] },
+  { pattern: "/expenses", permissions: ["expenses:view"], editPermissions: ["expenses:edit"] },
 
-  { pattern: "/purchase/new", permissions: ["purchase:manage"] },
-  { pattern: "/purchase/draft", permissions: ["purchase:manage"] },
+  { pattern: "/purchase/new", permissions: ["purchase:create"], editPermissions: ["purchase:edit"] },
+  { pattern: "/purchase/draft", permissions: ["purchase:create", "purchase:edit"] },
   { pattern: "/purchase/$id", permissions: ["purchase:view"] },
   { pattern: "/purchase", permissions: ["purchase:view"] },
   { pattern: "/suppliers/$id", permissions: ["purchase:view"] },
@@ -95,10 +97,10 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
   { pattern: "/request-order", permissions: ["purchase:view"] },
 
   // Admin
-  { pattern: "/staff-list/new", permissions: ["staff:manage"] },
-  { pattern: "/staff-list/$staffId/edit", permissions: ["staff:manage"] },
-  { pattern: "/staff-list/$staffId", permissions: ["staff:view"] },
-  { pattern: "/staff-list", permissions: ["staff:view"] },
+  { pattern: "/staff-list/new", permissions: ["staff:create"] },
+  { pattern: "/staff-list/$staffId/edit", permissions: ["staff:edit"] },
+  { pattern: "/staff-list/$staffId", permissions: ["staff:view", "staff:create", "staff:edit", "staff:change_password"] },
+  { pattern: "/staff-list", permissions: ["staff:view", "staff:create", "staff:edit", "staff:change_password"] },
   { pattern: "/performance", permissions: ["staff:view"] },
 
   { pattern: "/users/$id", permissions: ["users:view"] },
@@ -135,12 +137,34 @@ function matchPattern(pattern: string, path: string): boolean {
   });
 }
 
-export function getRequiredPermissionsForRoute(pathname: string): PermissionKey[] | null {
+function hasEditSearchParam(pathname: string, search?: string): boolean {
+  const rawSearch = search !== undefined ? search : pathname.includes("?") ? pathname.slice(pathname.indexOf("?")) : "";
+  if (!rawSearch) return false;
+  const params = new URLSearchParams(rawSearch.startsWith("?") ? rawSearch.slice(1) : rawSearch);
+  const editId = params.get("editId");
+  if (editId && editId.trim().length > 0) return true;
+  const cleanPath = normalizePathname(pathname);
+  if (cleanPath.endsWith("/new")) {
+    const id = params.get("id");
+    if (id && id.trim().length > 0) return true;
+  }
+  return false;
+}
+
+export function getRequiredPermissionsForRoute(
+  pathname: string,
+  search?: string,
+): PermissionKey[] | null {
   const path = normalizePathname(pathname);
   if (isPublicRoute(path)) return null;
 
+  const isEdit = hasEditSearchParam(pathname, search);
+
   for (const rule of ROUTE_PERMISSION_RULES) {
     if (matchPattern(rule.pattern, path)) {
+      if (isEdit && rule.editPermissions && rule.editPermissions.length > 0) {
+        return rule.editPermissions;
+      }
       return rule.permissions;
     }
   }
@@ -151,9 +175,10 @@ export function getRequiredPermissionsForRoute(pathname: string): PermissionKey[
 
 export function canAccessRoute(
   pathname: string,
-  checkPermission: (perm: PermissionKey) => boolean
+  checkPermission: (perm: PermissionKey) => boolean,
+  search?: string,
 ): boolean {
-  const required = getRequiredPermissionsForRoute(pathname);
+  const required = getRequiredPermissionsForRoute(pathname, search);
   if (required === null) return true;
   if (required.length === 0) return true;
   return required.some((perm) => checkPermission(perm));

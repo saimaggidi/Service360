@@ -1,4 +1,5 @@
 import { useRouter, useRouterState, Link } from "@tanstack/react-router";
+import { hasPermission } from "@/lib/permissions";
 import { AppShell } from "@/components/app-shell";
 import { StatCard, StatusBadge, type StatusTone } from "@/components/data-primitives";
 import { salesService } from "@/features/sales/services/sales.service";
@@ -209,10 +210,12 @@ export function BillingPage() {
     <AppShell
       title="Billing & Invoices"
       actions={
-        <Button size="sm" onClick={() => router.navigate({ to: "/billing/new" })} className="cursor-pointer">
-          <Plus className="h-4 w-4" />
-          New Invoice
-        </Button>
+        hasPermission("billing:create") ? (
+          <Button size="sm" onClick={() => router.navigate({ to: "/billing/new" })} className="cursor-pointer">
+            <Plus className="h-4 w-4" />
+            New Invoice
+          </Button>
+        ) : undefined
       }
     >
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">

@@ -1,4 +1,5 @@
 import { useSearch } from "@tanstack/react-router";
+import { hasPermission } from "@/lib/permissions";
 import { AppShell } from "@/components/app-shell";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -764,20 +765,22 @@ export function ExpensesPage() {
               <FileText className="h-4.5 w-4.5 text-primary" />
               Expense Claim Details
             </DialogTitle>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setIsDetailOpen(false);
-                setEditingExpense(selectedExpense);
-                setIsNewOpen(true);
-              }}
-              className="h-8 gap-1.5 text-xs font-semibold cursor-pointer border-border hover:bg-muted"
-              title="Edit Expense Claim"
-            >
-              <Pencil className="h-3.5 w-3.5 text-primary" />
-              <span>Edit</span>
-            </Button>
+            {hasPermission("expenses:edit") && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setIsDetailOpen(false);
+                  setEditingExpense(selectedExpense);
+                  setIsNewOpen(true);
+                }}
+                className="h-8 gap-1.5 text-xs font-semibold cursor-pointer border-border hover:bg-muted"
+                title="Edit Expense Claim"
+              >
+                <Pencil className="h-3.5 w-3.5 text-primary" />
+                <span>Edit</span>
+              </Button>
+            )}
           </DialogHeader>
 
           {selectedExpense && (
@@ -902,19 +905,21 @@ export function ExpensesPage() {
               </div>
 
               <DialogFooter className="pt-3 border-t flex items-center justify-between gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setIsDetailOpen(false);
-                    setEditingExpense(selectedExpense);
-                    setIsNewOpen(true);
-                  }}
-                  className="flex-1 text-xs font-bold h-9 cursor-pointer gap-1.5 border-primary/30 text-primary hover:bg-primary/5"
-                >
-                  <Pencil className="h-3.5 w-3.5" />
-                  Edit Claim
-                </Button>
+                {hasPermission("expenses:edit") && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setIsDetailOpen(false);
+                      setEditingExpense(selectedExpense);
+                      setIsNewOpen(true);
+                    }}
+                    className="flex-1 text-xs font-bold h-9 cursor-pointer gap-1.5 border-primary/30 text-primary hover:bg-primary/5"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    Edit Claim
+                  </Button>
+                )}
                 <Button
                   variant="secondary"
                   size="sm"

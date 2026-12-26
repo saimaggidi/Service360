@@ -1,4 +1,5 @@
 import { Link, useLoaderData } from "@tanstack/react-router";
+import { hasPermission } from "@/lib/permissions";
 import { useState, useEffect } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
@@ -577,23 +578,25 @@ export function QuotationDetailPage() {
             </Button>
 
             {/* Edit Quotation Button */}
-            <Button
-              variant="outline"
-              size="sm"
-              className="gap-1.5 cursor-pointer border-primary/40 text-primary hover:bg-primary/10 font-semibold"
-              asChild
-            >
-              <Link
-                to="/quotations/new"
-                search={{
-                  id: quote.apiId || quote.id,
-                  editId: quote.apiId || quote.id,
-                }}
+            {hasPermission("quotations:edit") && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-1.5 cursor-pointer border-primary/40 text-primary hover:bg-primary/10 font-semibold"
+                asChild
               >
-                <Pencil className="h-4 w-4" />
-                Edit Quotation
-              </Link>
-            </Button>
+                <Link
+                  to="/quotations/new"
+                  search={{
+                    id: quote.apiId || quote.id,
+                    editId: quote.apiId || quote.id,
+                  }}
+                >
+                  <Pencil className="h-4 w-4" />
+                  Edit Quotation
+                </Link>
+              </Button>
+            )}
           </div>
         </div>
 

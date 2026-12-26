@@ -331,24 +331,26 @@ export function StaffPortalHomePage() {
               </Card>
             </Link>
 
-            <Link to={"/staff-portal/payroll" as never}>
-              <Card className="border-slate-200 hover:border-slate-300 transition-colors">
-                <CardContent className="p-4 flex items-center justify-between">
-                  <div>
-                    <div className="text-xs text-slate-500 font-medium">Est. Net Pay</div>
-                    <div className="text-lg font-extrabold text-slate-900 mt-0.5">
-                      {formatInr(data?.payroll.netPay ?? 0)}
+            {isFieldAgent && (
+              <Link to={"/staff-portal/payroll" as never}>
+                <Card className="border-slate-200 hover:border-slate-300 transition-colors">
+                  <CardContent className="p-4 flex items-center justify-between">
+                    <div>
+                      <div className="text-xs text-slate-500 font-medium">Est. Net Pay</div>
+                      <div className="text-lg font-extrabold text-slate-900 mt-0.5">
+                        {formatInr(data?.payroll.netPay ?? 0)}
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        Status: {data?.payroll.paymentStatus ?? "Draft"}
+                      </div>
                     </div>
-                    <div className="text-[11px] text-slate-500">
-                      Status: {data?.payroll.paymentStatus ?? "Draft"}
-                    </div>
-                  </div>
-                  <span className="grid h-10 w-10 place-items-center rounded-xl bg-emerald-50 text-emerald-600">
-                    <IndianRupee className="h-5 w-5" />
-                  </span>
-                </CardContent>
-              </Card>
-            </Link>
+                    <span className="grid h-10 w-10 place-items-center rounded-xl bg-emerald-50 text-emerald-600">
+                      <IndianRupee className="h-5 w-5" />
+                    </span>
+                  </CardContent>
+                </Card>
+              </Link>
+            )}
 
             <Link to={"/staff-portal/targets" as never}>
               <Card className="border-slate-200 hover:border-slate-300 transition-colors">

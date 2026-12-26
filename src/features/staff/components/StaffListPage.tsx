@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { hasPermission } from "@/lib/permissions";
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { AppShell } from "@/components/app-shell";
 import { PaginationBar, StatusBadge, StatCard } from "@/components/data-primitives";
@@ -258,12 +259,14 @@ export function StaffListPage() {
             <RefreshCw className={cn("h-3.5 w-3.5", loading && "animate-spin text-primary")} />
             <span>Refresh</span>
           </Button>
-          <Button size="sm" asChild className="h-9 gap-1.5 cursor-pointer font-bold shadow-xs">
-            <Link to="/staff-list/new">
-              <Plus className="h-4 w-4" />
-              <span>Add Staff Member</span>
-            </Link>
-          </Button>
+          {hasPermission("staff:create") && (
+            <Button size="sm" asChild className="h-9 gap-1.5 cursor-pointer font-bold shadow-xs">
+              <Link to="/staff-list/new">
+                <Plus className="h-4 w-4" />
+                <span>Add Staff Member</span>
+              </Link>
+            </Button>
+          )}
         </div>
       }
     >
@@ -585,7 +588,7 @@ export function StaffListPage() {
                             ? "Try adjusting your search query or filters"
                             : "Get started by adding your first staff member"}
                         </p>
-                        {(!q && activeFilterCount === 0) && (
+                        {(!q && activeFilterCount === 0 && hasPermission("staff:create")) && (
                           <Button size="sm" asChild className="mt-2 text-xs font-bold">
                             <Link to="/staff-list/new">
                               <Plus className="h-3.5 w-3.5 mr-1" />
