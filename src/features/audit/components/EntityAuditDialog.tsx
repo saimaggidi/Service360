@@ -185,8 +185,9 @@ export function EntityAuditDialog({
     );
     const seen = new Set<string>();
     return sorted.filter((evt) => {
-      const bucket = Math.floor((evt.createdDate || 0) / 10);
-      const key = `${evt.action}|${evt.entityLabel || evt.entityId}|${bucket}`;
+      const key = evt.id
+        ? evt.id
+        : `${evt.action}|${evt.entityId || evt.entityLabel}|${evt.createdDate}|${evt.actorUserId || evt.actorName}|${evt.description}`;
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
@@ -300,7 +301,13 @@ export function EntityAuditDialog({
                                   : "text-foreground",
                               )}
                             >
-                              {val}
+                              {val === "[REDACTED]" ? (
+                                <span className="inline-flex items-center rounded bg-muted px-1.5 py-0.5 text-[10px] italic font-normal text-muted-foreground">
+                                  Redacted
+                                </span>
+                              ) : (
+                                val
+                              )}
                             </td>
                           );
                         })}

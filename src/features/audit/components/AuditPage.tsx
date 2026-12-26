@@ -362,8 +362,9 @@ export function AuditPage() {
   const dedupedItems = useMemo(() => {
     const seen = new Set<string>();
     return items.filter((evt) => {
-      const bucket = Math.floor((evt.createdDate || 0) / 10);
-      const key = `${evt.module}|${evt.action}|${evt.entityLabel || evt.entityId}|${bucket}`;
+      const key = evt.id
+        ? evt.id
+        : `${evt.module}|${evt.action}|${evt.entityId || evt.entityLabel}|${evt.createdDate}|${evt.actorUserId || evt.actorName}|${evt.description}`;
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
@@ -763,7 +764,7 @@ export function AuditPage() {
         open={!!selectedEvent && INVOICE_ENTITY_TYPES.has(selectedEvent.entityType)}
         onOpenChange={(o) => !o && setSelectedEvent(null)}
         entityType={selectedEvent?.entityType || ""}
-        entityId={selectedEvent?.entityLabel || selectedEvent?.entityId || ""}
+        entityId={selectedEvent?.entityId || selectedEvent?.entityLabel || ""}
         entityLabel={selectedEvent?.entityLabel || selectedEvent?.entityId || undefined}
       />
 
@@ -860,7 +861,15 @@ export function AuditPage() {
                           >
                             <td className="p-2 font-medium">{row.field}</td>
                             {isEdit && (
-                              <td className="p-2 font-mono text-muted-foreground">{row.oldValue}</td>
+                              <td className="p-2 font-mono text-muted-foreground">
+                                {row.oldValue === "[REDACTED]" ? (
+                                  <span className="inline-flex items-center rounded bg-muted px-1.5 py-0.5 text-[10px] italic text-muted-foreground">
+                                    Redacted
+                                  </span>
+                                ) : (
+                                  row.oldValue
+                                )}
+                              </td>
                             )}
                             <td
                               className={cn(
@@ -868,7 +877,13 @@ export function AuditPage() {
                                 changed ? "font-semibold text-primary" : "text-foreground",
                               )}
                             >
-                              {row.newValue}
+                              {row.newValue === "[REDACTED]" ? (
+                                <span className="inline-flex items-center rounded bg-muted px-1.5 py-0.5 text-[10px] italic font-normal text-muted-foreground">
+                                  Redacted
+                                </span>
+                              ) : (
+                                row.newValue
+                              )}
                             </td>
                           </tr>
                         );
