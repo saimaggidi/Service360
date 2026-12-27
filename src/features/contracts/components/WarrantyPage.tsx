@@ -55,6 +55,8 @@ export function WarrantyPage() {
 
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [productFilter, setProductFilter] = useState("all");
   const [periodFilter, setPeriodFilter] = useState("all");
   const [sortBy, setSortBy] = useState<"purchaseDate" | "endDate" | null>(null);
   const [sortOrder, setSortOrder] = useState<TableSortOrder | null>(null);
@@ -68,16 +70,46 @@ export function WarrantyPage() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [items.length, searchTerm, statusFilter, warrantyTab, periodFilter]);
+  }, [items.length, searchTerm, statusFilter, categoryFilter, productFilter, warrantyTab, periodFilter]);
+
+  const categoryOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const row of items) {
+      const cat = (row as { productCategoryName?: string | null }).productCategoryName;
+      if (cat && cat.trim()) set.add(cat.trim());
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [items]);
+
+  const productOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const row of items) {
+      if (row.productName && row.productName.trim()) set.add(row.productName.trim());
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [items]);
+
+  const filteredByCatAndProduct = useMemo(() => {
+    return items.filter((row) => {
+      const rowCat = (row as { productCategoryName?: string | null }).productCategoryName || "";
+      if (categoryFilter !== "all" && rowCat.toLowerCase() !== categoryFilter.toLowerCase()) {
+        return false;
+      }
+      if (productFilter !== "all" && (row.productName || "").toLowerCase() !== productFilter.toLowerCase()) {
+        return false;
+      }
+      return true;
+    });
+  }, [items, categoryFilter, productFilter]);
 
   const sortedItems = useMemo(() => {
-    if (!sortBy || !sortOrder) return items;
-    return [...items].sort((a, b) => {
+    if (!sortBy || !sortOrder) return filteredByCatAndProduct;
+    return [...filteredByCatAndProduct].sort((a, b) => {
       const valA = sortBy === "purchaseDate" ? a.purchaseDate || a.startDate : a.endDate;
       const valB = sortBy === "purchaseDate" ? b.purchaseDate || b.startDate : b.endDate;
       return compareSortValues(valA, valB, sortOrder, "date");
     });
-  }, [items, sortBy, sortOrder]);
+  }, [filteredByCatAndProduct, sortBy, sortOrder]);
 
   const paginatedItems = useMemo(() => {
     const totalPages = Math.ceil(sortedItems.length / pageSize) || 1;
@@ -86,10 +118,16 @@ export function WarrantyPage() {
     return sortedItems.slice(start, start + pageSize);
   }, [sortedItems, currentPage, pageSize]);
 
-  const activeFilterCount = (statusFilter !== "all" ? 1 : 0) + (periodFilter !== "all" ? 1 : 0);
+  const activeFilterCount =
+    (statusFilter !== "all" ? 1 : 0) +
+    (categoryFilter !== "all" ? 1 : 0) +
+    (productFilter !== "all" ? 1 : 0) +
+    (periodFilter !== "all" ? 1 : 0);
 
   const handleResetFilters = () => {
     setStatusFilter("all");
+    setCategoryFilter("all");
+    setProductFilter("all");
     setPeriodFilter("all");
     setCustomStart("");
     setCustomEnd("");
@@ -105,6 +143,22 @@ export function WarrantyPage() {
         label: "Status",
         value: statusFilter,
         onRemove: () => setStatusFilter("all"),
+      });
+    }
+    if (categoryFilter !== "all") {
+      chips.push({
+        id: "categoryFilter",
+        label: "Category",
+        value: categoryFilter,
+        onRemove: () => setCategoryFilter("all"),
+      });
+    }
+    if (productFilter !== "all") {
+      chips.push({
+        id: "productFilter",
+        label: "Product",
+        value: productFilter,
+        onRemove: () => setProductFilter("all"),
       });
     }
     if (periodFilter !== "all") {
@@ -131,7 +185,7 @@ export function WarrantyPage() {
       });
     }
     return chips;
-  }, [statusFilter, periodFilter, customStart, customEnd, sortBy, sortOrder]);
+  }, [statusFilter, categoryFilter, productFilter, periodFilter, customStart, customEnd, sortBy, sortOrder]);
 
   // Fetch live organization warranties from API
   useEffect(() => {
@@ -361,6 +415,36 @@ export function WarrantyPage() {
             </select>
           </FilterField>
 
+          <FilterField label="Category">
+            <select
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 cursor-pointer font-medium text-slate-700"
+            >
+              <option value="all">All Categories</option>
+              {categoryOptions.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </FilterField>
+
+          <FilterField label="Product">
+            <select
+              value={productFilter}
+              onChange={(e) => setProductFilter(e.target.value)}
+              className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 cursor-pointer font-medium text-slate-700"
+            >
+              <option value="all">All Products</option>
+              {productOptions.map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+            </select>
+          </FilterField>
+
           <FilterField label="Expiry Period">
             <select
               value={periodFilter}
@@ -406,7 +490,7 @@ export function WarrantyPage() {
           Filtered Warranty List
         </span>
         <Badge className="bg-primary hover:bg-primary text-primary-foreground font-black text-xs px-2.5 py-0.5 shadow-sm">
-          {items.length} {items.length === 1 ? "Record" : "Records"} Found
+          {sortedItems.length} {sortedItems.length === 1 ? "Record" : "Records"} Found
         </Badge>
       </div>
 
@@ -482,9 +566,9 @@ export function WarrantyPage() {
                     </td>
                     <td className="p-4">
                       <div className="font-semibold text-slate-800">{row.productName}</div>
-                      {row.serialNumber && (
-                        <div className="text-[10px] text-muted-foreground font-mono">
-                          SN: {row.serialNumber}
+                      {((row as { productCategoryName?: string | null }).productCategoryName) && (
+                        <div className="text-[11px] text-muted-foreground">
+                          {(row as { productCategoryName?: string | null }).productCategoryName}
                         </div>
                       )}
                     </td>

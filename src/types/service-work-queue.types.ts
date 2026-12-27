@@ -49,9 +49,12 @@ export interface WorkQueueItemDto {
   customerId: string;
   customerName: string;
   customerPhone: string | null;
+  isGuest?: boolean;
   serviceCategory: string;
   warrantyType: string;
   equipment: string | null;
+  productCategoryId?: string | null;
+  productCategoryName?: string | null;
   priority: string;
   scheduledDate: string;
   scheduledSlot: string;
@@ -124,7 +127,9 @@ export interface WorkQueueFilters {
   priority: string[];
   technicianId: string[];
   serviceType: string[];
+  productCategoryId: string[];
   warrantyType: string[];
+  customerKind: "all" | "existing" | "guest";
   datePreset: WorkQueueDatePreset;
   fromDate: string;
   toDate: string;

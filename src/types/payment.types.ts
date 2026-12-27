@@ -358,6 +358,7 @@ export interface OrgUnifiedTransaction {
   partyType: "Customer" | "Supplier" | "Staff" | "Expense" | "Referral";
   partyId: string | null;
   partyName: string;
+  customerSegment?: "B2B" | "B2C" | null;
   partyPhone: string | null;
   documentType:
     | "receipt"
@@ -487,6 +488,8 @@ export interface OrgTransactionsQueryParams {
   source?: "all" | OrgTransactionSourceModule;
   paymentMode?: string;
   status?: "all" | "Completed" | "Reversed" | "Cancelled";
+  paymentStatus?: "all" | "paid" | "due";
+  customerSegment?: "all" | "B2B" | "B2C";
   fromDate?: string;
   toDate?: string;
   tzOffsetMinutes?: number;

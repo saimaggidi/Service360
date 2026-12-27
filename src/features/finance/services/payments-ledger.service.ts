@@ -81,6 +81,10 @@ class PaymentsLedgerApiService {
     if (params?.paymentMode && params.paymentMode !== "all")
       query.paymentMode = params.paymentMode;
     if (params?.status && params.status !== "all") query.status = params.status;
+    if (params?.paymentStatus && params.paymentStatus !== "all")
+      query.paymentStatus = params.paymentStatus;
+    if (params?.customerSegment && params.customerSegment !== "all")
+      query.customerSegment = params.customerSegment;
     if (params?.fromDate) query.fromDate = params.fromDate;
     if (params?.toDate) query.toDate = params.toDate;
 

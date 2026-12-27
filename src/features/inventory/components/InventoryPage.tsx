@@ -628,17 +628,21 @@ export function InventoryPage() {
                 <span className="font-medium truncate text-foreground group-hover:text-primary transition-colors">{r.name}</span>
                 {r.isDefault && <Badge variant="secondary" className="h-4 px-1 text-[9px] font-bold">DEFAULT</Badge>}
               </div>
-              {r.sku && r.sku !== "—" && (
-                <div className="text-[11px] text-muted-foreground font-mono">{r.sku}</div>
-              )}
+              {(r.sku && r.sku !== "—") || (r.brand && r.brand !== "—") ? (
+                <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                  {r.sku && r.sku !== "—" && <span className="font-mono">{r.sku}</span>}
+                  {r.sku && r.sku !== "—" && r.brand && r.brand !== "—" && <span>·</span>}
+                  {r.brand && r.brand !== "—" && <span className="font-medium">{r.brand}</span>}
+                </div>
+              ) : null}
             </div>
           </div>
         ),
       },
       {
-        key: "brand",
-        header: "Brand",
-        cell: (r) => <span className="font-medium text-foreground">{r.brand || "—"}</span>,
+        key: "category",
+        header: "Category",
+        cell: (r) => <span className="font-medium text-foreground">{r.category || "—"}</span>,
       },
       {
         key: "stock",
@@ -1248,17 +1252,21 @@ export function InventoryPage() {
                             <span>{r.name}</span>
                             {r.isDefault && <Badge variant="secondary" className="h-4 px-1 text-[9px] font-bold">DEFAULT</Badge>}
                           </div>
-                          {r.sku && r.sku !== "—" && (
-                            <div className="text-xs text-muted-foreground font-mono">{r.sku}</div>
-                          )}
+                          {(r.sku && r.sku !== "—") || (r.brand && r.brand !== "—") ? (
+                            <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                              {r.sku && r.sku !== "—" && <span className="font-mono">{r.sku}</span>}
+                              {r.sku && r.sku !== "—" && r.brand && r.brand !== "—" && <span>·</span>}
+                              {r.brand && r.brand !== "—" && <span className="font-medium">{r.brand}</span>}
+                            </div>
+                          ) : null}
                         </div>
                       </div>
                     ),
                   },
                   {
-                    key: "brand",
-                    header: "Brand",
-                    cell: (r) => <span className="font-medium text-foreground">{r.brand || "—"}</span>,
+                    key: "category",
+                    header: "Category",
+                    cell: (r) => <span className="font-medium text-foreground">{r.category || "—"}</span>,
                   },
                   {
                     key: "stock",

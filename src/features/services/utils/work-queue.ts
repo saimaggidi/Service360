@@ -10,7 +10,9 @@ export const DEFAULT_WORK_QUEUE_FILTERS: WorkQueueFilters = {
   priority: [],
   technicianId: [],
   serviceType: [],
+  productCategoryId: [],
   warrantyType: [],
+  customerKind: "all",
   datePreset: "all",
   fromDate: "",
   toDate: "",
@@ -138,11 +140,25 @@ export function buildActiveFilterChips(filters: WorkQueueFilters): ActiveFilterC
       onRemove: (p) => ({ ...p, serviceType: [] }),
     });
   }
+  if (filters.productCategoryId.length > 0) {
+    chips.push({
+      key: "productCategoryId",
+      label: `Category (${filters.productCategoryId.length})`,
+      onRemove: (p) => ({ ...p, productCategoryId: [] }),
+    });
+  }
   if (filters.warrantyType.length > 0) {
     chips.push({
       key: "warrantyType",
       label: `Warranty: ${filters.warrantyType.join(", ")}`,
       onRemove: (p) => ({ ...p, warrantyType: [] }),
+    });
+  }
+  if (filters.customerKind !== "all") {
+    chips.push({
+      key: "customerKind",
+      label: filters.customerKind === "guest" ? "Customer: Guest" : "Customer: Existing",
+      onRemove: (p) => ({ ...p, customerKind: "all" }),
     });
   }
   if (filters.datePreset !== "all") {

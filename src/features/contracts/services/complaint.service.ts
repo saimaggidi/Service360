@@ -58,12 +58,16 @@ export function mapDtoToItem(dto: ComplaintDto): ComplaintItem {
     throw new Error("Cannot map invalid complaint DTO: missing mandatory fields");
   }
   const createdDateTimeStr = resolveComplaintCreatedDateTime(dto);
+  const remarkCatMatch = (dto.remarks || "").match(/Product Category:\s*([^\r\n]+)/i);
+  const resolvedProductCategory =
+    dto.productCategoryName || (remarkCatMatch ? remarkCatMatch[1].trim() : null) || null;
   return {
     id: dto.complaintNumber,
     complaintId: dto.complaintId,
     complaintNumber: dto.complaintNumber,
     serviceRequestId: dto.serviceRequestId || undefined,
     serviceRequestNumber: dto.serviceRequestNumber || null,
+    productCategoryName: resolvedProductCategory,
     customer: dto.customerName,
     customerPhone: dto.customerPhone || "—",
     customerId: dto.customerId || null,

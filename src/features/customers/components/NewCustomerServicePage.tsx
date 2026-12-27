@@ -114,14 +114,14 @@ export function NewCustomerServicePage() {
   const [activeServiceByProduct, setActiveServiceByProduct] = useState<
     Record<string, CustomerServiceRequest>
   >({});
-  const [serviceCategories, setServiceCategories] = useState<string[]>([]);
+  const [serviceCategories, setServiceCategories] = useState<Array<{ name: string; price: number }>>([]);
   const [techniciansList, setTechniciansList] = useState<StaffOption[]>([]);
   const [isLoadingData, setIsLoadingData] = useState<boolean>(true);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
   // Form Fields - Service Information
   const [selectedProductId, setSelectedProductId] = useState<string>("");
-  const [serviceCategory, setServiceCategory] = useState<string>("Breakdown Repair");
+  const [serviceCategory, setServiceCategory] = useState<string>("");
   const [serviceType, setServiceType] = useState<ServiceRequestType>("Warranty");
   const [availableCoverageTypes, setAvailableCoverageTypes] = useState<ServiceRequestType[]>([
     "Warranty",
@@ -281,7 +281,7 @@ export function NewCustomerServicePage() {
         reason:
           expiredReasons.length > 0
             ? `${expiredReasons.join(" · ")}. Post-expiry services are chargeable as Paid Service.`
-            : "No active manufacturer warranty or AMC contract found for this product. Standard paid service rates apply.",
+            : "",
       });
     },
     []
@@ -328,29 +328,19 @@ export function NewCustomerServicePage() {
         }
         setActiveServiceByProduct(activeMap);
 
-        // Process Service Categories from Inventory -> Service & Pricing
-        let categories: string[] = [];
+        // Process Service Categories strictly from Inventory -> Service & Pricing
+        let categories: Array<{ name: string; price: number }> = [];
         if (loadedPricing.status === "fulfilled") {
           const rows = Array.isArray(loadedPricing.value) ? loadedPricing.value : [];
           categories = rows
-            .filter((r) => r.isActive !== false)
-            .map((r) => String(r.name || ""))
-            .filter(Boolean);
-        }
-        if (categories.length === 0) {
-          categories = [
-            "Breakdown Repair",
-            "Preventive Maintenance",
-            "Installation",
-            "Inspection & Diagnostics",
-            "Filter Replacement",
-            "General Servicing",
-          ];
+            .filter((r) => r.isActive !== false && String(r.name || "").trim() !== "")
+            .map((r) => ({
+              name: String(r.name).trim(),
+              price: Number((r as { price?: number | string }).price ?? 0),
+            }));
         }
         setServiceCategories(categories);
-        if (categories[0]) {
-          setServiceCategory(categories[0]);
-        }
+        setServiceCategory(categories[0]?.name ?? "");
 
         // Process Staff Fleet (Field Agents only via /api/staff/options)
         const staffMembers =
@@ -425,6 +415,11 @@ export function NewCustomerServicePage() {
 
     if (!selectedTechId) {
       toast.error("Please assign a field technician for this service request");
+      return;
+    }
+
+    if (!serviceCategory.trim()) {
+      toast.error("Please select a Service Category from Inventory → Service & Pricing.");
       return;
     }
 
@@ -620,6 +615,27 @@ export function NewCustomerServicePage() {
                       )}
                     </div>
 
+                    {/* Highlighted Product Category (read-only from selected product) */}
+                    {(() => {
+                      const selProd = products.find((p) => p.id === selectedProductId) || products[0];
+                      if (!selProd) return null;
+                      return (
+                        <div>
+                          <label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
+                            Product Category
+                          </label>
+                          <Input
+                            readOnly
+                            value={
+                              (selProd as { categoryName?: string | null }).categoryName ||
+                              "Uncategorized"
+                            }
+                            className="h-10 text-sm font-semibold border-primary/40 bg-primary/5 text-primary focus-visible:ring-0 cursor-default"
+                          />
+                        </div>
+                      );
+                    })()}
+
                     {/* Service Category */}
                     <div>
                       <label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
@@ -628,19 +644,39 @@ export function NewCustomerServicePage() {
                       <Select
                         value={serviceCategory}
                         onValueChange={setServiceCategory}
-                        disabled={isLoadingData}
+                        disabled={isLoadingData || serviceCategories.length === 0}
                       >
                         <SelectTrigger className="h-10 text-sm bg-background">
-                          <SelectValue placeholder="Select Category" />
+                          <SelectValue
+                            placeholder={
+                              isLoadingData
+                                ? "Loading services..."
+                                : serviceCategories.length === 0
+                                  ? "No services in Inventory → Service & Pricing"
+                                  : "Select Category"
+                            }
+                          />
                         </SelectTrigger>
                         <SelectContent>
                           {serviceCategories.map((cat) => (
-                            <SelectItem key={cat} value={cat}>
-                              {cat}
+                            <SelectItem key={cat.name} value={cat.name}>
+                              {cat.name} — ₹{Number(cat.price || 0).toLocaleString("en-IN")}
                             </SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
+                      {serviceCategories.length === 0 && !isLoadingData ? (
+                        <p className="mt-1 text-[11px] font-medium text-destructive">
+                          Add services in Inventory → Service &amp; Pricing to create a service request.
+                        </p>
+                      ) : serviceCategory ? (
+                        <p className="mt-1 text-[11px] text-muted-foreground">
+                          Standard Service Charge:{" "}
+                          <strong className="text-foreground">
+                            ₹{Number(serviceCategories.find((c) => c.name === serviceCategory)?.price ?? 0).toLocaleString("en-IN")}
+                          </strong>
+                        </p>
+                      ) : null}
                     </div>
                   </div>
 

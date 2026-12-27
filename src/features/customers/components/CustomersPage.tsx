@@ -67,7 +67,9 @@ export function CustomersPage() {
   const [statusFilter, setStatusFilter] = useState("All");
   const [customerSegmentFilter, setCustomerSegmentFilter] = useState<"All" | "B2B" | "B2C">("All");
   const [zoneFilter, setZoneFilter] = useState("All");
+  const [productCategoryFilter, setProductCategoryFilter] = useState("All");
   const [productFilter, setProductFilter] = useState("All");
+  const [serviceCategoryFilter, setServiceCategoryFilter] = useState("All");
   const [sortBy, setSortBy] = useState<"createdAt" | "customerSegment" | null>(null);
   const [sortOrder, setSortOrder] = useState<"asc" | "desc" | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
@@ -91,7 +93,9 @@ export function CustomersPage() {
   // Master options for filters loaded on-demand when filter panel is toggled
   const [statusOptions, setStatusOptions] = useState<MasterOptionItem[]>([]);
   const [locationOptions, setLocationOptions] = useState<MasterOptionItem[]>([]);
+  const [productCategoryOptions, setProductCategoryOptions] = useState<MasterOptionItem[]>([]);
   const [productOptions, setProductOptions] = useState<MasterOptionItem[]>([]);
+  const [serviceCategoryOptions, setServiceCategoryOptions] = useState<MasterOptionItem[]>([]);
   const [loadingFilterOptions, setLoadingFilterOptions] = useState(false);
   const filterOptionsLoadedRef = useRef(false);
 
@@ -99,10 +103,12 @@ export function CustomersPage() {
     if (filterOptionsLoadedRef.current && !force) return;
     try {
       setLoadingFilterOptions(true);
-      const [tagsRes, locsRes, prodsRes] = await Promise.allSettled([
+      const [tagsRes, locsRes, catsRes, prodsRes, svcCatsRes] = await Promise.allSettled([
         mastersService.getOptions("customer-tags"),
         mastersService.getOptions("locations"),
+        mastersService.getOptions("product-categories"),
         mastersService.getOptions("products"),
+        mastersService.getOptions("service-types"),
       ]);
 
       const extractOptionRecords = (
@@ -121,8 +127,14 @@ export function CustomersPage() {
       if (locsRes.status === "fulfilled") {
         setLocationOptions(extractOptionRecords(locsRes.value));
       }
+      if (catsRes.status === "fulfilled") {
+        setProductCategoryOptions(extractOptionRecords(catsRes.value));
+      }
       if (prodsRes.status === "fulfilled") {
         setProductOptions(extractOptionRecords(prodsRes.value));
+      }
+      if (svcCatsRes.status === "fulfilled") {
+        setServiceCategoryOptions(extractOptionRecords(svcCatsRes.value));
       }
       filterOptionsLoadedRef.current = true;
     } catch (err: unknown) {
@@ -173,7 +185,12 @@ export function CustomersPage() {
         status: statusFilter !== "All" ? statusFilter : undefined,
         tagId: statusFilter !== "All" ? statusFilter : undefined,
         customerSegment: customerSegmentFilter !== "All" ? customerSegmentFilter : undefined,
+        productCategoryId: productCategoryFilter !== "All" ? productCategoryFilter : undefined,
         productId: productFilter !== "All" ? productFilter : undefined,
+        serviceCategory:
+          customerTypeTab === "guest" && serviceCategoryFilter !== "All"
+            ? serviceCategoryFilter
+            : undefined,
         isGuest: customerTypeTab === "guest",
         sortBy: sortBy ?? undefined,
         sortOrder: sortOrder ?? undefined,
@@ -195,7 +212,7 @@ export function CustomersPage() {
     return () => {
       isCancelled = true;
     };
-  }, [currentPage, pageSize, debouncedQ, zoneFilter, statusFilter, customerSegmentFilter, productFilter, customerTypeTab, sortBy, sortOrder]);
+  }, [currentPage, pageSize, debouncedQ, zoneFilter, statusFilter, customerSegmentFilter, productCategoryFilter, productFilter, serviceCategoryFilter, customerTypeTab, sortBy, sortOrder]);
 
   useEffect(() => {
     return fetchCustomers();
@@ -232,26 +249,37 @@ export function CustomersPage() {
   }, [fetchStats]);
 
   const activeFilterCount =
-    (zoneFilter !== "All" ? 1 : 0) +
-    (statusFilter !== "All" ? 1 : 0) +
-    (customerSegmentFilter !== "All" ? 1 : 0) +
-    (productFilter !== "All" ? 1 : 0);
+    customerTypeTab === "guest"
+      ? (productCategoryFilter !== "All" ? 1 : 0)
+      : (zoneFilter !== "All" ? 1 : 0) +
+        (statusFilter !== "All" ? 1 : 0) +
+        (customerSegmentFilter !== "All" ? 1 : 0) +
+        (productCategoryFilter !== "All" ? 1 : 0) +
+        (productFilter !== "All" ? 1 : 0);
 
   const handleResetFilters = () => {
     setZoneFilter("All");
     setStatusFilter("All");
     setCustomerSegmentFilter("All");
+    setProductCategoryFilter("All");
     setProductFilter("All");
+    setServiceCategoryFilter("All");
     setSortBy(null);
     setSortOrder(null);
     setCurrentPage(1);
   };
 
   useEffect(() => {
-    if (zoneFilter !== "All" || statusFilter !== "All" || productFilter !== "All") {
+    if (
+      zoneFilter !== "All" ||
+      statusFilter !== "All" ||
+      productCategoryFilter !== "All" ||
+      productFilter !== "All" ||
+      serviceCategoryFilter !== "All"
+    ) {
       void loadFilterOptions();
     }
-  }, [zoneFilter, statusFilter, productFilter, loadFilterOptions]);
+  }, [zoneFilter, statusFilter, productCategoryFilter, productFilter, serviceCategoryFilter, loadFilterOptions]);
 
   const activeFilterChips = useMemo<ActiveFilterChipItem[]>(() => {
     const chips: ActiveFilterChipItem[] = [];
@@ -308,6 +336,34 @@ export function CustomersPage() {
         value: productLabel,
         onRemove: () => {
           setProductFilter("All");
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (productCategoryFilter !== "All") {
+      const matchedCat = productCategoryOptions.find(
+        (cat) => String(cat.id || cat._id || cat.code || cat.name || "") === productCategoryFilter
+      );
+      const catLabel = matchedCat
+        ? String(matchedCat.name || matchedCat.label || matchedCat.code || productCategoryFilter)
+        : productCategoryFilter;
+      chips.push({
+        id: "productCategoryFilter",
+        label: "Product Category",
+        value: catLabel,
+        onRemove: () => {
+          setProductCategoryFilter("All");
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (customerTypeTab === "guest" && serviceCategoryFilter !== "All") {
+      chips.push({
+        id: "serviceCategoryFilter",
+        label: "Service Category",
+        value: serviceCategoryFilter,
+        onRemove: () => {
+          setServiceCategoryFilter("All");
           setCurrentPage(1);
         },
       });
@@ -468,6 +524,7 @@ export function CustomersPage() {
             type="button"
             onClick={() => {
               setCustomerTypeTab("registered");
+              setServiceCategoryFilter("All");
               setCurrentPage(1);
             }}
             className={cn(
@@ -487,6 +544,11 @@ export function CustomersPage() {
             type="button"
             onClick={() => {
               setCustomerTypeTab("guest");
+              setZoneFilter("All");
+              setStatusFilter("All");
+              setCustomerSegmentFilter("All");
+              setProductFilter("All");
+              setServiceCategoryFilter("All");
               setCurrentPage(1);
             }}
             className={cn(
@@ -585,10 +647,12 @@ export function CustomersPage() {
         <FilterExpandablePanel
           isOpen={showFilters}
           activeCount={activeFilterCount}
-          cols={4}
+          cols={customerTypeTab === "guest" ? 2 : 4}
           onReset={handleResetFilters}
         >
-          <FilterField label="Customer Type">
+          {customerTypeTab !== "guest" && (
+            <>
+              <FilterField label="Customer Type">
             <Select
               value={customerSegmentFilter}
               onValueChange={(val) => {
@@ -675,8 +739,48 @@ export function CustomersPage() {
               </SelectContent>
             </Select>
           </FilterField>
+            </>
+          )}
 
-          <FilterField label="Product">
+          <FilterField label="Product Category">
+            <Select
+              value={productCategoryFilter}
+              onValueChange={(val) => {
+                setProductCategoryFilter(val);
+                setCurrentPage(1);
+              }}
+            >
+              <SelectTrigger className="h-9 w-full bg-background text-xs">
+                <SelectValue placeholder="All Product Categories" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="All">All Product Categories</SelectItem>
+                {loadingFilterOptions && productCategoryOptions.length === 0 ? (
+                  <div className="flex items-center justify-center p-2 text-xs text-muted-foreground">
+                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                    Loading categories...
+                  </div>
+                ) : productCategoryOptions.length === 0 ? (
+                  <div className="p-2 text-center text-xs text-muted-foreground">
+                    No categories found
+                  </div>
+                ) : (
+                  productCategoryOptions.map((cat) => {
+                    const catId = String(cat.id || cat._id || cat.code || cat.name || "");
+                    const label = String(cat.name || cat.label || cat.code || catId);
+                    return (
+                      <SelectItem key={catId} value={catId}>
+                        {label}
+                      </SelectItem>
+                    );
+                  })
+                )}
+              </SelectContent>
+            </Select>
+          </FilterField>
+
+          {customerTypeTab !== "guest" && (
+            <FilterField label="Product">
             <Select
               value={productFilter}
               onValueChange={(val) => {
@@ -712,6 +816,7 @@ export function CustomersPage() {
               </SelectContent>
             </Select>
           </FilterField>
+          )}
         </FilterExpandablePanel>
       </div>
 
@@ -740,8 +845,13 @@ export function CustomersPage() {
                       }}
                     />
                   </th>
-                  <th className="px-4 py-3 font-semibold">Area / City</th>
+                  <th className="px-4 py-3 font-semibold">
+                    {customerTypeTab === "guest" ? "Product Category" : "Area / City"}
+                  </th>
                   <th className="px-4 py-3 font-semibold">{customerTypeTab === "guest" ? "Service Calls / Visits" : "Products"}</th>
+                  {customerTypeTab === "guest" && (
+                    <th className="px-4 py-3 font-semibold whitespace-nowrap">Next Service Date</th>
+                  )}
                   <th className="px-4 py-3 font-semibold">
                     <TableSortHeader
                       label={customerTypeTab === "guest" ? "First Visit Date" : "Created Date"}
@@ -762,7 +872,7 @@ export function CustomersPage() {
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan={7} className="p-12 text-center text-muted-foreground">
+                    <td colSpan={customerTypeTab === "guest" ? 8 : 7} className="p-12 text-center text-muted-foreground">
                       <div className="flex flex-col items-center justify-center gap-2">
                         <Loader2 className="h-6 w-6 animate-spin text-primary" />
                         <span className="text-xs font-medium">Loading customer records from server...</span>
@@ -771,7 +881,7 @@ export function CustomersPage() {
                   </tr>
                 ) : customersList.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="p-12 text-center text-muted-foreground">
+                    <td colSpan={customerTypeTab === "guest" ? 8 : 7} className="p-12 text-center text-muted-foreground">
                       <div className="text-sm font-medium">No customers found</div>
                       <div className="text-xs text-muted-foreground mt-1">
                         {debouncedQ || zoneFilter !== "All" || statusFilter !== "All" || customerSegmentFilter !== "All" || productFilter !== "All"
@@ -816,13 +926,33 @@ export function CustomersPage() {
                           </Link>
                         </td>
                         <td className="px-4 py-4 max-w-[280px]">
-                          <div className="text-sm leading-relaxed text-foreground/90 font-medium">
-                            {addressSnippet}
-                          </div>
-                          {r.zoneName && (
-                            <div className="text-xs text-muted-foreground mt-0.5">
-                              Zone: <span className="font-medium text-foreground/75">{r.zoneName}</span>
-                            </div>
+                          {customerTypeTab === "guest" ? (
+                            r.productCategoryNames && r.productCategoryNames.length > 0 ? (
+                              <div className="flex flex-wrap gap-1">
+                                {r.productCategoryNames.map((cat) => (
+                                  <Badge
+                                    key={cat}
+                                    variant="outline"
+                                    className="bg-primary/10 text-primary border-primary/30 text-[10px] font-semibold px-2 py-0.5 whitespace-nowrap"
+                                  >
+                                    {cat}
+                                  </Badge>
+                                ))}
+                              </div>
+                            ) : (
+                              <span className="text-xs text-muted-foreground">—</span>
+                            )
+                          ) : (
+                            <>
+                              <div className="text-sm leading-relaxed text-foreground/90 font-medium">
+                                {addressSnippet}
+                              </div>
+                              {r.zoneName && (
+                                <div className="text-xs text-muted-foreground mt-0.5">
+                                  Zone: <span className="font-medium text-foreground/75">{r.zoneName}</span>
+                                </div>
+                              )}
+                            </>
                           )}
                         </td>
                         <td className="px-4 py-4 text-foreground/90">
@@ -833,12 +963,23 @@ export function CustomersPage() {
                               <span>{r.productsCount ?? 0} {r.productsCount === 1 ? "Product" : "Products"}</span>
                             )}
                           </div>
-                          {r.totalSpent !== undefined && r.totalSpent > 0 && (
+                          {(customerTypeTab === "guest" || r.isGuest) && r.totalSpent !== undefined && r.totalSpent > 0 && (
                             <div className="text-xs text-muted-foreground mt-0.5">
                               Spent: ₹{r.totalSpent.toLocaleString("en-IN")}
                             </div>
                           )}
                         </td>
+                        {customerTypeTab === "guest" && (
+                          <td className="px-4 py-4 tabular-nums text-xs whitespace-nowrap">
+                            {r.nextServiceDate ? (
+                              <span className="font-semibold text-primary">
+                                {formatCustomerDate(r.nextServiceDate)}
+                              </span>
+                            ) : (
+                              <span className="text-muted-foreground">—</span>
+                            )}
+                          </td>
+                        )}
                         <td className="px-4 py-4 tabular-nums text-xs text-muted-foreground">
                           {createdFormatted}
                         </td>

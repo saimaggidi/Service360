@@ -22,6 +22,8 @@ export interface CatalogProductItem {
   sellPrice?: number;
   cost?: number;
   category?: string;
+  categoryId?: string | null;
+  categoryName?: string | null;
   hsn?: string;
   description?: string;
   isActive?: boolean;
@@ -330,7 +332,11 @@ export function ProductSelectCombobox({
                 warrantyMonths: (o as { warrantyMonths?: number | null }).warrantyMonths,
                 taxId: (o as { taxId?: string | null }).taxId ?? undefined,
                 isActive: true,
-                category: onlySpares || propType === "spare_parts" ? "Spare Part" : undefined,
+                categoryId: (o as { categoryId?: string | null }).categoryId ?? null,
+                categoryName: (o as { categoryName?: string | null }).categoryName ?? null,
+                category:
+                  (o as { categoryName?: string | null }).categoryName ||
+                  (onlySpares || propType === "spare_parts" ? "Spare Part" : undefined),
                 isSparePart: onlySpares || propType === "spare_parts",
                 uom: extractSafeProductString(
                   ((o as { uom?: SafePrimitiveOrRecord }).uom || (o as { unit?: SafePrimitiveOrRecord }).unit) as SafePrimitiveOrRecord,
@@ -373,9 +379,20 @@ export function ProductSelectCombobox({
               sellPrice: Number(r.sellPrice ?? r.price ?? mrpVal ?? 0),
               cost: costVal,
               hsn: extractSafeProductString(r.hsn as SafePrimitiveOrRecord, "8421") || "8421",
+              categoryId:
+                typeof (r as { categoryId?: unknown }).categoryId === "string"
+                  ? ((r as { categoryId?: string }).categoryId ?? null)
+                  : null,
+              categoryName:
+                extractSafeProductString(
+                  (r as { categoryName?: SafePrimitiveOrRecord }).categoryName as SafePrimitiveOrRecord,
+                  ""
+                ) || null,
               category:
-                extractSafeProductString((r.category || (r as { type?: string }).type) as SafePrimitiveOrRecord, "") ||
-                undefined,
+                extractSafeProductString(
+                  ((r as { categoryName?: SafePrimitiveOrRecord }).categoryName || r.category) as SafePrimitiveOrRecord,
+                  ""
+                ) || undefined,
               description: extractSafeProductString(r.description as SafePrimitiveOrRecord, "") || undefined,
               isActive: r.isActive !== false,
               gstRate: resolvedGst,
@@ -501,7 +518,20 @@ export function ProductSelectCombobox({
               sellPrice: Number(item.sellPrice ?? item.price ?? mrpVal ?? 0),
               cost: costVal,
               hsn: extractSafeProductString(item.hsn as SafePrimitiveOrRecord, "8421") || "8421",
-              category: extractSafeProductString(item.category as SafePrimitiveOrRecord, "") || undefined,
+              categoryId:
+                typeof (item as { categoryId?: unknown }).categoryId === "string"
+                  ? ((item as { categoryId?: string }).categoryId ?? null)
+                  : null,
+              categoryName:
+                extractSafeProductString(
+                  (item as { categoryName?: SafePrimitiveOrRecord }).categoryName as SafePrimitiveOrRecord,
+                  ""
+                ) || null,
+              category:
+                extractSafeProductString(
+                  ((item as { categoryName?: SafePrimitiveOrRecord }).categoryName || item.category) as SafePrimitiveOrRecord,
+                  ""
+                ) || undefined,
               isActive: item.isActive !== false,
               gstRate: gst,
               taxId: item.taxId ? String(item.taxId) : undefined,

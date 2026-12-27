@@ -174,12 +174,12 @@ export function PaymentsPage() {
     "all" | OrgTransactionDirection
   >("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
-  const [sourceFilter, setSourceFilter] = useState<
-    "all" | OrgTransactionSourceModule
-  >("all");
   const [paymentModeFilter, setPaymentModeFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState<
-    "all" | "Completed" | "Reversed" | "Cancelled"
+  const [paymentStatusFilter, setPaymentStatusFilter] = useState<
+    "all" | "paid" | "due"
+  >("all");
+  const [customerSegmentFilter, setCustomerSegmentFilter] = useState<
+    "all" | "B2B" | "B2C"
   >("all");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
@@ -276,9 +276,9 @@ export function PaymentsPage() {
         search: debouncedSearch || undefined,
         direction: directionFilter,
         category: categoryFilter,
-        source: sourceFilter,
         paymentMode: paymentModeFilter,
-        status: statusFilter,
+        paymentStatus: paymentStatusFilter,
+        customerSegment: customerSegmentFilter,
         fromDate: resolvedDates.fromDate,
         toDate: resolvedDates.toDate,
         page,
@@ -298,9 +298,9 @@ export function PaymentsPage() {
     debouncedSearch,
     directionFilter,
     categoryFilter,
-    sourceFilter,
     paymentModeFilter,
-    statusFilter,
+    paymentStatusFilter,
+    customerSegmentFilter,
     resolvedDates.fromDate,
     resolvedDates.toDate,
     page,
@@ -443,9 +443,9 @@ export function PaymentsPage() {
   const resetFilters = () => {
     setDirectionFilter("all");
     setCategoryFilter("all");
-    setSourceFilter("all");
     setPaymentModeFilter("all");
-    setStatusFilter("all");
+    setPaymentStatusFilter("all");
+    setCustomerSegmentFilter("all");
     setDatePreset("all");
     setCustomFromDate("");
     setCustomToDate("");
@@ -488,24 +488,24 @@ export function PaymentsPage() {
         },
       });
     }
-    if (sourceFilter !== "all") {
+    if (paymentStatusFilter !== "all") {
       chips.push({
-        id: "sourceFilter",
-        label: "Source",
-        value: sourceFilter,
+        id: "paymentStatusFilter",
+        label: "Payment Status",
+        value: paymentStatusFilter === "paid" ? "Paid / Completed" : "Due Payments",
         onRemove: () => {
-          setSourceFilter("all");
+          setPaymentStatusFilter("all");
           setPage(1);
         },
       });
     }
-    if (statusFilter !== "all") {
+    if (customerSegmentFilter !== "all") {
       chips.push({
-        id: "statusFilter",
-        label: "Status",
-        value: statusFilter,
+        id: "customerSegmentFilter",
+        label: "Customer Type",
+        value: customerSegmentFilter,
         onRemove: () => {
-          setStatusFilter("all");
+          setCustomerSegmentFilter("all");
           setPage(1);
         },
       });
@@ -539,8 +539,8 @@ export function PaymentsPage() {
     directionFilter,
     categoryFilter,
     paymentModeFilter,
-    sourceFilter,
-    statusFilter,
+    paymentStatusFilter,
+    customerSegmentFilter,
     datePreset,
     customFromDate,
     customToDate,
@@ -558,17 +558,17 @@ export function PaymentsPage() {
     let count = 0;
     if (directionFilter !== "all") count += 1;
     if (categoryFilter !== "all") count += 1;
-    if (sourceFilter !== "all") count += 1;
     if (paymentModeFilter !== "all") count += 1;
-    if (statusFilter !== "all") count += 1;
+    if (paymentStatusFilter !== "all") count += 1;
+    if (customerSegmentFilter !== "all") count += 1;
     if (datePreset !== "all") count += 1;
     return count;
   }, [
     directionFilter,
     categoryFilter,
-    sourceFilter,
     paymentModeFilter,
-    statusFilter,
+    paymentStatusFilter,
+    customerSegmentFilter,
     datePreset,
   ]);
 
@@ -1130,64 +1130,40 @@ export function PaymentsPage() {
                 </Select>
               </FilterField>
 
-              <FilterField label="Source Ledger">
+              <FilterField label="Payment Status">
                 <Select
-                  value={sourceFilter}
+                  value={paymentStatusFilter}
                   onValueChange={(val) => {
-                    setSourceFilter(val as "all" | OrgTransactionSourceModule);
+                    setPaymentStatusFilter(val as "all" | "paid" | "due");
                     setPage(1);
                   }}
                 >
                   <SelectTrigger className="h-9 w-full bg-background border-border text-xs">
-                    <SelectValue placeholder="All Sources" />
+                    <SelectValue placeholder="All Payments" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">All Sources</SelectItem>
-                    <SelectItem value="payment_transaction">
-                      Receipt Collections
-                    </SelectItem>
-                    <SelectItem value="invoice_payment">
-                      Invoice Settlements
-                    </SelectItem>
-                    <SelectItem value="sales_order_payment">
-                      Sales Order Payments
-                    </SelectItem>
-                    <SelectItem value="purchase_order_payment">
-                      Purchase Order Payments
-                    </SelectItem>
-                    <SelectItem value="expense">Expense Claims</SelectItem>
-                    <SelectItem value="credit_note">Credit Notes</SelectItem>
-                    <SelectItem value="customer_refund">
-                      Customer Advance Refunds
-                    </SelectItem>
-                    <SelectItem value="sales_return">
-                      Sales Return Refunds
-                    </SelectItem>
-                    <SelectItem value="referral_commission">
-                      Referral Payouts
-                    </SelectItem>
+                    <SelectItem value="all">All Payments</SelectItem>
+                    <SelectItem value="paid">Paid / Completed Payments</SelectItem>
+                    <SelectItem value="due">Due Payments</SelectItem>
                   </SelectContent>
                 </Select>
               </FilterField>
 
-              <FilterField label="Status">
+              <FilterField label="Customer Type">
                 <Select
-                  value={statusFilter}
+                  value={customerSegmentFilter}
                   onValueChange={(val) => {
-                    setStatusFilter(
-                      val as "all" | "Completed" | "Reversed" | "Cancelled",
-                    );
+                    setCustomerSegmentFilter(val as "all" | "B2B" | "B2C");
                     setPage(1);
                   }}
                 >
                   <SelectTrigger className="h-9 w-full bg-background border-border text-xs">
-                    <SelectValue placeholder="All Statuses" />
+                    <SelectValue placeholder="All Types" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">All Statuses</SelectItem>
-                    <SelectItem value="Completed">Completed</SelectItem>
-                    <SelectItem value="Reversed">Reversed</SelectItem>
-                    <SelectItem value="Cancelled">Cancelled</SelectItem>
+                    <SelectItem value="all">All Types (B2B &amp; B2C)</SelectItem>
+                    <SelectItem value="B2B">B2B</SelectItem>
+                    <SelectItem value="B2C">B2C</SelectItem>
                   </SelectContent>
                 </Select>
               </FilterField>

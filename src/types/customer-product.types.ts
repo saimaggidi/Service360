@@ -40,6 +40,8 @@ export interface CustomerProduct {
   customerPhone?: string;
   productType: CustomerProductType;
   productId: string | null;
+  categoryId?: string | null;
+  productCategoryName?: string | null;
   productName: string;
   brand: string | null;
   modelName: string | null;
@@ -88,6 +90,7 @@ export interface CreateCustomerProductInput {
   customerId: string;
   productType?: CustomerProductType;
   productId?: string | null;
+  categoryId?: string | null;
   productName?: string;
   brand?: string | null;
   modelName?: string | null;
@@ -164,6 +167,7 @@ export interface ServiceScheduleQuery {
   zoneId?: string;
   area?: string;
   productName?: string;
+  productCategoryId?: string;
   categoryId?: string;
   customerTypeId?: string;
   duePeriod?: ServiceScheduleDuePeriod;
@@ -192,6 +196,8 @@ export interface ServiceScheduleItem {
   customerTypeId: string | null;
   customerTypeName: string;
   productId: string | null;
+  productCategoryId?: string | null;
+  productCategoryName?: string | null;
   productType: CustomerProductType;
   productName: string;
   brand: string | null;
@@ -246,6 +252,7 @@ export interface ServiceScheduleResponse {
     zones: ServiceScheduleFilterOption[];
     areas: ServiceScheduleFilterOption[];
     products: ServiceScheduleFilterOption[];
+    productCategories?: ServiceScheduleFilterOption[];
     categories: ServiceScheduleFilterOption[];
     customerTypes: ServiceScheduleFilterOption[];
   };

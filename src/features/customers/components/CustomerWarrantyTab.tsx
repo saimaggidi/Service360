@@ -504,6 +504,14 @@ export function CustomerWarrantyTab({
                         <h4 className="font-semibold text-base text-slate-900">
                           {w.productName}
                         </h4>
+                        {w.productCategoryName && (
+                          <Badge
+                            variant="outline"
+                            className="bg-primary/10 text-primary border-primary/30 text-[11px] font-semibold"
+                          >
+                            {w.productCategoryName}
+                          </Badge>
+                        )}
                         <Badge variant="outline" className="text-[11px] font-medium">
                           {w.warrantyPeriod === "None" || w.warrantyPeriod === "0"
                             ? "No Warranty"

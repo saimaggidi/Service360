@@ -42,6 +42,7 @@ export interface ProductWarranty {
   customerProductId: string;
   customerId: string;
   productName: string;
+  productCategoryName?: string | null;
   sku: string | null;
   serialNumber: string | null;
   warrantyPeriod: string; // e.g. '1 Year' or '2 Years'

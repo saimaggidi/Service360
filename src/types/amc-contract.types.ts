@@ -48,6 +48,7 @@ export interface CustomerAmcContractItem {
   customerAddress?: string | null;
   customerProductId: string;
   productName?: string;
+  productCategoryName?: string | null;
   serialNumber?: string | null;
   amcPlanId: string;
   planName?: string;

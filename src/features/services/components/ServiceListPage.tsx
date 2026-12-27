@@ -60,6 +60,8 @@ import {
   AlertTriangle,
   CalendarClock,
   Loader2,
+  MapPin,
+  Phone,
   X,
 } from "lucide-react";
 
@@ -110,6 +112,7 @@ export function ServiceListPage() {
   const [zoneId, setZoneId] = useState<string>("all");
   const [area, setArea] = useState<string>("all");
   const [productName, setProductName] = useState<string>("all");
+  const [productCategoryId, setProductCategoryId] = useState<string>("all");
   const [categoryId, setCategoryId] = useState<string>("all");
   const [customerTypeId, setCustomerTypeId] = useState<string>("all");
   const [duePeriod, setDuePeriod] = useState<ServiceScheduleDuePeriod>("all");
@@ -141,6 +144,7 @@ export function ServiceListPage() {
       zoneId: zoneId !== "all" ? zoneId : undefined,
       area: area !== "all" ? area : undefined,
       productName: productName !== "all" ? productName : undefined,
+      productCategoryId: productCategoryId !== "all" ? productCategoryId : undefined,
       categoryId: categoryId !== "all" ? categoryId : undefined,
       customerTypeId: customerTypeId !== "all" ? customerTypeId : undefined,
       duePeriod,
@@ -158,6 +162,7 @@ export function ServiceListPage() {
       zoneId,
       area,
       productName,
+      productCategoryId,
       categoryId,
       customerTypeId,
       duePeriod,
@@ -198,11 +203,12 @@ export function ServiceListPage() {
     if (zoneId !== "all") count += 1;
     if (area !== "all") count += 1;
     if (productName !== "all") count += 1;
+    if (productCategoryId !== "all") count += 1;
     if (categoryId !== "all") count += 1;
     if (customerTypeId !== "all") count += 1;
     if (duePeriod !== "all") count += 1;
     return count;
-  }, [zoneId, area, productName, categoryId, customerTypeId, duePeriod]);
+  }, [zoneId, area, productName, productCategoryId, categoryId, customerTypeId, duePeriod]);
 
   const clearAllFilters = () => {
     setSearchInput("");
@@ -210,6 +216,7 @@ export function ServiceListPage() {
     setZoneId("all");
     setArea("all");
     setProductName("all");
+    setProductCategoryId("all");
     setCategoryId("all");
     setCustomerTypeId("all");
     setDuePeriod("all");
@@ -253,6 +260,20 @@ export function ServiceListPage() {
         value: productName,
         onRemove: () => {
           setProductName("all");
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (productCategoryId !== "all") {
+      const pCatLabel =
+        data?.filterOptions.productCategories?.find((c) => c.value === productCategoryId)?.label ??
+        productCategoryId;
+      chips.push({
+        id: "productCategoryId",
+        label: "Product Category",
+        value: pCatLabel,
+        onRemove: () => {
+          setProductCategoryId("all");
           setCurrentPage(1);
         },
       });
@@ -695,6 +716,28 @@ export function ServiceListPage() {
               </Select>
             </FilterField>
 
+            <FilterField label="Product Category">
+              <Select
+                value={productCategoryId}
+                onValueChange={(val) => {
+                  setProductCategoryId(val);
+                  setCurrentPage(1);
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="All Product Categories" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Product Categories</SelectItem>
+                  {(data?.filterOptions.productCategories ?? []).map((c) => (
+                    <SelectItem key={c.value} value={c.value}>
+                      {c.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </FilterField>
+
             <FilterField label="Customer Category">
               <Select
                 value={categoryId}
@@ -810,11 +853,11 @@ export function ServiceListPage() {
                     aria-label="Select all visible rows"
                   />
                 </th>
-                <th className="px-4 py-3 text-left">Customer &amp; Location</th>
-                <th className="px-4 py-3 text-left">Product &amp; Serial</th>
-                <th className="px-4 py-3 text-left">Coverage Tag</th>
-                <th className="px-4 py-3 text-left">Service Limit</th>
-                <th className="px-4 py-3 text-left">
+                <th className="whitespace-nowrap px-4 py-3 text-left">Customer &amp; Location</th>
+                <th className="whitespace-nowrap px-4 py-3 text-left">Product &amp; Category</th>
+                <th className="whitespace-nowrap px-4 py-3 text-left">Coverage Tag</th>
+                <th className="whitespace-nowrap px-4 py-3 text-left">Service Limit</th>
+                <th className="whitespace-nowrap px-4 py-3 text-left">
                   <TableSortHeader
                     label="Last Service"
                     sortKey="lastServiceDate"
@@ -827,7 +870,7 @@ export function ServiceListPage() {
                     }}
                   />
                 </th>
-                <th className="px-4 py-3 text-left">
+                <th className="whitespace-nowrap px-4 py-3 text-left">
                   <TableSortHeader
                     label="Upcoming Due"
                     sortKey="nextServiceDate"
@@ -840,7 +883,7 @@ export function ServiceListPage() {
                     }}
                   />
                 </th>
-                <th className="px-4 py-3 text-right">Action</th>
+                <th className="whitespace-nowrap px-4 py-3 text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/50">
@@ -875,8 +918,8 @@ export function ServiceListPage() {
                       />
                     </td>
                     <td className="px-4 py-3 align-top">
-                      <EntityCell
-                        title={
+                      <div className="space-y-1.5 w-[260px]">
+                        <div>
                           <button
                             type="button"
                             className="text-left font-semibold text-foreground hover:text-primary hover:underline cursor-pointer"
@@ -889,15 +932,37 @@ export function ServiceListPage() {
                           >
                             {row.customerName}
                           </button>
-                        }
-                        subtitle={`${row.customerPhone} · ${row.zoneName} / ${row.area}`}
-                      />
+                          {row.customerPhone && (
+                            <div className="mt-0.5 flex items-center gap-1 text-[11px] font-medium text-muted-foreground font-mono">
+                              <Phone className="h-3 w-3 shrink-0 text-primary/70" />
+                              <span>{row.customerPhone}</span>
+                            </div>
+                          )}
+                        </div>
+                        {(row.zoneName || row.area || row.customerAddress) && (
+                          <div className="rounded-md border border-border/70 bg-muted/30 px-2.5 py-1.5 text-[11px] space-y-0.5">
+                            {(row.zoneName || row.area) && (
+                              <div className="flex items-start gap-1 font-medium text-foreground">
+                                <MapPin className="mt-0.5 h-3 w-3 shrink-0 text-primary" />
+                                <span className="break-words whitespace-normal leading-snug">
+                                  {[row.zoneName, row.area].filter(Boolean).join(" · ")}
+                                </span>
+                              </div>
+                            )}
+                            {row.customerAddress && (
+                              <div className="break-words whitespace-normal text-[10px] leading-snug text-muted-foreground pl-4">
+                                {row.customerAddress}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     </td>
 
                     <td className="px-4 py-3 align-top">
                       <div className="font-semibold text-foreground">{row.productName}</div>
                       <div className="mt-0.5 text-[11px] text-muted-foreground">
-                        {row.serialNumber ? `SN: ${row.serialNumber}` : "No Serial"}
+                        {row.productCategoryName || row.categoryName || "—"}
                         {row.productType === "existing" ? " · Existing Product" : ""}
                       </div>
                     </td>
@@ -964,7 +1029,7 @@ export function ServiceListPage() {
                       <div className="flex items-center gap-1.5 flex-wrap">
                         {row.openServiceNumber ? (
                           <StatusBadge tone="success">
-                            Active · {row.openServiceNumber}
+                            Active
                           </StatusBadge>
                         ) : (
                           <StatusBadge tone={dueTone[row.dueStatus]}>{row.dueStatus}</StatusBadge>

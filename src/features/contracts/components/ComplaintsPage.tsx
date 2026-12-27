@@ -130,6 +130,9 @@ export function ComplaintsPage() {
 
   // Drawer / Dialog states
   const [isAddOpen, setIsAddOpen] = useState(false);
+  const [editingComplaintDrawer, setEditingComplaintDrawer] = useState<ComplaintItem | null>(null);
+  const [statusReasonTarget, setStatusReasonTarget] = useState<"Resolved" | "Cancelled" | null>(null);
+  const [statusReasonText, setStatusReasonText] = useState("");
   const [assigningComplaint, setAssigningComplaint] = useState<ComplaintItem | null>(null);
   const [selectedAgent, setSelectedAgent] = useState("");
   const [assignScheduledDate, setAssignScheduledDate] = useState("");
@@ -545,6 +548,34 @@ export function ComplaintsPage() {
         onOpenChange={setIsAddOpen}
         onSubmitComplaint={handleCreateComplaint}
       />
+
+      {/* Edit & Re-assign Complaint Side-Drawer */}
+      <RaiseComplaintDrawer
+        open={Boolean(editingComplaintDrawer)}
+        onOpenChange={(v) => {
+          if (!v) setEditingComplaintDrawer(null);
+        }}
+        mode="edit"
+        initialComplaint={editingComplaintDrawer}
+        onSubmitComplaint={handleCreateComplaint}
+        onUpdateComplaint={async (compKey, payload) => {
+          try {
+            const updatedComp = await complaintService.update(compKey, payload);
+            setComplaintsList((prev) =>
+              prev.map((c) => ((c.complaintId || c.id) === compKey ? updatedComp : c))
+            );
+            setDetailComplaint((prev) =>
+              prev && (prev.complaintId || prev.id) === compKey ? updatedComp : prev
+            );
+            setEditStatus(updatedComp.status);
+            toast.success("Complaint details updated successfully.");
+          } catch (err: unknown) {
+            const msg = err instanceof Error ? err.message : String(err);
+            toast.error(`Failed to update complaint: ${msg}`);
+            throw err;
+          }
+        }}
+      />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <StatCard label="Open Complaints" value={String(overview?.open ?? stats.open)} icon={MessageSquareWarning} tone="warning" />
         <StatCard label="Critical" value={String(overview?.critical ?? stats.critical)} hint="Escalated" icon={AlertOctagon} tone="destructive" />
@@ -617,7 +648,6 @@ export function ComplaintsPage() {
                   <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                     <span className="font-mono text-xs text-primary font-bold">{c.id}</span>
                     <StatusBadge tone={pTone(c.priority)}>{c.priority}</StatusBadge>
-                    <StatusBadge tone={sTone(c.status)}>{c.status}</StatusBadge>
                     {c.customerType === "Guest" ? (
                       <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-300 text-[10px] font-semibold px-1.5 py-0 shadow-2xs">
                         Guest Customer
@@ -625,6 +655,14 @@ export function ComplaintsPage() {
                     ) : (
                       <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-300 text-[10px] font-semibold px-1.5 py-0 shadow-2xs">
                         Existing
+                      </Badge>
+                    )}
+                    {c.productCategoryName && (
+                      <Badge
+                        variant="outline"
+                        className="bg-primary/10 text-primary border-primary/30 text-[10px] font-semibold px-1.5 py-0 shadow-2xs"
+                      >
+                        {c.productCategoryName}
                       </Badge>
                     )}
                     {c.serviceRequestNumber && (
@@ -660,21 +698,10 @@ export function ComplaintsPage() {
                   </div>
                 </div>
                 <div className="shrink-0 self-start">
-                  <div className={cn(
-                    "inline-flex items-center gap-1 text-xs font-medium rounded-full px-2.5 py-0.5 whitespace-nowrap",
-                    c.sla && c.sla !== "Not configured"
-                      ? "text-warning-foreground bg-warning/25"
-                      : "text-muted-foreground bg-muted/40 border border-border/50"
-                  )}>
-                    <Clock className="h-3 w-3 shrink-0" />
-                    {c.sla || "Not configured"}
-                  </div>
+                  <StatusBadge tone={sTone(c.status)}>{c.status}</StatusBadge>
                 </div>
               </div>
               <div className="flex items-center justify-end gap-2 w-full md:w-auto pt-2 border-t border-border/50 md:pt-0 md:border-t-0 shrink-0">
-                <Button size="sm" variant="outline" onClick={() => handleOpenAssignDialog(c)} className="cursor-pointer h-8 text-xs font-bold border-slate-200 flex-1 sm:flex-initial">
-                  Assign
-                </Button>
                 <Button size="sm" onClick={() => handleOpenDetails(c)} className="cursor-pointer h-8 text-xs font-bold bg-primary text-white flex-1 sm:flex-initial">Open</Button>
               </div>
             </CardContent>
@@ -826,15 +853,30 @@ export function ComplaintsPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Complaint Details View & Edit Dialog Modal */}
+      {/* Complaint Details View Dialog Modal */}
       <Dialog open={!!detailComplaint} onOpenChange={(v) => !v && setDetailComplaint(null)}>
-        <DialogContent className="sm:max-w-md bg-card border-border overflow-y-auto max-h-[88dvh] sm:max-h-[90dvh]">
+        <DialogContent className="sm:max-w-3xl bg-card border-border overflow-y-auto max-h-[88dvh] sm:max-h-[90dvh]">
           <DialogHeader className="pb-3 border-b">
-            <div className="flex justify-between items-center pr-6">
-              <DialogTitle className="font-black text-base text-foreground flex items-center gap-1.5">
-                <MessageSquareWarning className="h-5 w-5 text-primary shrink-0" />
-                Complaint Details
-              </DialogTitle>
+            <div className="flex flex-wrap justify-between items-center gap-2 pr-6">
+              <div className="flex flex-wrap items-center gap-2">
+                <DialogTitle className="font-black text-base text-foreground flex items-center gap-1.5">
+                  <MessageSquareWarning className="h-5 w-5 text-primary shrink-0" />
+                  Complaint Details
+                </DialogTitle>
+                {detailComplaint && (
+                  <span className="font-mono text-xs font-bold text-primary bg-primary/10 px-2 py-0.5 rounded">
+                    {detailComplaint.id}
+                  </span>
+                )}
+                {detailComplaint?.productCategoryName && (
+                  <Badge
+                    variant="outline"
+                    className="bg-primary/10 text-primary border-primary/30 text-[10px] font-semibold px-2 py-0.5"
+                  >
+                    {detailComplaint.productCategoryName}
+                  </Badge>
+                )}
+              </div>
               {detailComplaint && (
                 <Badge className={cn(
                   "border-0 text-[10px] font-bold px-2 py-0.5",
@@ -966,6 +1008,15 @@ export function ComplaintsPage() {
                         onValueChange={async (val) => {
                           if (isUpdatingStatus || isOperationPending) return;
                           if (!detailComplaint) return;
+                          if (val === "Resolved" || val === "Cancelled") {
+                            setStatusReasonTarget(val);
+                            setStatusReasonText("");
+                            return;
+                          }
+                          if (val === "Assigned" && (!detailComplaint.assignee || detailComplaint.assignee === "Unassigned")) {
+                            toast.info("Assign a technician via Edit Details to move to Assigned status.");
+                            return;
+                          }
                           const compKey = detailComplaint.complaintId || detailComplaint.id;
                           if (!compKey) {
                             toast.error("Complaint identifier is missing. Please refresh the ticket.");
@@ -976,11 +1027,11 @@ export function ComplaintsPage() {
                           try {
                             const updatedComp = await complaintService.update(compKey, {
                               status: val as ComplaintStatus,
+                              ...(val === "Open" ? { assignedAgentId: null, assignedAgentName: null } : {}),
                               remarks: editRemarks || detailComplaint.remarks,
                               logNote: `Status changed to ${val}`,
                             });
 
-                            // Update frontend state strictly from successful API response
                             setComplaintsList((prev) =>
                               prev.map((c) => ((c.complaintId || c.id) === compKey ? updatedComp : c))
                             );
@@ -988,7 +1039,6 @@ export function ComplaintsPage() {
                             setEditStatus(updatedComp.status);
                             toast.success(`Complaint status changed to ${val}.`);
                           } catch (err: unknown) {
-                            // Preserve previous state on failure
                             setEditStatus(previousStatus);
                             const msg = err instanceof Error ? err.message : String(err);
                             toast.error(`Failed to persist status change to server: ${msg}`);
@@ -997,7 +1047,7 @@ export function ComplaintsPage() {
                           }
                         }}
                       >
-                        <SelectTrigger className="h-7 text-[10px] font-extrabold bg-background border-border shrink-0 py-0 px-2.5 disabled:opacity-60">
+                        <SelectTrigger className="h-8 text-[11px] font-extrabold bg-background border-border shrink-0 py-0 px-3 disabled:opacity-60">
                           {isUpdatingStatus ? (
                             <div className="flex items-center gap-1 text-[10px]">
                               <Loader2 className="h-3 w-3 animate-spin text-primary" />
@@ -1010,7 +1060,6 @@ export function ComplaintsPage() {
                         <SelectContent>
                           <SelectItem value="Open">Open</SelectItem>
                           <SelectItem value="Assigned">Assigned</SelectItem>
-                          <SelectItem value="In Progress">In Progress</SelectItem>
                           <SelectItem value="Resolved">Resolved</SelectItem>
                           <SelectItem value="Cancelled">Cancelled</SelectItem>
                         </SelectContent>
@@ -1122,64 +1171,155 @@ export function ComplaintsPage() {
                     )}
                   </div>
 
-                  <div className="flex gap-2 pt-2 border-t mt-4 justify-between">
-                    <Button
-                      variant="destructive"
-                      size="sm"
-                      disabled={isOperationPending}
-                      onClick={() => setIsDeleteDialogOpen(true)}
-                      className="cursor-pointer h-9 text-xs font-bold px-3 gap-1.5 disabled:opacity-60"
-                    >
-                      Delete
-                    </Button>
-                    <div className="flex gap-2">
-                      {hasPermission("complaints:edit") && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={isOperationPending}
-                          onClick={() => setIsEditing(true)}
-                          className="cursor-pointer h-9 text-xs font-bold px-3 border-slate-200 disabled:opacity-60"
-                        >
-                          Edit details
-                        </Button>
-                      )}
-                      {detailComplaint.status !== "Resolved" && detailComplaint.status !== "Cancelled" && (
-                        <Button
-                          size="sm"
-                          onClick={() => handleOpenClosureForComplaint(detailComplaint)}
-                          disabled={isLoadingClosureRequest || isOperationPending}
-                          className="cursor-pointer h-9 text-xs font-bold px-4 bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 shadow-xs disabled:opacity-60"
-                        >
-                          {isLoadingClosureRequest ? (
-                            <>
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                              <span>Loading...</span>
-                            </>
-                          ) : (
-                            <>
-                              <CheckCircle2 className="h-3.5 w-3.5" />
-                              <span>Proceed to Complete (Office Closure)</span>
-                            </>
-                          )}
-                        </Button>
-                      )}
-                      {detailComplaint.status === "Resolved" && (
-                        <Button
-                          size="sm"
-                          disabled={true}
-                          className="h-9 text-xs font-bold px-4 bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-300"
-                        >
-                          <CheckCircle className="h-3.5 w-3.5 mr-1" />
-                          Ticket Resolved
-                        </Button>
-                      )}
-                    </div>
+                  <div className="flex gap-2 pt-3 border-t mt-4 justify-end">
+                    {hasPermission("complaints:edit") && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={isOperationPending}
+                        onClick={() => setEditingComplaintDrawer(detailComplaint)}
+                        className="cursor-pointer h-9 text-xs font-bold px-4 border-slate-200 disabled:opacity-60"
+                      >
+                        Edit Details
+                      </Button>
+                    )}
+                    {detailComplaint.status !== "Resolved" && detailComplaint.status !== "Cancelled" && (
+                      <Button
+                        size="sm"
+                        onClick={() => handleOpenClosureForComplaint(detailComplaint)}
+                        disabled={isLoadingClosureRequest || isOperationPending}
+                        className="cursor-pointer h-9 text-xs font-bold px-4 bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 shadow-xs disabled:opacity-60"
+                      >
+                        {isLoadingClosureRequest ? (
+                          <>
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            <span>Loading...</span>
+                          </>
+                        ) : (
+                          <>
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            <span>Proceed to Complete</span>
+                          </>
+                        )}
+                      </Button>
+                    )}
+                    {detailComplaint.status === "Resolved" && (
+                      <Button
+                        size="sm"
+                        disabled={true}
+                        className="h-9 text-xs font-bold px-4 bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-300"
+                      >
+                        <CheckCircle className="h-3.5 w-3.5 mr-1" />
+                        Ticket Resolved
+                      </Button>
+                    )}
                   </div>
                 </div>
               )}
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Manual Resolved / Cancelled Reason & Feedback Dialog */}
+      <Dialog
+        open={Boolean(statusReasonTarget)}
+        onOpenChange={(v) => {
+          if (!v && !isUpdatingStatus) {
+            setStatusReasonTarget(null);
+            setStatusReasonText("");
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md bg-card border-border">
+          <DialogHeader>
+            <DialogTitle className="font-bold text-sm text-foreground">
+              Mark Complaint as {statusReasonTarget}
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              Please enter the reason / feedback before marking{" "}
+              <strong className="text-foreground">{detailComplaint?.id}</strong> as{" "}
+              <strong>{statusReasonTarget}</strong>. Any assigned technician on the linked service call will be unassigned automatically.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-1">
+            <Textarea
+              value={statusReasonText}
+              onChange={(e) => setStatusReasonText(e.target.value)}
+              placeholder={`Enter reason / feedback for marking as ${statusReasonTarget}...`}
+              rows={3}
+              className="bg-background text-xs resize-none"
+            />
+            <div className="flex justify-end gap-2 pt-2 border-t">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={isUpdatingStatus}
+                onClick={() => {
+                  setStatusReasonTarget(null);
+                  setStatusReasonText("");
+                }}
+                className="cursor-pointer h-8 text-xs font-bold"
+              >
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                disabled={isUpdatingStatus || statusReasonText.trim().length < 3}
+                onClick={async () => {
+                  if (!detailComplaint || !statusReasonTarget) return;
+                  const reason = statusReasonText.trim();
+                  if (reason.length < 3) {
+                    toast.error("Please enter a valid reason (at least 3 characters).");
+                    return;
+                  }
+                  const compKey = detailComplaint.complaintId || detailComplaint.id;
+                  const targetStatus = statusReasonTarget;
+                  const updatedRemarks = [detailComplaint.remarks?.trim(), `${targetStatus} Reason: ${reason}`]
+                    .filter(Boolean)
+                    .join("\n");
+                  setIsUpdatingStatus(true);
+                  try {
+                    const updatedComp = await complaintService.update(compKey, {
+                      status: targetStatus,
+                      assignedAgentId: null,
+                      assignedAgentName: null,
+                      remarks: updatedRemarks,
+                      logNote: `${targetStatus}: ${reason}`,
+                    });
+                    setComplaintsList((prev) =>
+                      prev.map((c) => ((c.complaintId || c.id) === compKey ? updatedComp : c))
+                    );
+                    setDetailComplaint(updatedComp);
+                    setEditStatus(updatedComp.status);
+                    setStatusReasonTarget(null);
+                    setStatusReasonText("");
+                    toast.success(`Complaint marked as ${targetStatus}.`);
+                  } catch (err: unknown) {
+                    const msg = err instanceof Error ? err.message : String(err);
+                    toast.error(`Failed to update complaint status: ${msg}`);
+                  } finally {
+                    setIsUpdatingStatus(false);
+                  }
+                }}
+                className={cn(
+                  "cursor-pointer h-8 text-xs font-bold text-white gap-1.5",
+                  statusReasonTarget === "Cancelled"
+                    ? "bg-destructive hover:bg-destructive/90"
+                    : "bg-emerald-600 hover:bg-emerald-700"
+                )}
+              >
+                {isUpdatingStatus ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span>Saving...</span>
+                  </>
+                ) : (
+                  `Confirm ${statusReasonTarget}`
+                )}
+              </Button>
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
 

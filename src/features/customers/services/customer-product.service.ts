@@ -26,6 +26,7 @@ export interface CustomerProductServiceOption {
   id: string;
   productId: string | null;
   productName: string;
+  categoryName?: string | null;
   serialNumber: string | null;
   warrantyStartDate: string | null;
   warrantyEndDate: string | null;
@@ -45,8 +46,10 @@ export interface CustomerProductSummaryItem {
   id: string;
   customerId: string;
   productId: string | null;
+  categoryId?: string | null;
   productType: string;
   productName: string;
+  productCategoryName?: string | null;
   brand: string | null;
   modelName: string | null;
   sku: string | null;
@@ -227,6 +230,7 @@ class CustomerProductService {
       zoneId: params?.zoneId || undefined,
       area: params?.area || undefined,
       productName: params?.productName || undefined,
+      productCategoryId: params?.productCategoryId || undefined,
       categoryId: params?.categoryId || undefined,
       customerTypeId: params?.customerTypeId || undefined,
       duePeriod: params?.duePeriod,

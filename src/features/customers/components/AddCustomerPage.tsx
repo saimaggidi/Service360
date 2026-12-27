@@ -1717,21 +1717,6 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
                 </div>
               </div>
 
-              {/* Google Map Link (B2C only) */}
-              {customerSegment === "B2C" && (
-                <div>
-                  <Label className="text-xs font-semibold text-foreground mb-1.5 block">
-                    Google Map Link
-                  </Label>
-                  <Input
-                    placeholder="https://maps.google.com/?q=..."
-                    value={formData.mapLink}
-                    onChange={(e) => updateField("mapLink", e.target.value)}
-                    className="h-10 text-sm bg-background"
-                  />
-                </div>
-              )}
-
               {/* For B2B: Separate Installation Site / Warehouse Address Option */}
               {customerSegment === "B2B" && (
                 <div className="pt-3 border-t border-border/60 space-y-3">

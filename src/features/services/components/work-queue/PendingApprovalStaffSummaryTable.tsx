@@ -4,7 +4,6 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
-  ExternalLink,
   Phone,
   Users,
 } from "lucide-react";
@@ -46,6 +45,40 @@ function getInitials(name: string): string {
   if (parts.length === 0) return "ST";
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function coverageBadgeMeta(warrantyType?: string | null): { label: string; className: string } | null {
+  const raw = (warrantyType || "").trim();
+  if (!raw) return null;
+  const lower = raw.toLowerCase();
+  if (lower.includes("amc")) {
+    return {
+      label: "AMC",
+      className: "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300",
+    };
+  }
+  if (lower.includes("out-of-warranty") || lower.includes("out of warranty")) {
+    return {
+      label: "Out-of-Warranty",
+      className: "border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300",
+    };
+  }
+  if (lower.includes("warranty")) {
+    return {
+      label: "Warranty",
+      className: "border-sky-300 bg-sky-50 text-sky-700 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-300",
+    };
+  }
+  if (lower.includes("paid")) {
+    return {
+      label: "Paid",
+      className: "border-violet-300 bg-violet-50 text-violet-700 dark:border-violet-800 dark:bg-violet-950/40 dark:text-violet-300",
+    };
+  }
+  return {
+    label: raw,
+    className: "border-border bg-muted text-muted-foreground",
+  };
 }
 
 function getItemStatusMeta(item: WorkQueueItemDto): { label: string; tone: StatusTone } {
@@ -357,8 +390,31 @@ export function PendingApprovalStaffSummaryTable({
                                         </div>
                                       </td>
                                       <td className="px-3 py-2.5">
-                                        <div className="font-medium text-foreground">
-                                          {item.customerName}
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                          <span className="font-medium text-foreground">
+                                            {item.customerName}
+                                          </span>
+                                          {item.isGuest && (
+                                            <Badge
+                                              variant="outline"
+                                              className="bg-amber-50 text-amber-700 border-amber-300 text-[10px] font-semibold px-1.5 py-0 shadow-2xs whitespace-nowrap"
+                                            >
+                                              Guest Customer
+                                            </Badge>
+                                          )}
+                                          {(() => {
+                                            const cov = coverageBadgeMeta(item.warrantyType);
+                                            return cov ? (
+                                              <span
+                                                className={cn(
+                                                  "inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none whitespace-nowrap",
+                                                  cov.className,
+                                                )}
+                                              >
+                                                {cov.label}
+                                              </span>
+                                            ) : null;
+                                          })()}
                                         </div>
                                         {item.customerPhone && (
                                           <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
@@ -366,9 +422,10 @@ export function PendingApprovalStaffSummaryTable({
                                             {item.customerPhone}
                                           </div>
                                         )}
-                                        {item.equipment && (
-                                          <div className="text-[11px] text-muted-foreground truncate max-w-[200px]">
-                                            {item.equipment}
+                                        {(item.equipment || item.productCategoryName) && (
+                                          <div className="text-[11px] text-muted-foreground truncate max-w-[240px]">
+                                            {item.equipment || item.serviceCategory}
+                                            {item.productCategoryName ? ` · ${item.productCategoryName}` : ""}
                                           </div>
                                         )}
                                       </td>
@@ -437,16 +494,6 @@ export function PendingApprovalStaffSummaryTable({
                                                 Verify &amp; Approve
                                               </Button>
                                             )}
-                                          <Button
-                                            type="button"
-                                            size="icon"
-                                            variant="ghost"
-                                            onClick={() => onOpenSr(item)}
-                                            className="h-7 w-7 cursor-pointer"
-                                            title="Open SR"
-                                          >
-                                            <ExternalLink className="h-3.5 w-3.5" />
-                                          </Button>
                                         </div>
                                       </td>
                                     </tr>

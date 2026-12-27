@@ -1051,12 +1051,17 @@ export function ServicesPage() {
                     {detailRequest?.status}
                   </StatusBadge>
                 </div>
-                <DialogTitle className="text-base font-bold text-foreground pt-1 flex items-center gap-2">
+                <DialogTitle className="text-base font-bold text-foreground pt-1 flex flex-wrap items-center gap-2">
                   <span>{detailRequest?.customerName || "Customer Details"}</span>
-                  {detailRequest?.customerType === "Guest" && (
-                    <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300 border border-violet-200">
-                      ⚡ Guest Customer
-                    </span>
+                  {(detailRequest?.customerType === "Guest" ||
+                    detailRequest?.isGuest ||
+                    Boolean(wq.items.find((i) => i.id === detailRequest?.serviceRequestId)?.isGuest)) && (
+                    <Badge
+                      variant="outline"
+                      className="bg-amber-50 text-amber-700 border-amber-300 text-[10px] font-semibold px-1.5 py-0 shadow-2xs whitespace-nowrap"
+                    >
+                      Guest Customer
+                    </Badge>
                   )}
                 </DialogTitle>
               </div>
@@ -1104,17 +1109,35 @@ export function ServicesPage() {
                   </span>
                 </div>
 
-                {detailRequest.productName && (
-                  <div className="sm:col-span-2 min-w-0">
-                    <span className="text-muted-foreground block text-[10px] uppercase font-bold">
-                      Customer Asset / Equipment
-                    </span>
-                    <span className="font-semibold text-foreground mt-0.5 block">
-                      {detailRequest.productName}
-                      {detailRequest.serialNumber ? ` (S/N: ${detailRequest.serialNumber})` : ""}
-                    </span>
-                  </div>
-                )}
+                {(() => {
+                  const assetCategory =
+                    detailRequest.productCategoryName ||
+                    wq.items.find((i) => i.id === detailRequest.serviceRequestId)
+                      ?.productCategoryName ||
+                    null;
+                  if (!detailRequest.productName && !assetCategory) return null;
+                  return (
+                    <div className="sm:col-span-2 min-w-0">
+                      <span className="text-muted-foreground block text-[10px] uppercase font-bold">
+                        Customer Asset / Equipment
+                      </span>
+                      <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                        <span className="font-semibold text-foreground">
+                          {detailRequest.productName || detailRequest.serviceCategory}
+                          {detailRequest.serialNumber ? ` (S/N: ${detailRequest.serialNumber})` : ""}
+                        </span>
+                        {assetCategory && (
+                          <Badge
+                            variant="outline"
+                            className="bg-primary/10 text-primary border-primary/30 text-[11px] font-semibold px-2 py-0.5"
+                          >
+                            {assetCategory}
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Section 2: Booking Schedule & Dispatch */}
@@ -1421,6 +1444,12 @@ export function ServicesPage() {
           if (!open) setDetailRequest(null);
         }}
         serviceRequest={detailRequest?.status === "Completed" ? detailRequest : null}
+        productCategoryName={
+          detailRequest?.status === "Completed"
+            ? wq.items.find((i) => i.id === detailRequest.serviceRequestId)
+                ?.productCategoryName ?? null
+            : null
+        }
         onViewCustomerProfile={(customerId) => {
           setDetailRequest(null);
           router.navigate({ to: `/customers/${customerId}` });

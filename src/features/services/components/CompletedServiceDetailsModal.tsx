@@ -59,6 +59,7 @@ export interface CompletedServiceDetailsModalProps {
   onOpenChange: (open: boolean) => void;
   serviceRequest: CustomerServiceRequest | null;
   complaintReference?: string | null;
+  productCategoryName?: string | null;
   initialMode?: "details" | "invoice";
   onViewCustomerProfile?: (customerId: string) => void;
   onInvoiceGenerated?: (invoice: UnifiedInvoice) => void;
@@ -130,6 +131,7 @@ export function CompletedServiceDetailsModal({
   onOpenChange,
   serviceRequest,
   complaintReference,
+  productCategoryName,
   initialMode = "details",
   onViewCustomerProfile,
   onInvoiceGenerated,
@@ -232,8 +234,12 @@ export function CompletedServiceDetailsModal({
 
   const templateData = useMemo(() => {
     if (!serviceRequest) return null;
-    return mapServiceRequestToTemplateData(serviceRequest, branding, linkedInvoice, spareParts);
-  }, [serviceRequest, branding, linkedInvoice, spareParts]);
+    const enriched =
+      productCategoryName && !serviceRequest.productCategoryName
+        ? { ...serviceRequest, productCategoryName }
+        : serviceRequest;
+    return mapServiceRequestToTemplateData(enriched, branding, linkedInvoice, spareParts);
+  }, [serviceRequest, productCategoryName, branding, linkedInvoice, spareParts]);
 
   if (!serviceRequest || !breakdown || !templateData) return null;
 
@@ -446,12 +452,38 @@ export function CompletedServiceDetailsModal({
             <DialogHeader className="border-b pb-3">
               <div className="flex flex-wrap items-start justify-between gap-2 pr-6">
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono text-sm font-bold text-primary">
                       {serviceRequest.requestNumber}
                     </span>
                     <StatusBadge tone="success">{serviceRequest.status}</StatusBadge>
                     <StatusBadge tone="info">{serviceRequest.serviceType}</StatusBadge>
+                    {(serviceRequest.customerType === "Guest" || serviceRequest.isGuest) && (
+                      <Badge
+                        variant="outline"
+                        className="bg-amber-50 text-amber-700 border-amber-300 text-[10px] font-semibold px-1.5 py-0 shadow-2xs whitespace-nowrap"
+                      >
+                        Guest Customer
+                      </Badge>
+                    )}
+                    {(() => {
+                      const catChip =
+                        productCategoryName ||
+                        (
+                          serviceRequest as CustomerServiceRequest & {
+                            productCategoryName?: string | null;
+                          }
+                        ).productCategoryName ||
+                        null;
+                      return catChip ? (
+                        <Badge
+                          variant="outline"
+                          className="bg-primary/10 text-primary border-primary/30 text-[11px] font-semibold px-2 py-0.5"
+                        >
+                          {catChip}
+                        </Badge>
+                      ) : null;
+                    })()}
                   </div>
                   <DialogTitle className="text-base font-bold text-foreground mt-1">
                     Completed Service Call Details
@@ -488,6 +520,12 @@ export function CompletedServiceDetailsModal({
                   <span className="text-[10px] text-muted-foreground block">Service Done / Closed Date</span>
                   <span className="font-semibold text-foreground">
                     {serviceRequest.completedDate ? formatDisplayDate(serviceRequest.completedDate) : "—"}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-muted-foreground block">Next Service Date</span>
+                  <span className="font-semibold text-primary">
+                    {serviceRequest.nextServiceDate ? formatDisplayDate(serviceRequest.nextServiceDate) : "—"}
                   </span>
                 </div>
                 {(() => {

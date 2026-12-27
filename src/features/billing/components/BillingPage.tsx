@@ -3,6 +3,7 @@ import { hasPermission } from "@/lib/permissions";
 import { AppShell } from "@/components/app-shell";
 import { StatCard, StatusBadge, type StatusTone } from "@/components/data-primitives";
 import { salesService } from "@/features/sales/services/sales.service";
+import { mastersService } from "@/features/masters/services/masters.service";
 import type { SalesOrderListDto } from "@/types/sales.types";
 import { formatDisplayDate } from "@/lib/date-utils";
 import { Loader2 } from "lucide-react";
@@ -62,6 +63,10 @@ export function BillingPage() {
   const [loading, setLoading] = useState(true);
 
   const [statusFilter, setStatusFilter] = useState("all");
+  const [paymentStatusFilter, setPaymentStatusFilter] = useState<"all" | "paid" | "due">("all");
+  const [customerSegmentFilter, setCustomerSegmentFilter] = useState<"all" | "B2B" | "B2C">("all");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [categoryOptions, setCategoryOptions] = useState<Array<{ id: string; name: string }>>([]);
   const [dateFilter, setDateFilter] = useState("all");
   const [showFilters, setShowFilters] = useState(false);
   const [startDate, setStartDate] = useState("");
@@ -82,6 +87,25 @@ export function BillingPage() {
   const [totalPages, setTotalPages] = useState(1);
   const [totalElements, setTotalElements] = useState(0);
 
+  // Load Product Category master options for filtering
+  useEffect(() => {
+    let active = true;
+    mastersService
+      .getOptions("product-categories")
+      .then((rows) => {
+        if (!active || !Array.isArray(rows)) return;
+        setCategoryOptions(
+          rows
+            .filter((r) => r.id && r.name)
+            .map((r) => ({ id: String(r.id), name: String(r.name) })),
+        );
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
   // Fetch live sales orders from GET /api/sales-orders
   useEffect(() => {
     let isCancelled = false;
@@ -97,6 +121,9 @@ export function BillingPage() {
             limit: pageSize,
             search: searchQuery.trim() || undefined,
             status: statusFilter === "all" ? undefined : statusFilter,
+            paymentStatus: paymentStatusFilter === "all" ? undefined : paymentStatusFilter,
+            customerSegment: customerSegmentFilter === "all" ? undefined : customerSegmentFilter,
+            categoryId: categoryFilter === "all" ? undefined : categoryFilter,
             orderDateFrom: fromSec,
             orderDateTo: toSec,
             sortBy: sortOrder ? "orderDate" : undefined,
@@ -132,19 +159,25 @@ export function BillingPage() {
     return () => {
       isCancelled = true;
     };
-  }, [currentPage, pageSize, searchQuery, statusFilter, dateFilter, startDate, endDate, sortOrder]);
+  }, [currentPage, pageSize, searchQuery, statusFilter, paymentStatusFilter, customerSegmentFilter, categoryFilter, dateFilter, startDate, endDate, sortOrder]);
 
   // Reset to page 1 whenever search query or filters change
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, statusFilter, dateFilter, startDate, endDate]);
+  }, [searchQuery, statusFilter, paymentStatusFilter, customerSegmentFilter, categoryFilter, dateFilter, startDate, endDate]);
 
   const activeFilterCount =
     (statusFilter !== "all" ? 1 : 0) +
+    (paymentStatusFilter !== "all" ? 1 : 0) +
+    (customerSegmentFilter !== "all" ? 1 : 0) +
+    (categoryFilter !== "all" ? 1 : 0) +
     (dateFilter !== "all" ? 1 : 0);
 
   const handleResetFilters = () => {
     setStatusFilter("all");
+    setPaymentStatusFilter("all");
+    setCustomerSegmentFilter("all");
+    setCategoryFilter("all");
     setDateFilter("all");
     setStartDate("");
     setEndDate("");
@@ -159,6 +192,32 @@ export function BillingPage() {
         label: "Status",
         value: statusFilter,
         onRemove: () => setStatusFilter("all"),
+      });
+    }
+    if (paymentStatusFilter !== "all") {
+      chips.push({
+        id: "paymentStatusFilter",
+        label: "Payment Status",
+        value: paymentStatusFilter === "paid" ? "Completed / Paid" : "Due Payments",
+        onRemove: () => setPaymentStatusFilter("all"),
+      });
+    }
+    if (customerSegmentFilter !== "all") {
+      chips.push({
+        id: "customerSegmentFilter",
+        label: "Customer Type",
+        value: customerSegmentFilter,
+        onRemove: () => setCustomerSegmentFilter("all"),
+      });
+    }
+    if (categoryFilter !== "all") {
+      const catName =
+        categoryOptions.find((c) => c.id === categoryFilter)?.name ?? categoryFilter;
+      chips.push({
+        id: "categoryFilter",
+        label: "Product Category",
+        value: catName,
+        onRemove: () => setCategoryFilter("all"),
       });
     }
     if (dateFilter !== "all") {
@@ -185,7 +244,7 @@ export function BillingPage() {
       });
     }
     return chips;
-  }, [statusFilter, dateFilter, startDate, endDate, sortOrder]);
+  }, [statusFilter, paymentStatusFilter, customerSegmentFilter, categoryFilter, categoryOptions, dateFilter, startDate, endDate, sortOrder]);
 
   const sortedOrders = useMemo(() => {
     if (!sortOrder) return orders;
@@ -313,6 +372,54 @@ export function BillingPage() {
                 <SelectItem value="all">All Status</SelectItem>
                 <SelectItem value="Completed">Completed</SelectItem>
                 <SelectItem value="Draft">Draft</SelectItem>
+              </SelectContent>
+            </Select>
+          </FilterField>
+
+          <FilterField label="Payment Status">
+            <Select
+              value={paymentStatusFilter}
+              onValueChange={(val) => setPaymentStatusFilter(val as "all" | "paid" | "due")}
+            >
+              <SelectTrigger className="h-9 w-full bg-background text-xs">
+                <SelectValue placeholder="All Payments" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Payments</SelectItem>
+                <SelectItem value="paid">Completed / Paid Payments</SelectItem>
+                <SelectItem value="due">Due Payments</SelectItem>
+              </SelectContent>
+            </Select>
+          </FilterField>
+
+          <FilterField label="Customer Type">
+            <Select
+              value={customerSegmentFilter}
+              onValueChange={(val) => setCustomerSegmentFilter(val as "all" | "B2B" | "B2C")}
+            >
+              <SelectTrigger className="h-9 w-full bg-background text-xs">
+                <SelectValue placeholder="All Types" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Types (B2B &amp; B2C)</SelectItem>
+                <SelectItem value="B2B">B2B</SelectItem>
+                <SelectItem value="B2C">B2C</SelectItem>
+              </SelectContent>
+            </Select>
+          </FilterField>
+
+          <FilterField label="Product Category">
+            <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+              <SelectTrigger className="h-9 w-full bg-background text-xs">
+                <SelectValue placeholder="All Categories" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Categories</SelectItem>
+                {categoryOptions.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {c.name}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </FilterField>

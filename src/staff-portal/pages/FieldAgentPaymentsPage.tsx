@@ -1,12 +1,9 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { Clock, FileText, FileWarning, Loader2, Send, Wallet } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Clock, FileText, FileWarning, Loader2, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { FieldAgentInvoiceSheet } from "../components/FieldAgentInvoiceSheet";
 import { StaffPortalLayout } from "../components/StaffPortalLayout";
 import { staffPortalService } from "../services/staff-portal.service";
@@ -22,12 +19,6 @@ export function FieldAgentPaymentsPage() {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<PaymentTab>("collections");
-  const [submitOpen, setSubmitOpen] = useState(false);
-  const [cash, setCash] = useState("0");
-  const [upi, setUpi] = useState("0");
-  const [upiRef, setUpiRef] = useState("");
-  const [notes, setNotes] = useState("");
-  const [submitting, setSubmitting] = useState(false);
   const [invoiceServiceId, setInvoiceServiceId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -45,45 +36,11 @@ export function FieldAgentPaymentsPage() {
     void load();
   }, [load]);
 
-  const handleSubmitHandover = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const total = Number(cash || 0) + Number(upi || 0);
-    if (total <= 0) {
-      toast.error("Enter a Cash or UPI amount greater than zero");
-      return;
-    }
-    if (total > availableToSubmit) {
-      toast.error(`Amount exceeds available pending balance (${formatInr(availableToSubmit)})`);
-      return;
-    }
-    try {
-      setSubmitting(true);
-      await staffPortalService.submitPaymentHandover({
-        submittedCash: Number(cash || 0),
-        submittedUpi: Number(upi || 0),
-        upiReference: upiRef.trim() || undefined,
-        notes: notes.trim() || undefined,
-      });
-      toast.success("Handover request sent for Office Verification");
-      setSubmitOpen(false);
-      setCash("0");
-      setUpi("0");
-      setUpiRef("");
-      setNotes("");
-      await load();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Handover submission failed");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   const pendingTotal = Number(data?.summary?.totalPending ?? 0);
   const handoverRequests: any[] = data?.handoverRequests ?? [];
   const pendingClaimedTotal = handoverRequests
     .filter((h) => h.status === "Pending")
     .reduce((sum, h) => sum + Number(h.submittedCash || 0) + Number(h.submittedUpi || 0), 0);
-  const availableToSubmit = Math.max(0, pendingTotal - pendingClaimedTotal);
   const pendingApprovalInvoices: any[] = data?.pendingApprovalInvoices ?? [];
   const customerPendingDues: any[] = data?.customerPendingDues ?? [];
   const collectionItems: any[] = data?.items ?? [];
@@ -108,17 +65,6 @@ export function FieldAgentPaymentsPage() {
                   {pendingClaimedTotal > 0 ? ` · Awaiting Approval: ${formatInr(pendingClaimedTotal)}` : ""}
                 </div>
               </div>
-              <Button
-                disabled={availableToSubmit <= 0}
-                onClick={() => {
-                  setCash(String(availableToSubmit));
-                  setSubmitOpen(true);
-                }}
-                className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold gap-1.5 shrink-0"
-              >
-                <Send className="h-3.5 w-3.5" />
-                Submit
-              </Button>
             </CardContent>
           </Card>
 
@@ -381,36 +327,6 @@ export function FieldAgentPaymentsPage() {
         </div>
       )}
 
-      <Sheet open={submitOpen} onOpenChange={setSubmitOpen}>
-        <SheetContent side="bottom" className="rounded-t-2xl max-w-2xl mx-auto">
-          <SheetHeader>
-            <SheetTitle>Submit Cash / UPI Handover</SheetTitle>
-          </SheetHeader>
-          <form onSubmit={handleSubmitHandover} className="mt-4 space-y-3">
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <Label className="text-xs">Cash Amount (INR)</Label>
-                <Input type="number" min="0" value={cash} onChange={(e) => setCash(e.target.value)} />
-              </div>
-              <div>
-                <Label className="text-xs">UPI Amount (INR)</Label>
-                <Input type="number" min="0" value={upi} onChange={(e) => setUpi(e.target.value)} />
-              </div>
-            </div>
-            <div>
-              <Label className="text-xs">UPI Reference (Optional)</Label>
-              <Input value={upiRef} onChange={(e) => setUpiRef(e.target.value)} placeholder="UTR / Ref" />
-            </div>
-            <div>
-              <Label className="text-xs">Notes (Optional)</Label>
-              <Input value={notes} onChange={(e) => setNotes(e.target.value)} />
-            </div>
-            <Button type="submit" disabled={submitting} className="w-full min-h-11 bg-[#1e3a5f] text-white">
-              {submitting ? "Submitting..." : "Confirm Handover"}
-            </Button>
-          </form>
-        </SheetContent>
-      </Sheet>
       <FieldAgentInvoiceSheet
         open={Boolean(invoiceServiceId)}
         serviceRequestId={invoiceServiceId}

@@ -436,7 +436,7 @@ export function CatalogFormDrawer({
     }
   }, [open, item, type, colors, warranties, warrantyTypes, brands, categories, taxes, units]);
 
-  const [validationErrors, setValidationErrors] = useState<{ name?: string; sku?: string }>({});
+  const [validationErrors, setValidationErrors] = useState<{ name?: string; sku?: string; category?: string }>({});
 
   useEffect(() => {
     if (open) setValidationErrors({});
@@ -466,16 +466,16 @@ export function CatalogFormDrawer({
       toast.info("Please wait for image uploads to finish.");
       return;
     }
-    const nextErrors: { name?: string; sku?: string } = {};
+    const nextErrors: { name?: string; sku?: string; category?: string } = {};
     if (!formData.name || !formData.name.trim()) {
       nextErrors.name = `${type === "spare" ? "Spare part" : "Product"} name is required`;
     }
-    if (isProductish && (!formData.sku || !formData.sku.trim())) {
-      nextErrors.sku = "SKU is required";
+    if (type === "spare" && !String(formData.categoryId || formData.category || formData.categoryName || "").trim()) {
+      nextErrors.category = "Category is required";
     }
     if (Object.keys(nextErrors).length > 0) {
       setValidationErrors(nextErrors);
-      toast.error(nextErrors.name || nextErrors.sku || "Please fill all required fields");
+      toast.error(nextErrors.name || nextErrors.category || "Please fill all required fields");
       return;
     }
     setValidationErrors({});
@@ -628,7 +628,7 @@ export function CatalogFormDrawer({
                     hint="Core naming and classification"
                   >
                     <div className="grid grid-cols-2 gap-3">
-                      <Field label="SKU" required>
+                      <Field label="SKU">
                         <Input
                           placeholder="AP-X7-8L"
                           value={formData.sku || ""}
@@ -858,7 +858,7 @@ export function CatalogFormDrawer({
                     hint="Core identity and classification"
                   >
                     <div className="grid grid-cols-2 gap-3">
-                      <Field label="SKU" required>
+                      <Field label="SKU">
                         <Input
                           placeholder="e.g. SP-RO-75"
                           value={formData.sku || ""}
@@ -942,7 +942,7 @@ export function CatalogFormDrawer({
                     </div>
 
                     <div className="grid grid-cols-2 gap-3">
-                      <Field label="Brand (Optional)">
+                      <Field label="Brand">
                         <SearchableSelect
                           value={formData.brand || ""}
                           placeholder={
@@ -962,7 +962,63 @@ export function CatalogFormDrawer({
                         />
                       </Field>
 
-                      <Field label="Color (Optional)">
+                      <Field label="Category" required>
+                        <SearchableSelect
+                          value={formData.category || formData.categoryName || ""}
+                          placeholder={
+                            loadingOptions
+                              ? "Loading categories..."
+                              : "Select category"
+                          }
+                          searchPlaceholder="Search category..."
+                          loading={loadingOptions}
+                          options={categories}
+                          onChange={(val, opt) => {
+                            const matchedCat = categories.find(
+                              (c) => (opt?.id && c.id === opt.id) || c.name === val
+                            );
+                            const catHsn = String(
+                              (opt?.meta as Record<string, unknown> | undefined)?.hsn ||
+                                matchedCat?.hsn ||
+                                (matchedCat?.meta as Record<string, unknown> | undefined)?.hsn ||
+                                ""
+                            ).trim();
+                            setFormData({
+                              ...formData,
+                              category: val,
+                              categoryName: val,
+                              categoryId: opt?.id || matchedCat?.id,
+                              ...(catHsn ? { hsn: catHsn } : {}),
+                            });
+                            if (validationErrors.category) {
+                              setValidationErrors((p) => ({ ...p, category: undefined }));
+                            }
+                          }}
+                        />
+                        {validationErrors.category && (
+                          <p className="text-[11px] font-medium text-destructive mt-1">
+                            {validationErrors.category}
+                          </p>
+                        )}
+                      </Field>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <Field label="Parent / Compatible Product">
+                        <Input
+                          placeholder="e.g. RO Water Purifier Pro"
+                          value={formData.parentProduct || formData.productName || ""}
+                          onChange={(e) =>
+                            setFormData({
+                              ...formData,
+                              parentProduct: e.target.value,
+                              productName: e.target.value,
+                            })
+                          }
+                        />
+                      </Field>
+
+                      <Field label="Color">
                         <Select
                           value={
                             (() => {
@@ -1026,54 +1082,6 @@ export function CatalogFormDrawer({
                             ))}
                           </SelectContent>
                         </Select>
-                      </Field>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3">
-                      <Field label="Parent / Compatible Product">
-                        <Input
-                          placeholder="e.g. RO Water Purifier Pro"
-                          value={formData.parentProduct || formData.productName || ""}
-                          onChange={(e) =>
-                            setFormData({
-                              ...formData,
-                              parentProduct: e.target.value,
-                              productName: e.target.value,
-                            })
-                          }
-                        />
-                      </Field>
-
-                      <Field label="Category (Optional)">
-                        <SearchableSelect
-                          value={formData.category || formData.categoryName || ""}
-                          placeholder={
-                            loadingOptions
-                              ? "Loading categories..."
-                              : "Select category"
-                          }
-                          searchPlaceholder="Search category..."
-                          loading={loadingOptions}
-                          options={categories}
-                          onChange={(val, opt) => {
-                            const matchedCat = categories.find(
-                              (c) => (opt?.id && c.id === opt.id) || c.name === val
-                            );
-                            const catHsn = String(
-                              (opt?.meta as Record<string, unknown> | undefined)?.hsn ||
-                                matchedCat?.hsn ||
-                                (matchedCat?.meta as Record<string, unknown> | undefined)?.hsn ||
-                                ""
-                            ).trim();
-                            setFormData({
-                              ...formData,
-                              category: val,
-                              categoryName: val,
-                              categoryId: opt?.id || matchedCat?.id,
-                              ...(catHsn ? { hsn: catHsn } : {}),
-                            });
-                          }}
-                        />
                       </Field>
                     </div>
 
@@ -1161,7 +1169,7 @@ export function CatalogFormDrawer({
                       />
                     </Field>
                     {showCostPrice && (
-                      <Field label="Cost (₹)" required={type === "product"}>
+                      <Field label="Cost (₹)">
                         <Input
                           type="number"
                           placeholder="e.g. 12200"
@@ -1204,7 +1212,7 @@ export function CatalogFormDrawer({
 
                 <FormSection title="Tax & HSN">
                   <div className="grid grid-cols-3 gap-3">
-                    <Field label="Tax slab" required>
+                    <Field label="Tax slab">
                       <Select
                         value={formData.tax || ""}
                         onValueChange={(val) => {

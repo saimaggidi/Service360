@@ -259,6 +259,15 @@ class SalesService {
       page,
       ...(params?.search?.trim() ? { search: params.search.trim() } : {}),
       ...(params?.status && params.status !== "all" ? { status: params.status } : {}),
+      ...(params?.paymentStatus && params.paymentStatus !== "all"
+        ? { paymentStatus: params.paymentStatus }
+        : {}),
+      ...(params?.customerSegment && params.customerSegment !== "all"
+        ? { customerSegment: params.customerSegment }
+        : {}),
+      ...(params?.categoryId && params.categoryId !== "all"
+        ? { categoryId: params.categoryId }
+        : {}),
       ...(params?.customerId ? { customerId: params.customerId } : {}),
       ...(params?.orderDateFrom !== undefined ? { orderDateFrom: params.orderDateFrom } : {}),
       ...(params?.orderDateTo !== undefined ? { orderDateTo: params.orderDateTo } : {}),

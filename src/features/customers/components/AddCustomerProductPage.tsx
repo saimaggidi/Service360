@@ -340,6 +340,8 @@ export function AddCustomerProductPage() {
   interface RegisteredProduct {
     productId?: string;
     productName: string;
+    categoryId?: string | null;
+    categoryName?: string | null;
     serialNo: string;
     purchaseDate: string;
     sourceType?: CombinedLeadSourceType;
@@ -378,6 +380,8 @@ export function AddCustomerProductPage() {
     return {
       productId: "",
       productName: "",
+      categoryId: null,
+      categoryName: null,
       serialNo: "",
       purchaseDate: formatDateISO(today),
       sourceType: "lead_source",
@@ -540,6 +544,9 @@ export function AddCustomerProductPage() {
   const [modelName, setModelName] = useState(
     getDraftValue("modelName", "")
   );
+  const [existingCategoryId, setExistingCategoryId] = useState(
+    getDraftValue("existingCategoryId", "")
+  );
   const [purchaseYear, setPurchaseYear] = useState(
     getDraftValue("purchaseYear", "2024")
   );
@@ -577,6 +584,7 @@ export function AddCustomerProductPage() {
   const [products, setProducts] = useState<CatalogProductItem[]>([]);
   const [taxOptions, setTaxOptions] = useState<QuotationTaxOption[]>([]);
   const [warrantyOptions, setWarrantyOptions] = useState<MasterOptionItem[]>([]);
+  const [productCategoryOptions, setProductCategoryOptions] = useState<Array<{ id: string; name: string }>>([]);
   const [staffOptions, setStaffOptions] = useState<StaffOption[]>([]);
   const [loadingMasters, setLoadingMasters] = useState(false);
   const taxRateMapRef = useRef<Record<string, number>>({});
@@ -587,10 +595,11 @@ export function AddCustomerProductPage() {
     async function loadMasters() {
       try {
         setLoadingMasters(true);
-        const [taxesRes, paymentModesRes, warrantiesRes, staffRes] = await Promise.allSettled([
+        const [taxesRes, paymentModesRes, warrantiesRes, categoriesRes, staffRes] = await Promise.allSettled([
           mastersService.getOptions("taxes"),
           mastersService.getOptions("payment-modes"),
           mastersService.getOptions("warranties"),
+          mastersService.getOptions("product-categories"),
           staffService.getFieldAgents(),
         ]);
 
@@ -640,6 +649,14 @@ export function AddCustomerProductPage() {
           if (mappedModes.length > 0) {
             setPaymentModes(mappedModes);
           }
+        }
+
+        if (categoriesRes.status === "fulfilled" && Array.isArray(categoriesRes.value)) {
+          setProductCategoryOptions(
+            categoriesRes.value
+              .filter((r) => r && r.id && r.name)
+              .map((r) => ({ id: String(r.id), name: String(r.name) }))
+          );
         }
 
         if (warrantiesRes.status === "fulfilled" && Array.isArray(warrantiesRes.value)) {
@@ -1039,6 +1056,10 @@ export function AddCustomerProductPage() {
       toast.error("Product / Model Name is required");
       return;
     }
+    if (!existingCategoryId) {
+      toast.error("Product Category is required");
+      return;
+    }
 
     const parsedInterval =
       existingServiceIntervalMonths && existingServiceIntervalMonths !== "none"
@@ -1050,6 +1071,7 @@ export function AddCustomerProductPage() {
       await customerProductService.create({
         customerId: customer.id,
         productType: "existing",
+        categoryId: existingCategoryId || null,
         brand: brand.trim(),
         modelName: modelName.trim(),
         productName: `${brand.trim()} ${modelName.trim()}`,
@@ -1286,6 +1308,7 @@ export function AddCustomerProductPage() {
             customerId: customer.id,
             productType: "catalog",
             productId: p.productId || undefined,
+            categoryId: p.categoryId || null,
             productName: p.productName || "Registered Device",
             brand: p.brand || p.product?.brand || undefined,
             modelName: p.modelName || p.product?.modelNumber || undefined,
@@ -1451,7 +1474,9 @@ export function AddCustomerProductPage() {
             <div>
               <h2 className="text-lg font-bold leading-none">{customer.name}</h2>
               <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                <span className="font-mono bg-muted px-1.5 py-0.5 rounded">ID: {customer.id}</span>
+                <span className="font-mono bg-muted px-1.5 py-0.5 rounded">
+                  ID: {(customer as { code?: string | null }).code || customer.id.slice(0, 8).toUpperCase()}
+                </span>
                 <span className="inline-flex items-center gap-1">
                   <MapPin className="h-3.5 w-3.5" />
                   {customer.city}, India
@@ -1582,6 +1607,8 @@ export function AddCustomerProductPage() {
                                 ...updated[index],
                                 productId: "",
                                 productName: "",
+                                categoryId: null,
+                                categoryName: null,
                                 warrantyMonths: null,
                                 warrantyName: null,
                                 serviceTimeline: "",
@@ -1612,11 +1639,22 @@ export function AddCustomerProductPage() {
                               const endDate = calculateWarrantyEndDate(startDate, resolvedMonths);
 
                               const prodImg = selectedProd.imageUrl || selectedProd.image || selectedProd.photo || null;
+                              const rawCat = String(selectedProd.categoryName || selectedProd.category || "").trim();
+                              const isGenericTypeLabel =
+                                rawCat.toLowerCase() === "product" || rawCat.toLowerCase() === "spare part";
+                              const cleanCatName = isGenericTypeLabel ? "" : rawCat;
+                              const matchedCat = productCategoryOptions.find(
+                                (c) =>
+                                  (selectedProd.categoryId && c.id === selectedProd.categoryId) ||
+                                  (cleanCatName && c.name.trim().toLowerCase() === cleanCatName.toLowerCase())
+                              );
 
                               updated[index] = {
                                 ...current,
                                 productId: selectedProd.id,
                                 productName: selectedProd.name,
+                                categoryId: selectedProd.categoryId || matchedCat?.id || null,
+                                categoryName: selectedProd.categoryName || matchedCat?.name || cleanCatName || null,
                                 brand: selectedProd.brand || null,
                                 modelName: selectedProd.modelNumber || selectedProd.modelName || null,
                                 sku: selectedProd.sku || selectedProd.code || null,
@@ -1633,6 +1671,26 @@ export function AddCustomerProductPage() {
                               };
                               setRegisteredProducts(updated);
                             }}
+                          />
+                        </div>
+
+                        <div className="space-y-2">
+                          <label className="text-sm font-semibold text-foreground">Product Category</label>
+                          <Input
+                            value={
+                              prod.categoryName ||
+                              prod.product?.categoryName ||
+                              (prod.product?.category &&
+                              prod.product.category.trim().toLowerCase() !== "product" &&
+                              prod.product.category.trim().toLowerCase() !== "spare part"
+                                ? prod.product.category
+                                : "") ||
+                              (prod.productId ? "Uncategorized" : "")
+                            }
+                            placeholder="Auto-filled from selected product"
+                            readOnly
+                            disabled
+                            className="h-10 text-xs font-semibold bg-primary/5 border-primary/30 text-primary disabled:opacity-100 disabled:cursor-default"
                           />
                         </div>
 
@@ -2298,6 +2356,30 @@ export function AddCustomerProductPage() {
                         className="bg-background"
                         required
                       />
+                    </div>
+
+                    <div className="space-y-2">
+                      <label className="text-sm font-semibold text-foreground">
+                        Product Category <span className="text-destructive">*</span>
+                      </label>
+                      <Select value={existingCategoryId || undefined} onValueChange={setExistingCategoryId}>
+                        <SelectTrigger className="bg-background">
+                          <SelectValue placeholder="Select Product Category" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {productCategoryOptions.length === 0 ? (
+                            <div className="px-2 py-1.5 text-xs text-muted-foreground">
+                              No categories found
+                            </div>
+                          ) : (
+                            productCategoryOptions.map((cat) => (
+                              <SelectItem key={cat.id} value={cat.id}>
+                                {cat.name}
+                              </SelectItem>
+                            ))
+                          )}
+                        </SelectContent>
+                      </Select>
                     </div>
 
                     <div className="space-y-2">
