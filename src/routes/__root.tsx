@@ -180,11 +180,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     ],
     links: [
       {
-        rel: "preload",
-        as: "style",
-        href: appCss,
-      },
-      {
         rel: "stylesheet",
         href: appCss,
       },
@@ -234,18 +229,62 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext();
 
   useEffect(() => {
-    if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
-    navigator.serviceWorker
-      .register("/sw.js")
-      .then(() => {
-        // Keep this device's push subscription bound to the logged-in user (no prompt).
-        if (localStorage.getItem("service360_is_logged_in") === "true") {
-          void syncPushSubscription();
-        }
-      })
-      .catch(() => {
-        // Ignore registration errors in unsupported/restricted environments
+    if (typeof window === "undefined") return;
+
+    const recoverStylesheet = () => {
+      try {
+        const key = "css_reload_once";
+        if (sessionStorage.getItem(key)) return;
+        sessionStorage.setItem(key, "1");
+      } catch {
+        // Proceed without sessionStorage guard if restricted
+      }
+
+      const purge =
+        "caches" in window
+          ? caches
+              .keys()
+              .then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+              .catch(() => {})
+          : Promise.resolve();
+
+      void purge.finally(() => {
+        window.location.reload();
       });
+    };
+
+    const handleResourceError = (event: Event) => {
+      const target = event.target as HTMLLinkElement | null;
+      if (
+        target &&
+        target.tagName === "LINK" &&
+        target.rel === "stylesheet" &&
+        typeof target.href === "string" &&
+        target.href.includes("/assets/")
+      ) {
+        recoverStylesheet();
+      }
+    };
+
+    window.addEventListener("error", handleResourceError, true);
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker
+        .register("/sw.js", { updateViaCache: "none" })
+        .then(() => {
+          // Keep this device's push subscription bound to the logged-in user (no prompt).
+          if (localStorage.getItem("service360_is_logged_in") === "true") {
+            void syncPushSubscription();
+          }
+        })
+        .catch(() => {
+          // Ignore registration errors in unsupported/restricted environments
+        });
+    }
+
+    return () => {
+      window.removeEventListener("error", handleResourceError, true);
+    };
   }, []);
 
   return (

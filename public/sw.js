@@ -1,4 +1,4 @@
-const CACHE_NAME = "vyavast-erp-shell-v2";
+const CACHE_NAME = "vyavast-erp-shell-v3";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(self.skipWaiting());
@@ -23,17 +23,36 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/")) return;
 
-  // Network-first strategy so ERP data and deployments always stay fresh
+  // Never intercept HTML navigations or Vite hashed assets (/assets/*).
+  // HTML must always be fresh from the server so its hashed CSS/JS refs match,
+  // and /assets/* already carry `immutable` HTTP cache headers.
+  if (
+    request.mode === "navigate" ||
+    request.destination === "document" ||
+    url.pathname.startsWith("/assets/")
+  ) {
+    return;
+  }
+
+  // Only cache same-origin static assets (icons, manifest, images) safely.
   event.respondWith(
     fetch(request)
       .then((response) => {
-        if (response && response.status === 200 && response.type === "basic") {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, clone)).catch(() => {});
+        if (response && response.ok && response.type === "basic") {
+          const contentType = (response.headers.get("content-type") || "").toLowerCase();
+          const isHtmlForAsset =
+            contentType.includes("text/html") && request.destination !== "document";
+          if (!isHtmlForAsset) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone)).catch(() => {});
+          }
         }
         return response;
       })
-      .catch(() => caches.match(request))
+      .catch(async () => {
+        const cached = await caches.match(request);
+        return cached || Response.error();
+      })
   );
 });
 
