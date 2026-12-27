@@ -25,6 +25,7 @@ export interface CustomerServiceRequest {
   customerPhone?: string | null;
   customerProductId?: string | null;
   productName?: string;
+  productCategoryName?: string | null;
   brand?: string | null;
   modelName?: string | null;
   serialNumber?: string | null;

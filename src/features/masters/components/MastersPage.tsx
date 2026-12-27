@@ -261,13 +261,6 @@ const groups: MasterGroup[] = [
           ["CCTV Networking", "IP + NVR config"],
         ])
       },
-      {
-        key: "visit-type", name: "Visit Type Master", description: "How the visit is fulfilled", icon: Truck, kind: "generic", rows: mk("VST", [
-          ["On-site", "Technician visits", "#3B82F6", true],
-          ["Remote", "Phone/video support", "#10B981"],
-          ["Pickup", "Unit collected", "#F59E0B"],
-        ])
-      },
     ]
   },
   {
@@ -332,13 +325,6 @@ const groups: MasterGroup[] = [
           ["Dispatched", "Shipped", "#F59E0B"],
           ["Delivered", "Received by customer", "#10B981"],
           ["Cancelled", "Order cancelled", "#EF4444"],
-        ])
-      },
-      {
-        key: "disc-type", name: "Discount Master", description: "How discounts are applied", icon: Percent, kind: "discount", rows: mk("DSC", [
-          ["Festive 10%", "Percentage off line total", "#10B981", true, { type: "Percentage", value: 10, minQty: 1, maxAmount: 5000, validFrom: d(4, 1), validTo: d(6, 30), appliesTo: "All Products" }],
-          ["Bulk Flat ₹500", "Fixed amount off", "#3B82F6", false, { type: "Flat", value: 500, minQty: 5, maxAmount: 500, validFrom: d(1, 1), validTo: d(12, 31), appliesTo: "HVAC" }],
-          ["Slab (10+ pcs)", "Quantity-slab based", "#F59E0B", false, { type: "Bulk", value: 15, minQty: 10, maxAmount: 20000, validFrom: d(1, 1), validTo: d(12, 31), appliesTo: "Water Purifier" }],
         ])
       },
       {

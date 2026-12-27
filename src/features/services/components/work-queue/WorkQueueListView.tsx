@@ -59,6 +59,40 @@ function priorityTone(p: string): StatusTone {
   }
 }
 
+function coverageBadgeMeta(warrantyType?: string | null): { label: string; className: string } | null {
+  const raw = (warrantyType || "").trim();
+  if (!raw) return null;
+  const lower = raw.toLowerCase();
+  if (lower.includes("amc")) {
+    return {
+      label: "AMC",
+      className: "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300",
+    };
+  }
+  if (lower.includes("out-of-warranty") || lower.includes("out of warranty")) {
+    return {
+      label: "Out-of-Warranty",
+      className: "border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300",
+    };
+  }
+  if (lower.includes("warranty")) {
+    return {
+      label: "Warranty",
+      className: "border-sky-300 bg-sky-50 text-sky-700 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-300",
+    };
+  }
+  if (lower.includes("paid")) {
+    return {
+      label: "Paid",
+      className: "border-violet-300 bg-violet-50 text-violet-700 dark:border-violet-800 dark:bg-violet-950/40 dark:text-violet-300",
+    };
+  }
+  return {
+    label: raw,
+    className: "border-border bg-muted text-muted-foreground",
+  };
+}
+
 function workStatusLabel(item: WorkQueueItemDto): { label: string; tone: StatusTone } {
   if (item.workStatus === "unassigned") return { label: "Unassigned", tone: "warning" };
   if (item.workStatus === "in_progress") {
@@ -141,15 +175,6 @@ export function WorkQueueListView({
       )}
       {(item.workStatus === "assigned" || item.workStatus === "in_progress") && (
         <>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => onReschedule([item.id])}
-            className="h-7 cursor-pointer px-2 text-[11px]"
-          >
-            Reschedule
-          </Button>
           {item.customerPhone && (
             <Button
               type="button"
@@ -184,16 +209,18 @@ export function WorkQueueListView({
             Verify &amp; Approve
           </Button>
         )}
-      <Button
-        type="button"
-        size="icon"
-        variant="ghost"
-        onClick={() => onOpenSr(item)}
-        className="h-7 w-7 cursor-pointer"
-        title="Open SR"
-      >
-        <ExternalLink className="h-3.5 w-3.5" />
-      </Button>
+      {tab !== "pending_payment" && (
+        <Button
+          type="button"
+          size="icon"
+          variant="ghost"
+          onClick={() => onOpenSr(item)}
+          className="h-7 w-7 cursor-pointer"
+          title="Open SR"
+        >
+          <ExternalLink className="h-3.5 w-3.5" />
+        </Button>
+      )}
     </div>
   );
 
@@ -296,10 +323,33 @@ export function WorkQueueListView({
                     {item.srNumber}
                   </td>
                   <td className="px-3 py-2.5">
-                    <div className="font-semibold text-foreground">{item.customerName}</div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-semibold text-foreground">{item.customerName}</span>
+                      {item.isGuest && (
+                        <Badge
+                          variant="outline"
+                          className="bg-amber-50 text-amber-700 border-amber-300 text-[10px] font-semibold px-1.5 py-0 shadow-2xs whitespace-nowrap"
+                        >
+                          Guest Customer
+                        </Badge>
+                      )}
+                      {(() => {
+                        const cov = coverageBadgeMeta(item.warrantyType);
+                        return cov ? (
+                          <span
+                            className={cn(
+                              "inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none whitespace-nowrap",
+                              cov.className,
+                            )}
+                          >
+                            {cov.label}
+                          </span>
+                        ) : null;
+                      })()}
+                    </div>
                     <div className="max-w-[240px] truncate text-[11px] text-muted-foreground">
                       {item.equipment || item.serviceCategory}
-                      {item.city ? ` · ${item.city}` : ""}
+                      {item.productCategoryName ? ` · ${item.productCategoryName}` : ""}
                     </div>
                   </td>
                   <td className="whitespace-nowrap px-3 py-2.5">
@@ -395,9 +445,12 @@ export function WorkQueueListView({
                         return (
                           <>
                             <div className="font-medium">{parts ? parts.date : "—"}</div>
-                            {(parts?.time || approver) && (
-                              <div className="text-[11px] text-muted-foreground">
-                                {parts?.time || approver}
+                            {parts?.time && (
+                              <div className="text-[11px] text-muted-foreground">{parts.time}</div>
+                            )}
+                            {approver && (
+                              <div className="text-[11px] font-medium text-primary/90">
+                                By: {approver}
                               </div>
                             )}
                           </>
@@ -482,7 +535,22 @@ export function WorkQueueListView({
                   <StatusBadge tone={priorityTone(item.priority)}>{item.priority}</StatusBadge>
                 </div>
               </div>
-              <div className="mt-2 font-semibold">{item.customerName}</div>
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <span className="font-semibold">{item.customerName}</span>
+                {(() => {
+                  const cov = coverageBadgeMeta(item.warrantyType);
+                  return cov ? (
+                    <span
+                      className={cn(
+                        "inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none whitespace-nowrap",
+                        cov.className,
+                      )}
+                    >
+                      {cov.label}
+                    </span>
+                  ) : null;
+                })()}
+              </div>
               <div className="text-xs text-muted-foreground">
                 {item.serviceCategory} · {item.equipment || item.warrantyType}
               </div>

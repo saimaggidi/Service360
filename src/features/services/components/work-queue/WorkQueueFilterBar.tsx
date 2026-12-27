@@ -1,5 +1,7 @@
-import { useState } from "react";
-import { Filter, Search, SlidersHorizontal, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Filter, Search, X } from "lucide-react";
+import { FilterToggleButton } from "@/components/shared/FilterExpandablePanel";
+import { mastersService } from "@/features/masters/services/masters.service";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -53,8 +55,27 @@ export function WorkQueueFilterBar({
   onGroupByTechnicianChange,
 }: WorkQueueFilterBarProps) {
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [categoryOptions, setCategoryOptions] = useState<Array<{ id: string; name: string }>>([]);
   const chips = buildActiveFilterChips(filters);
   const nonSearchFilterCount = chips.filter((c) => c.key !== "search").length;
+
+  useEffect(() => {
+    let active = true;
+    mastersService
+      .getOptions("product-categories")
+      .then((rows) => {
+        if (!active || !Array.isArray(rows)) return;
+        setCategoryOptions(
+          rows
+            .filter((r) => r && r.id && r.name)
+            .map((r) => ({ id: String(r.id), name: String(r.name) })),
+        );
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <div className="space-y-2.5 rounded-xl border border-border/70 bg-card p-3 shadow-[var(--shadow-elegant)]">
@@ -72,21 +93,12 @@ export function WorkQueueFilterBar({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 justify-end">
-          <Button
-            type="button"
-            variant={filtersOpen || nonSearchFilterCount > 0 ? "default" : "outline"}
-            size="sm"
-            onClick={() => setFiltersOpen((o) => !o)}
-            className="h-9 cursor-pointer gap-1.5 text-xs"
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5" />
-            Filters
-            {nonSearchFilterCount > 0 && (
-              <Badge variant="secondary" className="h-4 px-1 text-[10px]">
-                {nonSearchFilterCount}
-              </Badge>
-            )}
-          </Button>
+          <FilterToggleButton
+            isOpen={filtersOpen}
+            onToggle={() => setFiltersOpen((o) => !o)}
+            activeCount={nonSearchFilterCount}
+            className="h-9 text-xs"
+          />
 
           {tab === "pending_payment" && (
             <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
@@ -187,6 +199,47 @@ export function WorkQueueFilterBar({
           </PopoverContent>
         </Popover>
 
+        {/* Category Multi-select */}
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button type="button" variant="outline" size="sm" className="h-8 cursor-pointer gap-1.5 text-xs">
+              Category
+              {filters.productCategoryId.length > 0 && (
+                <Badge variant="secondary" className="h-4 px-1 text-[10px]">
+                  {filters.productCategoryId.length}
+                </Badge>
+              )}
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent className="w-56 p-2" align="start">
+            <div className="max-h-56 space-y-1 overflow-y-auto">
+              {categoryOptions.length === 0 ? (
+                <div className="px-2 py-1.5 text-xs text-muted-foreground">No categories found</div>
+              ) : (
+                categoryOptions.map((cat) => (
+                  <label
+                    key={cat.id}
+                    className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-xs hover:bg-muted"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={filters.productCategoryId.includes(cat.id)}
+                      onChange={() =>
+                        onChange((p) => ({
+                          ...p,
+                          productCategoryId: toggleArrayValue(p.productCategoryId, cat.id),
+                        }))
+                      }
+                      className="h-3.5 w-3.5 accent-primary"
+                    />
+                    <span className="truncate">{cat.name}</span>
+                  </label>
+                ))
+              )}
+            </div>
+          </PopoverContent>
+        </Popover>
+
         {/* Service Type Multi-select */}
         <Popover>
           <PopoverTrigger asChild>
@@ -254,6 +307,26 @@ export function WorkQueueFilterBar({
             </div>
           </PopoverContent>
         </Popover>
+
+        {/* Customer Kind (Existing / Guest) */}
+        <Select
+          value={filters.customerKind}
+          onValueChange={(v) =>
+            onChange((p) => ({
+              ...p,
+              customerKind: v as WorkQueueFilters["customerKind"],
+            }))
+          }
+        >
+          <SelectTrigger className="h-8 w-[155px] cursor-pointer text-xs">
+            <SelectValue placeholder="All Customers" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Customers</SelectItem>
+            <SelectItem value="existing">Existing Customer</SelectItem>
+            <SelectItem value="guest">Guest Customer</SelectItem>
+          </SelectContent>
+        </Select>
 
         {/* Date Range Preset */}
         <Select

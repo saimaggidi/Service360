@@ -38,7 +38,9 @@ class ServiceWorkQueueApiService {
     if (f.priority.length) q.set("priority", f.priority.join(","));
     if (f.technicianId.length) q.set("technicianId", f.technicianId.join(","));
     if (f.serviceType.length) q.set("serviceType", f.serviceType.join(","));
+    if (f.productCategoryId.length) q.set("productCategoryId", f.productCategoryId.join(","));
     if (f.warrantyType.length) q.set("warrantyType", f.warrantyType.join(","));
+    if (f.customerKind && f.customerKind !== "all") q.set("customerKind", f.customerKind);
     if (f.datePreset !== "all") q.set("datePreset", f.datePreset);
     if (f.fromDate) q.set("fromDate", f.fromDate);
     if (f.toDate) q.set("toDate", f.toDate);

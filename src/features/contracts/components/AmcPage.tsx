@@ -92,6 +92,8 @@ export function AmcPage() {
     if (s !== null) setSearchTerm(s);
   }, [routerSearchStr]);
   const [statusFilter, setStatusFilter] = useState("all");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [productFilter, setProductFilter] = useState("all");
   const [periodFilter, setPeriodFilter] = useState("all");
   const [sortBy, setSortBy] = useState<"startDate" | "endDate" | null>(null);
   const [sortOrder, setSortOrder] = useState<TableSortOrder | null>(null);
@@ -106,10 +108,16 @@ export function AmcPage() {
   const [visitsPage, setVisitsPage] = useState(1);
   const [visitsPageSize, setVisitsPageSize] = useState(25);
 
-  const activeFilterCount = (statusFilter !== "all" ? 1 : 0) + (periodFilter !== "all" ? 1 : 0);
+  const activeFilterCount =
+    (statusFilter !== "all" ? 1 : 0) +
+    (categoryFilter !== "all" ? 1 : 0) +
+    (productFilter !== "all" ? 1 : 0) +
+    (periodFilter !== "all" ? 1 : 0);
 
   const handleResetFilters = () => {
     setStatusFilter("all");
+    setCategoryFilter("all");
+    setProductFilter("all");
     setPeriodFilter("all");
     setCustomStart("");
     setCustomEnd("");
@@ -127,6 +135,28 @@ export function AmcPage() {
         value: statusFilter,
         onRemove: () => {
           setStatusFilter("all");
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (categoryFilter !== "all") {
+      chips.push({
+        id: "categoryFilter",
+        label: "Category",
+        value: categoryFilter,
+        onRemove: () => {
+          setCategoryFilter("all");
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (productFilter !== "all") {
+      chips.push({
+        id: "productFilter",
+        label: "Product",
+        value: productFilter,
+        onRemove: () => {
+          setProductFilter("all");
           setCurrentPage(1);
         },
       });
@@ -156,7 +186,7 @@ export function AmcPage() {
       });
     }
     return chips;
-  }, [statusFilter, periodFilter, customStart, customEnd, sortBy, sortOrder]);
+  }, [statusFilter, categoryFilter, productFilter, periodFilter, customStart, customEnd, sortBy, sortOrder]);
 
   // Fetch live AMC contracts from backend API
   useEffect(() => {
@@ -265,6 +295,23 @@ export function AmcPage() {
   const expiredCount = overview?.expiredCount ?? contracts.filter((a) => a.status === "Expired").length;
   const totalRegisteredCount = overview?.totalRegisteredCount ?? contracts.length;
 
+  const categoryOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const c of contracts) {
+      const cat = (c as { productCategoryName?: string | null }).productCategoryName;
+      if (cat && cat.trim()) set.add(cat.trim());
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [contracts]);
+
+  const productOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const c of contracts) {
+      if (c.productName && c.productName.trim()) set.add(c.productName.trim());
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [contracts]);
+
   // Filtered rows for main table
   const filteredRows = useMemo(() => {
     return contracts.filter((row) => {
@@ -277,6 +324,13 @@ export function AmcPage() {
 
       const matchesStatus =
         statusFilter === "all" || row.status.toLowerCase() === statusFilter.toLowerCase();
+
+      const rowCat = (row as { productCategoryName?: string | null }).productCategoryName || "";
+      const matchesCategory =
+        categoryFilter === "all" || rowCat.toLowerCase() === categoryFilter.toLowerCase();
+
+      const matchesProduct =
+        productFilter === "all" || (row.productName || "").toLowerCase() === productFilter.toLowerCase();
 
       let matchesPeriod = true;
       if (periodFilter !== "all" && row.endDate) {
@@ -310,9 +364,9 @@ export function AmcPage() {
         }
       }
 
-      return matchesSearch && matchesStatus && matchesPeriod;
+      return matchesSearch && matchesStatus && matchesCategory && matchesProduct && matchesPeriod;
     });
-  }, [contracts, searchTerm, statusFilter, periodFilter, customStart, customEnd]);
+  }, [contracts, searchTerm, statusFilter, categoryFilter, productFilter, periodFilter, customStart, customEnd]);
 
   const sortedRows = useMemo(() => {
     if (!sortBy || !sortOrder) return filteredRows;
@@ -578,7 +632,7 @@ export function AmcPage() {
               isOpen={showFilters}
               activeCount={activeFilterCount}
               onReset={handleResetFilters}
-              cols={periodFilter === "custom" ? 3 : 2}
+              cols={periodFilter === "custom" ? 4 : 4}
             >
               <FilterField label="Status">
                 <select
@@ -594,6 +648,42 @@ export function AmcPage() {
                   <option value="Scheduled">Scheduled</option>
                   <option value="Expiring">Expiring</option>
                   <option value="Expired">Expired</option>
+                </select>
+              </FilterField>
+
+              <FilterField label="Category">
+                <select
+                  value={categoryFilter}
+                  onChange={(e) => {
+                    setCategoryFilter(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 cursor-pointer font-medium text-slate-700"
+                >
+                  <option value="all">All Categories</option>
+                  {categoryOptions.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </FilterField>
+
+              <FilterField label="Product">
+                <select
+                  value={productFilter}
+                  onChange={(e) => {
+                    setProductFilter(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 cursor-pointer font-medium text-slate-700"
+                >
+                  <option value="all">All Products</option>
+                  {productOptions.map((p) => (
+                    <option key={p} value={p}>
+                      {p}
+                    </option>
+                  ))}
                 </select>
               </FilterField>
 
@@ -728,9 +818,9 @@ export function AmcPage() {
                         </td>
                         <td className="p-4">
                           <div className="font-semibold text-slate-800">{row.productName}</div>
-                          {row.serialNumber && (
-                            <div className="text-[10px] text-muted-foreground font-mono">
-                              SN: {row.serialNumber}
+                          {((row as { productCategoryName?: string | null }).productCategoryName) && (
+                            <div className="text-[11px] text-muted-foreground">
+                              {(row as { productCategoryName?: string | null }).productCategoryName}
                             </div>
                           )}
                         </td>

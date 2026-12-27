@@ -257,23 +257,61 @@ export function InvoiceDetailPage() {
                 completedAt: balanceDue <= 0 ? orderDateSec : null,
                 itemsCount: 1,
                 createdAt: orderDateSec,
-                items: [
-                  {
-                    itemType: "product",
-                    itemName: matchedInv.notes || "Product & Service Charges",
-                    sku: matchedInv.invoiceNumber || invoiceId,
-                    hsn: "8421",
-                    quantity: 1,
-                    unitPrice: subtotal,
-                    unitMrp: subtotal + discountAmount,
-                    discountAmount,
-                    gstRate: subtotal > 0 && taxAmount > 0 ? Math.round((taxAmount / subtotal) * 100) : 18,
-                    taxableAmount: subtotal,
-                    taxAmount,
-                    lineTotal: effTotal,
-                  },
-                ],
-                notes: matchedInv.notes || null,
+                items: (() => {
+                  let cleanNote: string | null = matchedInv.notes || null;
+                  let rawItemText = matchedInv.notes || "";
+                  if (rawItemText && (rawItemText.trim().startsWith("{") || rawItemText.trim().startsWith("["))) {
+                    try {
+                      const parsed = JSON.parse(rawItemText) as { items?: string; remark?: string };
+                      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+                        rawItemText = parsed.items || parsed.remark || "";
+                        cleanNote = parsed.remark || null;
+                      }
+                    } catch {
+                      // keep raw text
+                    }
+                  }
+                  const cleanItemName =
+                    rawItemText
+                      .split(/\s*,\s*(?=[A-Za-z])/)
+                      .map((part) =>
+                        part
+                          .replace(/\s*\(x\d+\)\s*(?:@\s*₹?[\d,]+(?:\.\d+)?)?\s*$/i, "")
+                          .replace(/\s*@\s*₹?[\d,]+(?:\.\d+)?\s*$/i, "")
+                          .trim()
+                      )
+                      .filter(Boolean)
+                      .join(", ") || "Product & Service Charges";
+                  void cleanNote;
+                  return [
+                    {
+                      itemType: "product",
+                      itemName: cleanItemName,
+                      sku: matchedInv.invoiceNumber || invoiceId,
+                      hsn: "8421",
+                      quantity: 1,
+                      unitPrice: subtotal,
+                      unitMrp: subtotal + discountAmount,
+                      discountAmount,
+                      gstRate: subtotal > 0 && taxAmount > 0 ? Math.round((taxAmount / subtotal) * 100) : 18,
+                      taxableAmount: subtotal,
+                      taxAmount,
+                      lineTotal: effTotal,
+                    },
+                  ];
+                })(),
+                notes: (() => {
+                  const raw = matchedInv.notes || "";
+                  if (raw.trim().startsWith("{")) {
+                    try {
+                      const parsed = JSON.parse(raw) as { remark?: string };
+                      return parsed?.remark || null;
+                    } catch {
+                      return raw;
+                    }
+                  }
+                  return matchedInv.notes || null;
+                })(),
               };
             }
           } catch (fallbackErr: unknown) {

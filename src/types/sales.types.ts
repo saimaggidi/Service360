@@ -112,6 +112,9 @@ export interface SalesOrderQueryParams {
   limit?: number;
   search?: string;
   status?: SalesOrderStatus | string;
+  paymentStatus?: "paid" | "due" | string;
+  customerSegment?: "B2B" | "B2C" | string;
+  categoryId?: string;
   customerId?: string;
   orderDateFrom?: number;
   orderDateTo?: number;

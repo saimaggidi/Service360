@@ -99,7 +99,7 @@ export function ServiceCompletionClosureModal({
   const [partIsCovered, setPartIsCovered] = useState<boolean>(false);
   const [isFullCoverage, setIsFullCoverage] = useState<boolean>(false);
   const [taxMode, setTaxMode] = useState<"included" | "excluded">("included");
-  const [labourFee, setLabourFee] = useState<number>(350);
+  const [labourFee, setLabourFee] = useState<number>(0);
   const [diagnosticFee, setDiagnosticFee] = useState<number>(0);
   const [conveyanceFee, setConveyanceFee] = useState<number>(0);
   const [discountAmount, setDiscountAmount] = useState<number>(0);
@@ -324,7 +324,7 @@ export function ServiceCompletionClosureModal({
         Promise.allSettled([
           customerProductService.listByCustomer(serviceRequest.customerId),
           amcContractService.getContractsByCustomer(serviceRequest.customerId),
-          mastersService.list("service-types", { limit: 100 }),
+          mastersService.getOptions("service-types"),
         ])
           .then(([prodsRes, amcRes, serviceTypesRes]) => {
             const prods =
@@ -332,18 +332,18 @@ export function ServiceCompletionClosureModal({
             const amcs =
               amcRes.status === "fulfilled" && Array.isArray(amcRes.value) ? amcRes.value : [];
             const serviceTypes =
-              serviceTypesRes.status === "fulfilled" && Array.isArray(serviceTypesRes.value?.data)
-                ? serviceTypesRes.value.data
+              serviceTypesRes.status === "fulfilled" && Array.isArray(serviceTypesRes.value)
+                ? serviceTypesRes.value
                 : [];
             const matchedServiceType = serviceTypes.find(
               (st) =>
                 String(st.name || "").trim().toLowerCase() ===
                 String(serviceRequest.serviceCategory || "").trim().toLowerCase()
             );
-            const configuredPrice = Number(
-              (matchedServiceType as { price?: number | string } | undefined)?.price ?? 0
-            );
-            const defaultServiceFee = configuredPrice > 0 ? configuredPrice : 350;
+            const configuredPrice = matchedServiceType
+              ? Math.max(0, Number((matchedServiceType as { price?: number | string }).price ?? 0))
+              : 0;
+            const defaultServiceFee = configuredPrice;
 
             setRegisteredProducts(prods);
 
@@ -388,7 +388,7 @@ export function ServiceCompletionClosureModal({
             if (!isEditMode) {
               setIsFullCoverage(isAmcOrWarrantyType);
               setPartIsCovered(isAmcOrWarrantyType);
-              setLabourFee(isAmcOrWarrantyType ? 0 : 350);
+              setLabourFee(0);
             }
           })
           .finally(() => {
@@ -402,23 +402,21 @@ export function ServiceCompletionClosureModal({
         if (!isEditMode) {
           setIsFullCoverage(isAmcOrWarrantyType);
           setPartIsCovered(isAmcOrWarrantyType);
-          setLabourFee(isAmcOrWarrantyType ? 0 : 350);
+          setLabourFee(0);
           mastersService
-            .list("service-types", { limit: 100 })
+            .getOptions("service-types")
             .then((res) => {
               if (cancelled) return;
-              const serviceTypes = Array.isArray(res?.data) ? res.data : [];
+              const serviceTypes = Array.isArray(res) ? res : [];
               const matched = serviceTypes.find(
                 (st) =>
                   String(st.name || "").trim().toLowerCase() ===
                   String(serviceRequest.serviceCategory || "").trim().toLowerCase()
               );
-              const configuredPrice = Number(
-                (matched as { price?: number | string } | undefined)?.price ?? 0
-              );
-              if (configuredPrice > 0) {
-                setLabourFee(isAmcOrWarrantyType ? 0 : configuredPrice);
-              }
+              const configuredPrice = matched
+                ? Math.max(0, Number((matched as { price?: number | string }).price ?? 0))
+                : 0;
+              setLabourFee(isAmcOrWarrantyType ? 0 : configuredPrice);
             })
             .catch(() => {});
         }

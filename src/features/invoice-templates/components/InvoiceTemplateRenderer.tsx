@@ -910,7 +910,14 @@ function ServiceClassicTemplate({ data, branding }: { data: InvoiceTemplateData;
           </div>
           <div>
             <span className="text-[9px] font-bold uppercase text-emerald-700 block">Equipment / Asset</span>
-            <span className="font-semibold text-slate-900">{ctx?.assetName || "Installed Unit"}</span>
+            <div className="flex flex-wrap items-center gap-1 mt-0.5">
+              <span className="font-semibold text-slate-900">{ctx?.assetName || "Installed Unit"}</span>
+              {ctx?.assetCategory && (
+                <span className="inline-flex items-center rounded-full bg-emerald-100 border border-emerald-200 px-1.5 py-0.5 text-[8.5px] font-semibold text-emerald-800">
+                  {ctx.assetCategory}
+                </span>
+              )}
+            </div>
           </div>
           <div>
             <span className="text-[9px] font-bold uppercase text-emerald-700 block">Serial / AMC Ref</span>
@@ -1086,7 +1093,14 @@ function ServiceModernTemplate({ data, branding }: { data: InvoiceTemplateData; 
             <span className="text-[9px] font-bold uppercase tracking-wider text-indigo-700 flex items-center gap-1">
               <UserCheck className="h-3 w-3" /> Technician & Equipment Dispatch
             </span>
-            <p className="font-bold text-slate-900 text-xs">{ctx?.assetName || "Serviced Equipment"}</p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <p className="font-bold text-slate-900 text-xs">{ctx?.assetName || "Serviced Equipment"}</p>
+              {ctx?.assetCategory && (
+                <span className="inline-flex items-center rounded-full bg-indigo-100 border border-indigo-200 px-2 py-0.5 text-[9px] font-semibold text-indigo-700">
+                  {ctx.assetCategory}
+                </span>
+              )}
+            </div>
             <p className="text-slate-600">
               Technician: <span className="font-semibold text-slate-800">{ctx?.technicianName || "Assigned Engineer"}</span>
               {ctx?.technicianPhone ? ` (${ctx.technicianPhone})` : ""}
@@ -1231,7 +1245,14 @@ function ServiceTechnicalTemplate({ data, branding }: { data: InvoiceTemplateDat
         </div>
         <div className="p-2 border-b border-r border-slate-300">
           <span className="text-[8.5px] font-bold uppercase text-slate-500 block">Asset / Machine</span>
-          <span className="font-semibold">{ctx?.assetName || "Service Equipment"}</span>
+          <div className="flex flex-wrap items-center gap-1 mt-0.5">
+            <span className="font-semibold">{ctx?.assetName || "Service Equipment"}</span>
+            {ctx?.assetCategory && (
+              <span className="inline-flex items-center rounded-full bg-slate-100 border border-slate-300 px-1.5 py-0.5 text-[8px] font-semibold text-slate-700">
+                {ctx.assetCategory}
+              </span>
+            )}
+          </div>
         </div>
         <div className="p-2 border-b border-r border-slate-300">
           <span className="text-[8.5px] font-bold uppercase text-slate-500 block">Serial / AMC Ref</span>

@@ -58,6 +58,7 @@ export interface InvoiceTemplateParty {
 export interface InvoiceTemplateServiceContext {
   ticketNumber?: string;
   assetName?: string;
+  assetCategory?: string;
   serialNumber?: string;
   technicianName?: string;
   technicianPhone?: string;

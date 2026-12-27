@@ -15,17 +15,19 @@ import {
 } from "@/components/ui/select";
 import { toast } from "sonner";
 import { sanitizePhoneInput } from "@/lib/phone";
-import { Phone, User, Users, Loader2, MapPin, Package } from "lucide-react";
+import { Phone, User, Users, Loader2, MapPin, Package, Tag } from "lucide-react";
 import { customerService } from "@/features/customers/services/customer.service";
 import {
   customerProductService,
   type CustomerProductServiceOption,
 } from "@/features/customers/services/customer-product.service";
+import { mastersService } from "@/features/masters/services/masters.service";
 import { staffService } from "@/features/staff/services/staff.service";
 import { formatDateISO } from "@/lib/date-utils";
 import { cn } from "@/lib/utils";
 import type { CustomerOptionItem } from "@/types/customer.types";
 import type { StaffOption } from "@/types/staff.types";
+import type { ComplaintItem, ComplaintPriority, UpdateComplaintPayload } from "@/types/complaint.types";
 
 export interface ComplaintData {
   customerType?: "Existing" | "Guest";
@@ -33,6 +35,8 @@ export interface ComplaintData {
   customerPhone?: string;
   customerId?: string;
   customerProductId?: string | null;
+  productCategory?: string;
+  productName?: string;
   customerAddress?: string;
   subject: string;
   priority: string;
@@ -49,6 +53,9 @@ export interface RaiseComplaintDrawerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSubmitComplaint: (complaint: ComplaintData) => void | Promise<void>;
+  mode?: "create" | "edit";
+  initialComplaint?: ComplaintItem | null;
+  onUpdateComplaint?: (complaintId: string, payload: UpdateComplaintPayload) => void | Promise<void>;
   customersList?: Array<{ id: string; name: string; phone?: string; city?: string }>;
 }
 
@@ -76,8 +83,12 @@ export function RaiseComplaintDrawer({
   open,
   onOpenChange,
   onSubmitComplaint,
+  mode = "create",
+  initialComplaint = null,
+  onUpdateComplaint,
   customersList = [],
 }: RaiseComplaintDrawerProps) {
+  const isEditMode = mode === "edit" && Boolean(initialComplaint);
   // Customer Search & State
   const [customerType, setCustomerType] = useState<"Existing" | "Guest">("Guest");
   const [customerPhone, setCustomerPhone] = useState("");
@@ -92,6 +103,10 @@ export function RaiseComplaintDrawer({
   const [showSuggestions, setShowSuggestions] = useState(false);
 
   // Form Fields
+  const [productCategoryId, setProductCategoryId] = useState("");
+  const [guestProductName, setGuestProductName] = useState("");
+  const [categoryOptions, setCategoryOptions] = useState<Array<{ id: string; name: string }>>([]);
+  const [loadingCategories, setLoadingCategories] = useState(false);
   const [subject, setSubject] = useState("");
   const [priority, setPriority] = useState("Medium");
   const [scheduledDate, setScheduledDate] = useState("");
@@ -104,7 +119,7 @@ export function RaiseComplaintDrawer({
   const [agents, setAgents] = useState<StaffOption[]>([]);
   const [loadingAgents, setLoadingAgents] = useState(false);
 
-  // Fetch Live Staff / Agents from API only when drawer opens
+  // Fetch Live Staff / Agents & Product Categories from API only when drawer opens
   useEffect(() => {
     if (!open) return;
     let isMounted = true;
@@ -124,7 +139,24 @@ export function RaiseComplaintDrawer({
       }
     }
 
+    async function loadProductCategories() {
+      try {
+        setLoadingCategories(true);
+        const rows = await mastersService.getOptions("product-categories").catch(() => []);
+        if (isMounted && Array.isArray(rows)) {
+          setCategoryOptions(
+            rows
+              .filter((r) => r && r.id && r.name)
+              .map((r) => ({ id: String(r.id), name: String(r.name) }))
+          );
+        }
+      } finally {
+        if (isMounted) setLoadingCategories(false);
+      }
+    }
+
     void loadStaffAgents();
+    void loadProductCategories();
 
     return () => {
       isMounted = false;
@@ -174,6 +206,8 @@ export function RaiseComplaintDrawer({
     setCustomerSuggestions([]);
     setIsSearchingCustomer(false);
     setShowSuggestions(false);
+    setProductCategoryId("");
+    setGuestProductName("");
     setSubject("");
     setPriority("Medium");
     setScheduledDate("");
@@ -185,8 +219,27 @@ export function RaiseComplaintDrawer({
   useEffect(() => {
     if (!open) {
       resetForm();
+      return;
     }
-  }, [open, resetForm]);
+    if (mode === "edit" && initialComplaint) {
+      setCustomerType(initialComplaint.customerType === "Guest" ? "Guest" : "Existing");
+      setCustomerPhone(initialComplaint.customerPhone || "");
+      setCustomerName(initialComplaint.customer || "");
+      setCustomerId(initialComplaint.customerId || "");
+      setCustomerAddress(initialComplaint.customerAddress || "");
+      setSubject(initialComplaint.subject || "");
+      setPriority(initialComplaint.priority || "Medium");
+      setScheduledDate(initialComplaint.scheduledDate || "");
+      setTimeSlot(initialComplaint.timeSlot || "");
+      setDescription(initialComplaint.remarks || initialComplaint.description || "");
+      setAssignee(
+        initialComplaint.assignee && initialComplaint.assignee !== "Unassigned"
+          ? initialComplaint.assignee
+          : "Unassigned"
+      );
+      setShowSuggestions(false);
+    }
+  }, [open, mode, initialComplaint, resetForm]);
 
   // Customer Mobile Number search with 300ms debounce + auto-detect Existing vs Guest
   const handlePhoneChange = (val: string) => {
@@ -395,6 +448,46 @@ export function RaiseComplaintDrawer({
     if (e) e.preventDefault();
     if (isSubmitting) return;
 
+    if (isEditMode && initialComplaint && onUpdateComplaint) {
+      if (!subject.trim()) {
+        toast.error("Please enter a subject / issue description.");
+        return;
+      }
+      if (!description.trim()) {
+        toast.error("Please enter remarks / justification details for this complaint.");
+        return;
+      }
+      if ((scheduledDate && !timeSlot) || (!scheduledDate && timeSlot)) {
+        toast.error("Please provide both a scheduled date and a time slot together.");
+        return;
+      }
+      const selectedAgentObj = agents.find((a) => a.name === assignee);
+      const isUnassigned = !assignee || assignee === "Unassigned";
+      const compKey = initialComplaint.complaintId || initialComplaint.id;
+      setIsSubmitting(true);
+      try {
+        await onUpdateComplaint(compKey, {
+          subject: subject.trim(),
+          priority: priority as ComplaintPriority,
+          assignedAgentId: isUnassigned ? null : (selectedAgentObj?.id ?? initialComplaint.assigneeId ?? null),
+          assignedAgentName: isUnassigned ? null : assignee,
+          scheduledDate: scheduledDate || null,
+          timeSlot: timeSlot || null,
+          remarks: description.trim(),
+          logNote: isUnassigned
+            ? "Updated complaint details (unassigned)"
+            : `Updated complaint details & assigned to ${assignee}`,
+        });
+        onOpenChange(false);
+        resetForm();
+      } catch {
+        // surfaced by parent toast
+      } finally {
+        setIsSubmitting(false);
+      }
+      return;
+    }
+
     const trimmedName = customerName.trim();
     const cleanPhone = customerPhone.replace(/\D/g, "");
 
@@ -406,6 +499,26 @@ export function RaiseComplaintDrawer({
       toast.error("Please enter a valid 10-digit customer mobile number.");
       return;
     }
+    const selectedExistingProduct =
+      customerId && selectedProductId !== "none"
+        ? customerProducts.find((p) => p.id === selectedProductId)
+        : undefined;
+    const selectedCategoryOption = categoryOptions.find((c) => c.id === productCategoryId);
+
+    if (!customerId) {
+      if (!productCategoryId) {
+        toast.error("Please select a product category.");
+        return;
+      }
+      if (!guestProductName.trim()) {
+        toast.error("Please enter the product name.");
+        return;
+      }
+    } else if (!selectedExistingProduct && !productCategoryId) {
+      toast.error("Please select a product or product category.");
+      return;
+    }
+
     if (!subject.trim()) {
       toast.error("Please enter a subject / issue description.");
       return;
@@ -426,6 +539,20 @@ export function RaiseComplaintDrawer({
     }
 
     const effectiveType: "Existing" | "Guest" = customerId ? "Existing" : "Guest";
+    const resolvedCategoryName = selectedExistingProduct
+      ? selectedExistingProduct.categoryName || "Uncategorized"
+      : selectedCategoryOption?.name || undefined;
+    const resolvedProductName = selectedExistingProduct
+      ? selectedExistingProduct.productName
+      : guestProductName.trim() || undefined;
+    const remarkLines = [description.trim()];
+    if (resolvedCategoryName && !description.toLowerCase().includes("product category:")) {
+      remarkLines.push(`Product Category: ${resolvedCategoryName}`);
+    }
+    if (!selectedExistingProduct && resolvedProductName) {
+      remarkLines.push(`Product: ${resolvedProductName}`);
+    }
+    const finalRemarks = remarkLines.join("\n");
     const selectedAgentObj = agents.find((a) => a.name === assignee);
     setIsSubmitting(true);
     try {
@@ -438,12 +565,14 @@ export function RaiseComplaintDrawer({
           effectiveType === "Existing" && selectedProductId !== "none"
             ? selectedProductId
             : null,
+        productCategory: resolvedCategoryName,
+        productName: resolvedProductName,
         customerAddress: customerAddress.trim() || undefined,
         subject: subject.trim(),
         priority,
-        category: "Customer Complaint",
-        description: description.trim(),
-        remarks: description.trim(),
+        category: resolvedCategoryName || "Customer Complaint",
+        description: finalRemarks,
+        remarks: finalRemarks,
         assignee: assignee === "Unassigned" ? "" : assignee,
         assigneeId: selectedAgentObj?.id || null,
         scheduledDate: scheduledDate || undefined,
@@ -467,10 +596,10 @@ export function RaiseComplaintDrawer({
           <div className="flex items-center justify-between gap-3">
             <div>
               <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                NEW · COMPLAINT TICKET
+                {isEditMode ? `EDIT · ${initialComplaint?.id || "COMPLAINT"}` : "NEW · COMPLAINT TICKET"}
               </div>
               <SheetTitle className="mt-1 text-lg font-semibold text-foreground">
-                Raise Complaint
+                {isEditMode ? "Edit Complaint & Re-assign" : "Raise Complaint"}
               </SheetTitle>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -495,10 +624,10 @@ export function RaiseComplaintDrawer({
                 {isSubmitting ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    <span>Submitting...</span>
+                    <span>{isEditMode ? "Saving..." : "Submitting..."}</span>
                   </>
                 ) : (
-                  "Submit Complaint"
+                  isEditMode ? "Save Changes" : "Submit Complaint"
                 )}
               </Button>
             </div>
@@ -511,35 +640,6 @@ export function RaiseComplaintDrawer({
             title="Basic Information"
             hint="Customer mobile, name and complaint subject"
           >
-            {/* Auto-Detected Customer Type Indicator */}
-            <div className="flex items-center justify-between pb-3 mb-2 border-b border-border/50">
-              <span className="text-xs font-semibold text-foreground/80">
-                Customer Recognition
-              </span>
-              {Boolean(customerId) ? (
-                <Badge
-                  variant="outline"
-                  className="bg-emerald-50 text-emerald-700 border-emerald-300 text-[11px] font-semibold px-2.5 py-0.5"
-                >
-                  Existing Customer
-                </Badge>
-              ) : customerPhone.replace(/\D/g, "").length >= 10 && !isSearchingCustomer ? (
-                <Badge
-                  variant="outline"
-                  className="bg-amber-50 text-amber-700 border-amber-300 text-[11px] font-semibold px-2.5 py-0.5"
-                >
-                  Guest Customer (Auto-detected)
-                </Badge>
-              ) : (
-                <Badge
-                  variant="outline"
-                  className="bg-slate-50 text-slate-600 border-slate-200 text-[11px] font-medium px-2.5 py-0.5"
-                >
-                  Enter mobile to detect Existing / Guest
-                </Badge>
-              )}
-            </div>
-
             {/* Customer Search Row matching Create Sales Invoice */}
             <div className="grid grid-cols-2 gap-3 items-start">
               {/* 1. Customer Mobile Number */}
@@ -579,7 +679,9 @@ export function RaiseComplaintDrawer({
                     maxLength={10}
                     placeholder="Enter mobile number..."
                     value={customerPhone}
-                    onChange={(e) => handlePhoneChange(sanitizePhoneInput(e.target.value))}
+                    readOnly={isEditMode}
+                    disabled={isEditMode}
+                    onChange={(e) => !isEditMode && handlePhoneChange(sanitizePhoneInput(e.target.value))}
                     onFocus={() => {
                       if (customerSuggestions.length > 0) {
                         setShowSuggestions(true);
@@ -646,50 +748,158 @@ export function RaiseComplaintDrawer({
                   <Input
                     placeholder="Enter customer name..."
                     value={customerName}
-                    onChange={(e) => handleNameChange(e.target.value)}
+                    readOnly={isEditMode}
+                    disabled={isEditMode}
+                    onChange={(e) => !isEditMode && handleNameChange(e.target.value)}
                     className="pl-9 h-10 text-xs font-medium bg-background"
                   />
                 </div>
               </div>
             </div>
 
-            {Boolean(customerId) && (
+            {isEditMode && initialComplaint?.productCategoryName && (
               <div className="mt-3 space-y-1.5">
                 <label className="text-xs font-semibold text-foreground/70 flex items-center gap-1.5">
-                  <Package className="h-3.5 w-3.5 text-muted-foreground" />
-                  Customer Product <span className="text-[11px] font-normal text-muted-foreground">(Optional)</span>
+                  <Tag className="h-3.5 w-3.5 text-primary" />
+                  Product Category
                 </label>
-                <Select
-                  value={selectedProductId}
-                  onValueChange={setSelectedProductId}
-                  disabled={loadingProducts}
-                >
-                  <SelectTrigger className="h-10 text-xs bg-background">
-                    <SelectValue
-                      placeholder={
-                        loadingProducts
-                          ? "Loading customer products..."
-                          : customerProducts.length === 0
-                            ? "No registered products (Optional)"
-                            : "Select product (Optional)"
-                      }
-                    />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">No specific product (General complaint)</SelectItem>
-                    {customerProducts.map((p) => (
-                      <SelectItem key={p.id} value={p.id}>
-                        {p.productName}
-                        {p.serialNumber ? ` (S/N: ${p.serialNumber})` : ""}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <Input
+                  value={initialComplaint.productCategoryName}
+                  readOnly
+                  disabled
+                  className="h-10 text-xs font-semibold bg-primary/5 border-primary/30 text-primary disabled:opacity-100 disabled:cursor-default"
+                />
               </div>
             )}
 
-            {!customerId && customerType === "Guest" && (
+            {!isEditMode && Boolean(customerId) && (() => {
+              const selectedProd =
+                selectedProductId !== "none"
+                  ? customerProducts.find((p) => p.id === selectedProductId)
+                  : undefined;
+              return (
+                <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-foreground/70 flex items-center gap-1.5">
+                      <Package className="h-3.5 w-3.5 text-muted-foreground" />
+                      Customer Product <span className="text-[11px] font-normal text-muted-foreground">(Optional)</span>
+                    </label>
+                    <Select
+                      value={selectedProductId}
+                      onValueChange={setSelectedProductId}
+                      disabled={loadingProducts}
+                    >
+                      <SelectTrigger className="h-10 text-xs bg-background">
+                        <SelectValue
+                          placeholder={
+                            loadingProducts
+                              ? "Loading customer products..."
+                              : customerProducts.length === 0
+                                ? "No registered products (Optional)"
+                                : "Select product (Optional)"
+                          }
+                        />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">No specific product (General complaint)</SelectItem>
+                        {customerProducts.map((p) => (
+                          <SelectItem key={p.id} value={p.id}>
+                            {p.productName}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  {selectedProd ? (
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-foreground/70 flex items-center gap-1.5">
+                        <Tag className="h-3.5 w-3.5 text-primary" />
+                        Product Category <span className="text-destructive">*</span>
+                      </label>
+                      <Input
+                        value={selectedProd.categoryName || "Uncategorized"}
+                        readOnly
+                        disabled
+                        className="h-10 text-xs font-semibold bg-primary/5 border-primary/30 text-primary disabled:opacity-100 disabled:cursor-default"
+                      />
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-foreground/70 flex items-center gap-1.5">
+                        <Tag className="h-3.5 w-3.5 text-muted-foreground" />
+                        Product Category <span className="text-destructive">*</span>
+                      </label>
+                      <Select
+                        value={productCategoryId || undefined}
+                        onValueChange={setProductCategoryId}
+                        disabled={loadingCategories}
+                      >
+                        <SelectTrigger className="h-10 text-xs bg-background">
+                          <SelectValue
+                            placeholder={
+                              loadingCategories ? "Loading categories..." : "Select product category"
+                            }
+                          />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {categoryOptions.map((cat) => (
+                            <SelectItem key={cat.id} value={cat.id}>
+                              {cat.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
+            {!isEditMode && !customerId && customerType === "Guest" && (
               <>
+                <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-foreground/70 flex items-center gap-1.5">
+                      <Tag className="h-3.5 w-3.5 text-muted-foreground" />
+                      Product Category <span className="text-destructive">*</span>
+                    </label>
+                    <Select
+                      value={productCategoryId || undefined}
+                      onValueChange={setProductCategoryId}
+                      disabled={loadingCategories}
+                    >
+                      <SelectTrigger className="h-10 text-xs bg-background">
+                        <SelectValue
+                          placeholder={
+                            loadingCategories ? "Loading categories..." : "Select product category"
+                          }
+                        />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {categoryOptions.map((cat) => (
+                          <SelectItem key={cat.id} value={cat.id}>
+                            {cat.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-foreground/70 flex items-center gap-1.5">
+                      <Package className="h-3.5 w-3.5 text-muted-foreground" />
+                      Product Name <span className="text-destructive">*</span>
+                    </label>
+                    <Input
+                      placeholder="Enter product name..."
+                      value={guestProductName}
+                      onChange={(e) => setGuestProductName(e.target.value)}
+                      className="h-10 text-xs font-medium bg-background"
+                    />
+                  </div>
+                </div>
+
                 <div className="space-y-1.5 mt-3">
                   <div className="flex items-center justify-between min-h-[20px]">
                     <label className="text-xs font-semibold text-foreground/70">
@@ -706,10 +916,6 @@ export function RaiseComplaintDrawer({
                     />
                   </div>
                 </div>
-
-                <p className="text-[11px] text-amber-700 bg-amber-50/80 border border-amber-200/80 rounded-md px-2.5 py-1.5 mt-2">
-                  Guest complaints automatically register a service call when assigned to a technician. Provide contact and address details.
-                </p>
               </>
             )}
 

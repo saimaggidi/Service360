@@ -211,6 +211,8 @@ export interface CustomerApiItem {
   totalSpent?: number;
   productsCount?: number;
   isGuest?: boolean;
+  productCategoryNames?: string[];
+  nextServiceDate?: string | null;
   createdAt?: number | string;
   updatedAt?: number | string;
 }
@@ -234,7 +236,9 @@ export interface CustomerQueryParams {
   typeId?: string;
   categoryId?: string;
   sourceId?: string;
+  productCategoryId?: string;
   productId?: string;
+  serviceCategory?: string;
   isGuest?: boolean;
   sortBy?: string;
   sortOrder?: "asc" | "desc";

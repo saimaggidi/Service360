@@ -334,10 +334,33 @@ export function OfficeApprovalModal({
             <Badge variant="outline" className="font-mono text-xs">
               {item.srNumber}
             </Badge>
+            {item.isGuest && (
+              <Badge
+                variant="outline"
+                className="bg-amber-50 text-amber-700 border-amber-300 text-[10px] font-semibold px-1.5 py-0 shadow-2xs whitespace-nowrap"
+              >
+                Guest Customer
+              </Badge>
+            )}
+            {item.productCategoryName && (
+              <Badge
+                variant="outline"
+                className="bg-primary/10 text-primary border-primary/30 text-[11px] font-semibold px-2 py-0.5"
+              >
+                {item.productCategoryName}
+              </Badge>
+            )}
           </DialogTitle>
-          <DialogDescription>
-            {item.customerName} · {item.equipment || item.serviceCategory} · Tech:{" "}
-            <strong>{item.technicianName || "Unassigned"}</strong>
+          <DialogDescription className="flex flex-wrap items-center gap-1.5">
+            <span>
+              {item.customerName} · {item.equipment || item.serviceCategory}
+            </span>
+            {item.serviceCategory && item.equipment && (
+              <span className="text-muted-foreground">({item.serviceCategory})</span>
+            )}
+            <span>
+              · Tech: <strong>{item.technicianName || "Unassigned"}</strong>
+            </span>
           </DialogDescription>
         </DialogHeader>
 
@@ -952,6 +975,7 @@ export function OfficeApprovalModal({
       open={detailsModalOpen}
       onOpenChange={setDetailsModalOpen}
       serviceRequest={fullService}
+      productCategoryName={item.productCategoryName ?? null}
       initialMode={detailsModalMode}
     />
 

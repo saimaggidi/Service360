@@ -515,6 +515,7 @@ export function mapServiceRequestToTemplateData(
     serviceContext: {
       ticketNumber: req.requestNumber,
       assetName: req.productName || req.serviceCategory,
+      assetCategory: req.productCategoryName || undefined,
       serialNumber: req.serialNumber || undefined,
       technicianName: req.technicianName || undefined,
       warrantyStatus: req.serviceType,

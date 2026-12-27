@@ -736,7 +736,19 @@ export function NewBillingPage() {
                 try {
                   const parsed = JSON.parse(inv.notes) as { remark?: string; items?: string };
                   if (parsed && typeof parsed === "object") {
-                    if (parsed.items) parsedStandaloneItemLabel = parsed.items;
+                    if (parsed.items) {
+                      parsedStandaloneItemLabel =
+                        parsed.items
+                          .split(/\s*,\s*(?=[A-Za-z])/)
+                          .map((part) =>
+                            part
+                              .replace(/\s*\(x\d+\)\s*(?:@\s*₹?[\d,]+(?:\.\d+)?)?\s*$/i, "")
+                              .replace(/\s*@\s*₹?[\d,]+(?:\.\d+)?\s*$/i, "")
+                              .trim()
+                          )
+                          .filter(Boolean)
+                          .join(", ") || parsed.items;
+                    }
                     parsedStandaloneNotes = parsed.remark || null;
                   }
                 } catch {
