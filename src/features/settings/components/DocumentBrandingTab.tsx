@@ -63,6 +63,13 @@ interface DocumentBrandingTabProps {
   companyPhone: string;
   invoicePrefix: string;
   gstRate: string;
+  onCompanyNameChange?: (value: string) => void;
+  onCompanyGstChange?: (value: string) => void;
+  onCompanyEmailChange?: (value: string) => void;
+  onCompanyPhoneChange?: (value: string) => void;
+  onInvoicePrefixChange?: (value: string) => void;
+  onGstRateChange?: (value: string) => void;
+  onSaved?: () => void;
 }
 
 export function DocumentBrandingTab({
@@ -72,6 +79,13 @@ export function DocumentBrandingTab({
   companyPhone: companyPhoneProp,
   invoicePrefix: invoicePrefixProp,
   gstRate: gstRateProp,
+  onCompanyNameChange,
+  onCompanyGstChange,
+  onCompanyEmailChange,
+  onCompanyPhoneChange,
+  onInvoicePrefixChange,
+  onGstRateChange,
+  onSaved,
 }: DocumentBrandingTabProps) {
   const { branding, isSaving, updateBranding, persistBranding, resetBranding, processImageUpload } =
     useCompanyBranding();
@@ -81,19 +95,51 @@ export function DocumentBrandingTab({
   const [activeSubTab, setActiveSubTab] = useState<"address" | "logo" | "banking" | "signatory" | "terms">("address");
 
   // Local draft state for Company Correspondence & Address
-  const [companyName, setCompanyName] = useState(branding.companyName || companyNameProp || "");
+  // Prefer values passed from General Organization tab so unsaved edits flow through on "Next"
+  const [companyNameState, setCompanyNameState] = useState(companyNameProp || branding.companyName || "");
   const [companyTagline, setCompanyTagline] = useState(branding.companyTagline || "");
-  const [companyEmail, setCompanyEmail] = useState(branding.companyEmail || companyEmailProp || "");
-  const [companyPhone, setCompanyPhone] = useState(branding.companyPhone || companyPhoneProp || "");
+  const [companyEmailState, setCompanyEmailState] = useState(companyEmailProp || branding.companyEmail || "");
+  const [companyPhoneState, setCompanyPhoneState] = useState(companyPhoneProp || branding.companyPhone || "");
   const [addressLine1, setAddressLine1] = useState(branding.addressLine1 || "");
   const [addressLine2, setAddressLine2] = useState(branding.addressLine2 || "");
-  const [gstin, setGstin] = useState(branding.gstin || companyGstProp || "");
+  const [gstinState, setGstinState] = useState(companyGstProp || branding.gstin || "");
   const [panNumber, setPanNumber] = useState(branding.panNumber || "");
   const [websiteUrl, setWebsiteUrl] = useState(branding.websiteUrl || "");
   const [stateName, setStateName] = useState(branding.stateName || "");
   const [stateCode, setStateCode] = useState(branding.stateCode || "");
-  const [invoicePrefix, setInvoicePrefix] = useState(branding.invoicePrefix || invoicePrefixProp || "INV-");
-  const [defaultGstRate, setDefaultGstRate] = useState(branding.defaultGstRate || gstRateProp || "");
+  const [invoicePrefixState, setInvoicePrefixState] = useState(invoicePrefixProp || branding.invoicePrefix || "INV-");
+  const [defaultGstRateState, setDefaultGstRateState] = useState(gstRateProp || branding.defaultGstRate || "");
+
+  const companyName = onCompanyNameChange ? companyNameProp : companyNameState;
+  const setCompanyName = (v: string) => {
+    setCompanyNameState(v);
+    onCompanyNameChange?.(v);
+  };
+  const companyEmail = onCompanyEmailChange ? companyEmailProp : companyEmailState;
+  const setCompanyEmail = (v: string) => {
+    setCompanyEmailState(v);
+    onCompanyEmailChange?.(v);
+  };
+  const companyPhone = onCompanyPhoneChange ? companyPhoneProp : companyPhoneState;
+  const setCompanyPhone = (v: string) => {
+    setCompanyPhoneState(v);
+    onCompanyPhoneChange?.(v);
+  };
+  const gstin = onCompanyGstChange ? companyGstProp : gstinState;
+  const setGstin = (v: string) => {
+    setGstinState(v);
+    onCompanyGstChange?.(v);
+  };
+  const invoicePrefix = onInvoicePrefixChange ? invoicePrefixProp : invoicePrefixState;
+  const setInvoicePrefix = (v: string) => {
+    setInvoicePrefixState(v);
+    onInvoicePrefixChange?.(v);
+  };
+  const defaultGstRate = onGstRateChange ? gstRateProp : defaultGstRateState;
+  const setDefaultGstRate = (v: string) => {
+    setDefaultGstRateState(v);
+    onGstRateChange?.(v);
+  };
 
   // Local draft state for Banking & Remittance
   const [showBankDetails, setShowBankDetails] = useState(branding.showBankDetailsOnInvoice ?? true);
@@ -123,21 +169,21 @@ export function DocumentBrandingTab({
   const [jurisdiction, setJurisdiction] = useState(branding.jurisdiction || "");
   const [invoiceCopyType, setInvoiceCopyType] = useState(branding.invoiceCopyType || "Original for Recipient");
 
-  // Sync draft states whenever branding changes externally
+  // Sync draft states whenever branding changes externally (skip shared General Org fields when controlled)
   useEffect(() => {
-    if (branding.companyName) setCompanyName(branding.companyName);
+    if (!onCompanyNameChange && branding.companyName) setCompanyNameState(branding.companyName);
     if (branding.companyTagline !== undefined) setCompanyTagline(branding.companyTagline);
-    if (branding.companyEmail !== undefined) setCompanyEmail(branding.companyEmail);
-    if (branding.companyPhone !== undefined) setCompanyPhone(branding.companyPhone);
+    if (!onCompanyEmailChange && branding.companyEmail !== undefined) setCompanyEmailState(branding.companyEmail);
+    if (!onCompanyPhoneChange && branding.companyPhone !== undefined) setCompanyPhoneState(branding.companyPhone);
     if (branding.addressLine1 !== undefined) setAddressLine1(branding.addressLine1);
     if (branding.addressLine2 !== undefined) setAddressLine2(branding.addressLine2);
-    if (branding.gstin !== undefined) setGstin(branding.gstin);
+    if (!onCompanyGstChange && branding.gstin !== undefined) setGstinState(branding.gstin);
     if (branding.panNumber !== undefined) setPanNumber(branding.panNumber);
     if (branding.websiteUrl !== undefined) setWebsiteUrl(branding.websiteUrl);
     if (branding.stateName !== undefined) setStateName(branding.stateName);
     if (branding.stateCode !== undefined) setStateCode(branding.stateCode);
-    if (branding.invoicePrefix !== undefined) setInvoicePrefix(branding.invoicePrefix);
-    if (branding.defaultGstRate !== undefined) setDefaultGstRate(branding.defaultGstRate);
+    if (!onInvoicePrefixChange && branding.invoicePrefix !== undefined) setInvoicePrefixState(branding.invoicePrefix);
+    if (!onGstRateChange && branding.defaultGstRate !== undefined) setDefaultGstRateState(branding.defaultGstRate);
     if (branding.showBankDetailsOnInvoice !== undefined) setShowBankDetails(branding.showBankDetailsOnInvoice);
     if (branding.paymentDisplayMode) setPaymentDisplayMode(branding.paymentDisplayMode);
     if (branding.upiQrSourceType) setUpiQrSourceType(branding.upiQrSourceType);
@@ -283,6 +329,7 @@ export function DocumentBrandingTab({
     };
     try {
       await persistBranding(payload);
+      onSaved?.();
       toast.success("Invoice branding & payment customization saved successfully!");
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to sync with server";
@@ -346,13 +393,13 @@ export function DocumentBrandingTab({
           </div>
           <div>
             <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-              Invoice & Document Branding Center
+              Organization &amp; Invoice Branding
               <Badge variant="outline" className="text-[10px] bg-primary/10 text-primary border-primary/20 font-bold">
                 Commercial Profile
               </Badge>
             </h3>
             <p className="text-xs text-muted-foreground mt-0.5 max-w-2xl leading-relaxed">
-              Configure company address, email, phone, logo, signature, and choose between full bank wire details or Only UPI QR Code scan-and-pay for customer invoices.
+              Manage company profile, logo, signature, and payment details for invoices.
             </p>
           </div>
         </div>
@@ -380,7 +427,7 @@ export function DocumentBrandingTab({
             className="text-xs h-8 font-bold gap-1.5 shadow-sm"
           >
             {isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
-            {isSaving ? "Saving..." : "Save Changes"}
+            {isSaving ? "Saving..." : "Save"}
           </Button>
         </div>
       </div>
@@ -399,7 +446,7 @@ export function DocumentBrandingTab({
           >
             <TabsList className="w-full grid grid-cols-5">
               <TabsTrigger value="address" className="gap-1 text-[11px] py-1.5 px-2">
-                <MapPin className="h-3 w-3" /> Address & Info
+                <MapPin className="h-3 w-3" /> Company &amp; Address
               </TabsTrigger>
               <TabsTrigger value="logo" className="gap-1 text-[11px] py-1.5 px-2">
                 <ImageIcon className="h-3 w-3" /> Logo & Size
@@ -473,11 +520,12 @@ export function DocumentBrandingTab({
                       <Input
                         id="company-phone"
                         value={companyPhone}
+                        maxLength={20}
                         onChange={(e) => setCompanyPhone(e.target.value)}
-                        placeholder="e.g. +91 90000 12345 / 040-2345678"
+                        placeholder="e.g. +91 98765 43210"
                         className="h-9 text-xs"
                       />
-                      <span className="text-[10px] text-muted-foreground">Appears prominently on invoice header</span>
+                      <span className="text-[10px] text-muted-foreground">Max 20 characters — appears on invoice header</span>
                     </div>
                   </div>
 
@@ -544,7 +592,7 @@ export function DocumentBrandingTab({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t">
                     <div className="space-y-1.5">
                       <Label htmlFor="company-state" className="text-xs font-semibold">State Name</Label>
                       <Input
@@ -575,28 +623,6 @@ export function DocumentBrandingTab({
                         className="h-9 text-xs font-mono"
                       />
                     </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="branding-gst-rate" className="text-xs font-semibold">Default GST (%)</Label>
-                      <Input
-                        id="branding-gst-rate"
-                        value={defaultGstRate}
-                        onChange={(e) => setDefaultGstRate(e.target.value)}
-                        placeholder="Enter GST %"
-                        className="h-9 text-xs font-mono"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="pt-2 flex justify-end">
-                    <Button
-                      size="sm"
-                      disabled={!canEditOrgBranding || isSaving}
-                      onClick={() => void handleSaveAll()}
-                      className="text-xs font-bold gap-1.5"
-                    >
-                      {isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
-                      {isSaving ? "Saving..." : "Save Address & Contact"}
-                    </Button>
                   </div>
                 </CardContent>
               </Card>

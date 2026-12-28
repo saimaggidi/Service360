@@ -1,5 +1,5 @@
 import { useRouter, useSearch } from "@tanstack/react-router";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -53,9 +53,18 @@ export function SettingsPage() {
   const [companyPhone, setCompanyPhone] = useState(() => branding.companyPhone || "");
   const [invoicePrefix, setInvoicePrefix] = useState(() => branding.invoicePrefix || "INV-");
   const [gstRate, setGstRate] = useState(() => branding.defaultGstRate || "");
-  const [activeTab, setActiveTab] = useState("general");
+  const [activeTab, setActiveTab] = useState("branding");
+  const dirtyGeneralRef = useRef(false);
+
+  const updateCompanyName = (v: string) => { dirtyGeneralRef.current = true; setCompanyName(v); };
+  const updateCompanyGst = (v: string) => { dirtyGeneralRef.current = true; setCompanyGst(v); };
+  const updateCompanyEmail = (v: string) => { dirtyGeneralRef.current = true; setCompanyEmail(v); };
+  const updateCompanyPhone = (v: string) => { dirtyGeneralRef.current = true; setCompanyPhone(v); };
+  const updateInvoicePrefix = (v: string) => { dirtyGeneralRef.current = true; setInvoicePrefix(v); };
+  const updateGstRate = (v: string) => { dirtyGeneralRef.current = true; setGstRate(v); };
 
   useEffect(() => {
+    if (dirtyGeneralRef.current) return;
     if (branding.companyName !== undefined) setCompanyName(branding.companyName);
     if (branding.gstin !== undefined) setCompanyGst(branding.gstin);
     if (branding.companyEmail !== undefined) setCompanyEmail(branding.companyEmail);
@@ -114,6 +123,10 @@ export function SettingsPage() {
     }
   };
 
+  const handleSaveAndNextToBranding = () => {
+    setActiveTab("branding");
+  };
+
   const handleLogout = () => {
     authService.logout();
     toast.info("Logged out successfully");
@@ -133,81 +146,12 @@ export function SettingsPage() {
         )}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
           <TabsList className="w-full shrink-0">
-            <TabsTrigger value="general" className="gap-1.5 py-2 px-3 text-xs"><Building className="h-3.5 w-3.5" /> General Organization</TabsTrigger>
-            <TabsTrigger value="branding" className="gap-1.5 py-2 px-3 text-xs"><FileText className="h-3.5 w-3.5" /> Invoice & Branding</TabsTrigger>
-            <TabsTrigger value="billing" className="gap-1.5 py-2 px-3 text-xs"><CreditCard className="h-3.5 w-3.5" /> Billing & GST</TabsTrigger>
+            <TabsTrigger value="branding" className="gap-1.5 py-2 px-3 text-xs"><Building className="h-3.5 w-3.5" /> Organization &amp; Branding</TabsTrigger>
             <TabsTrigger value="notifications" className="gap-1.5 py-2 px-3 text-xs"><BellRing className="h-3.5 w-3.5" /> SMS & Alert Triggers</TabsTrigger>
             <TabsTrigger value="security" className="gap-1.5 py-2 px-3 text-xs"><Lock className="h-3.5 w-3.5" /> Access & Security</TabsTrigger>
           </TabsList>
 
-          {/* TAB 1: General Settings */}
-          <TabsContent value="general" className="mt-4 space-y-4">
-            <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
-              <CardHeader>
-                <CardTitle className="text-base font-bold">Company Profile Settings</CardTitle>
-                <CardDescription className="text-xs">Setup organization identity used across billings and correspondence.</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="org-name" className="text-xs font-semibold">Registered Company Name</Label>
-                    <Input id="org-name" value={companyName} onChange={e => setCompanyName(e.target.value)} />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="org-gst" className="text-xs font-semibold">GSTIN Identification Code</Label>
-                    <Input id="org-gst" value={companyGst} onChange={e => setCompanyGst(e.target.value)} />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="org-email" className="text-xs font-semibold">Support Desk Email</Label>
-                    <Input id="org-email" type="email" value={companyEmail} onChange={e => setCompanyEmail(e.target.value)} />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="org-phone" className="text-xs font-semibold">Office Hotlines</Label>
-                    <Input id="org-phone" value={companyPhone} onChange={e => setCompanyPhone(e.target.value)} />
-                  </div>
-                </div>
-
-                {/* Direct quick-link to Document Branding */}
-                <div className="p-3.5 bg-primary/5 rounded-lg border border-primary/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mt-2">
-                  <div className="flex items-center gap-3">
-                    <div className="h-9 w-9 rounded-lg bg-primary/10 flex items-center justify-center text-primary shrink-0">
-                      <Sparkles className="h-4 w-4" />
-                    </div>
-                    <div>
-                      <p className="text-xs font-semibold text-foreground">Need to upload Company Logo or Authorized Signature?</p>
-                      <p className="text-[11px] text-muted-foreground">Configure your official seal stamp, high-resolution logo, and signatory credentials for invoices.</p>
-                    </div>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-8 text-xs font-semibold gap-1.5 shrink-0 bg-background hover:bg-primary hover:text-primary-foreground border-primary/30 transition-colors"
-                    onClick={() => setActiveTab("branding")}
-                  >
-                    Configure Branding <ArrowRight className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
-
-                <div className="pt-2">
-                  <Button
-                    size="sm"
-                    disabled={!canEditOrgBranding || isSaving}
-                    onClick={() => void handleSaveSettings()}
-                    className="gap-1.5"
-                  >
-                    {isSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                    {isSaving ? "Saving..." : "Save General Config"}
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          </TabsContent>
-
-          {/* TAB 2: Document & Invoice Branding */}
+          {/* TAB 1: Unified Organization & Invoice Branding */}
           <TabsContent value="branding" className="mt-4">
             <DocumentBrandingTab
               companyName={companyName}
@@ -216,52 +160,16 @@ export function SettingsPage() {
               companyPhone={companyPhone}
               invoicePrefix={invoicePrefix}
               gstRate={gstRate}
+              onCompanyNameChange={updateCompanyName}
+              onCompanyGstChange={updateCompanyGst}
+              onCompanyEmailChange={updateCompanyEmail}
+              onCompanyPhoneChange={updateCompanyPhone}
+              onInvoicePrefixChange={updateInvoicePrefix}
+              onGstRateChange={updateGstRate}
+              onSaved={() => {
+                dirtyGeneralRef.current = false;
+              }}
             />
-          </TabsContent>
-
-          {/* TAB 2: Billing & GST settings */}
-          <TabsContent value="billing" className="mt-4 space-y-4">
-            <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
-              <CardHeader>
-                <CardTitle className="text-base font-bold">Taxation & Transaction Parameters</CardTitle>
-                <CardDescription className="text-xs">Define invoice sequences and tax percentages globally.</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold">Default Billing GST Rate (%)</Label>
-                    <Select value={gstRate} onValueChange={setGstRate}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="GST Rate" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="0">0% (Exempt)</SelectItem>
-                        <SelectItem value="5">5% (Essential Spares)</SelectItem>
-                        <SelectItem value="12">12% (Standard Services)</SelectItem>
-                        <SelectItem value="18">18% (Standard CGST/SGST)</SelectItem>
-                        <SelectItem value="28">28% (Luxury Parts)</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="inv-prefix" className="text-xs font-semibold">Invoice Sequence Prefix</Label>
-                    <Input id="inv-prefix" value={invoicePrefix} onChange={e => setInvoicePrefix(e.target.value)} />
-                  </div>
-                </div>
-
-                <div className="pt-2">
-                  <Button
-                    size="sm"
-                    disabled={!canEditOrgBranding || isSaving}
-                    onClick={() => void handleSaveSettings()}
-                    className="gap-1.5"
-                  >
-                    {isSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                    {isSaving ? "Applying..." : "Apply Billing Changes"}
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
           </TabsContent>
 
           {/* TAB 3: SMS alerts & notifications */}
