@@ -309,6 +309,11 @@ export function masterRecordToRow(record: MasterRecord, resourceOrKey?: string):
 
   // Common entity properties
   if (record.hsn) meta.hsn = extractStringValue(record.hsn) || record.hsn;
+  if (record.taxId !== undefined && record.taxId !== null && record.taxId !== "") {
+    meta.taxId = extractStringValue(record.taxId) || record.taxId;
+  }
+  if (record.taxName) meta.taxName = extractStringValue(record.taxName) || record.taxName;
+  if (record.taxRate !== undefined && record.taxRate !== null) meta.taxRate = Number(record.taxRate);
   if (record.mainAreas) meta.mainAreas = record.mainAreas;
   if (record.referencePerson) meta.referencePerson = extractStringValue(record.referencePerson) || record.referencePerson;
   if (record.referencePhone) meta.referencePhone = extractStringValue(record.referencePhone) || record.referencePhone;
@@ -745,9 +750,14 @@ export function masterRowToApiInput(
 
     case "product-categories": {
       const hsn = meta.hsn || (row as { hsn?: string }).hsn;
+      const rawTaxId = meta.taxId !== undefined ? meta.taxId : (row as { taxId?: string | null }).taxId;
+      const cleanTaxId = rawTaxId && String(rawTaxId).trim() && String(rawTaxId) !== "__none__"
+        ? String(rawTaxId).trim()
+        : null;
       payload = {
         ...basePayload,
         ...(hsn ? { hsn: String(hsn).trim() } : {}),
+        taxId: cleanTaxId,
       };
       break;
     }

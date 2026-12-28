@@ -406,45 +406,6 @@ const groups: MasterGroup[] = [
   },
 ];
 
-/* ---------------- Import Helpers & Review Component ---------------- */
-
-function generateMockImportRows(masterKind: string, prefix: string): MasterRow[] {
-  const d = new Date().toISOString().split('T')[0];
-  return [
-    { id: `import-1`, code: `${prefix}901`, name: "Premium Quality Entry", description: "Imported via template", order: 10, status: "Active", createdAt: d, updatedAt: d },
-    { id: `import-2`, code: `${prefix}902`, name: "Standard Grade Entry", description: "Imported via template", order: 20, status: "Active", createdAt: d, updatedAt: d }
-  ];
-}
-
-function ImportReviewTable({ master, rows }: { master: MasterDef; rows: MasterRow[] }) {
-  return (
-    <div className="max-h-[300px] overflow-auto rounded-md border text-xs">
-      <table className="w-full border-collapse">
-        <thead className="sticky top-0 bg-muted/95 backdrop-blur z-10">
-          <tr className="border-b text-left font-medium text-muted-foreground uppercase tracking-wider">
-            <th className="p-2 border-r">Status</th>
-            <th className="p-2 border-r">Code</th>
-            <th className="p-2 border-r">Name</th>
-            <th className="p-2">Description</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, i) => (
-            <tr key={i} className="border-b hover:bg-muted/50">
-              <td className="p-2 border-r font-medium text-success flex items-center gap-1">
-                <Check className="h-3.5 w-3.5" /> Valid
-              </td>
-              <td className="p-2 border-r font-mono">{row.code}</td>
-              <td className="p-2 border-r font-medium">{row.name}</td>
-              <td className="p-2 text-muted-foreground truncate max-w-[150px]">{row.description}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
 /* ---------------- Page ---------------- */
 
 type Mode = { kind: "closed" } | { kind: "add" } | { kind: "view"; row: MasterRow } | { kind: "edit"; row: MasterRow };
@@ -454,7 +415,7 @@ export function MastersPage() {
   const initialParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
   const initialTabParam = initialParams?.get("tab");
   const initialSearchParam = initialParams?.get("search") ?? "";
-  const [localGroups, setLocalGroups] = useState<MasterGroup[]>(groups);
+  const [localGroups] = useState<MasterGroup[]>(groups);
   const [activeKey, setActiveKey] = useState(() => {
     if (initialTabParam && groups.some((g) => g.items.some((m) => m.key === initialTabParam))) {
       return initialTabParam;
@@ -478,10 +439,6 @@ export function MastersPage() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [mode, setMode] = useState<Mode>({ kind: "closed" });
   const [deleteRow, setDeleteRow] = useState<MasterRow | null>(null);
-
-  const [importDialogOpen, setImportDialogOpen] = useState(false);
-  const [importFile, setImportFile] = useState<File | null>(null);
-  const [reviewRows, setReviewRows] = useState<MasterRow[]>([]);
 
   const [designerOpen, setDesignerOpen] = useState(false);
   const [designerRow, setDesignerRow] = useState<MasterRow | null>(null);
@@ -556,59 +513,6 @@ export function MastersPage() {
       inactiveCount: Math.max(0, total - act),
     };
   }, [counts, rows, totalElements, getCount, activeKey]);
-
-  const handleDownloadTemplate = () => {
-    let headers: string[] = ["Code", "Name", "Description", "Status", "IsDefault"];
-    if (active.kind === "tax") {
-      headers = ["Code", "Name", "Rate", "CGST", "SGST", "IGST", "Type", "HSN"];
-    } else if (active.kind === "discount") {
-      headers = ["Code", "Name", "Type", "Value", "Min Qty", "Max Amount", "Applies To", "Valid From", "Valid To"];
-    } else if (active.kind === "paymentMode") {
-      headers = ["Code", "Name", "Gateway", "Charge %", "Account", "Instant Settlement"];
-    } else if (active.kind === "warranty") {
-      headers = ["Code", "Name", "Duration", "Coverage", "Visits"];
-    } else if (active.kind === "amcPlan") {
-      headers = ["Code", "Name", "Visits", "Price", "Coverage", "Validity Months"];
-    }
-
-    const csvContent = "data:text/csv;charset=utf-8," + headers.join(",");
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `${active.name.toLowerCase().replace(/\s+/g, "_")}_template.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    toast.success(`${active.name} template downloaded successfully!`);
-  };
-
-  const handleFileSelect = (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    setImportFile(file);
-    const prefix = active.rows[0]?.code.replace(/\d+/, "") ?? "IMP";
-    const mockRows = generateMockImportRows(active.kind, prefix);
-    setReviewRows(mockRows);
-  };
-
-  const handleConfirmImport = () => {
-    if (reviewRows.length === 0) return;
-    setLocalGroups((prevGroups) =>
-      prevGroups.map((g) => ({
-        ...g,
-        items: g.items.map((item) =>
-          item.key === activeKey
-            ? { ...item, rows: [...reviewRows, ...item.rows] }
-            : item
-        ),
-      }))
-    );
-    setImportDialogOpen(false);
-    setImportFile(null);
-    setReviewRows([]);
-    toast.success(`Successfully imported ${reviewRows.length} entries into ${active.name}!`);
-  };
 
   return (
     <AppShell
@@ -774,20 +678,11 @@ export function MastersPage() {
                   <LayoutGrid className="h-4 w-4" />
                 </Button>
               </div>
-              {active.kind !== "barcode" && active.kind !== "employeeRole" && (
-                <Button variant="outline" size="sm" onClick={() => setImportDialogOpen(true)}>
-                  <Upload className="h-4 w-4" />Import
-                </Button>
-              )}
-              {active.kind === "barcode" ? (
+              {active.kind === "barcode" && (
                 <Button variant="outline" size="sm" onClick={() => setBulkDesignerOpen(true)}>
                   <Download className="h-4 w-4" />Bulk Download
                 </Button>
-              ) : active.kind !== "employeeRole" ? (
-                <Button variant="outline" size="sm" onClick={handleDownloadTemplate}>
-                  <Download className="h-4 w-4" />Download Template
-                </Button>
-              ) : null}
+              )}
           </div>
 
           {/* Body */}
@@ -833,64 +728,6 @@ export function MastersPage() {
         rows={rows}
         getAuditHistory={getAuditHistory}
       />
-
-      {/* Import & Review Dialog */}
-      <Dialog open={importDialogOpen} onOpenChange={(o) => { if (!o) { setImportDialogOpen(false); setImportFile(null); setReviewRows([]); } }}>
-        <DialogContent className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Import {active.name}</DialogTitle>
-            <DialogDescription>
-              Upload your completed template file to import entries into {active.name}.
-            </DialogDescription>
-          </DialogHeader>
-
-          {!importFile ? (
-            <div className="flex flex-col items-center justify-center border-2 border-dashed rounded-lg p-10 bg-muted/20 hover:bg-muted/30 transition cursor-pointer relative">
-              <Upload className="h-10 w-10 text-muted-foreground mb-3" />
-              <p className="text-sm font-medium">Drag & drop your file here, or click to browse</p>
-              <p className="text-xs text-muted-foreground mt-1">Accepts .xlsx, .xls, or .csv files</p>
-              <input
-                type="file"
-                accept=".csv,.xlsx,.xls"
-                className="absolute inset-0 opacity-0 cursor-pointer"
-                onChange={handleFileSelect}
-              />
-            </div>
-          ) : (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between p-3 rounded-lg border bg-muted/30">
-                <div className="flex items-center gap-3">
-                  <div className="p-2 rounded bg-primary/10 text-primary flex items-center justify-center">
-                    <FileText className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <div className="text-sm font-medium truncate max-w-[300px]">{importFile.name}</div>
-                    <div className="text-xs text-muted-foreground">{(importFile.size / 1024).toFixed(1)} KB · {reviewRows.length} rows found</div>
-                  </div>
-                </div>
-                <Button variant="ghost" size="icon" onClick={() => { setImportFile(null); setReviewRows([]); }}><X className="h-4 w-4" /></Button>
-              </div>
-
-              <div className="space-y-2">
-                <div className="text-sm font-semibold">Review Data</div>
-                <ImportReviewTable master={active} rows={reviewRows} />
-              </div>
-
-              <div className="flex items-center gap-2 p-3 rounded-lg border border-success/30 bg-success/5 text-success text-xs">
-                <Info className="h-4 w-4 shrink-0" />
-                <span>All rows validated successfully. No data conflicts or validation errors found.</span>
-              </div>
-            </div>
-          )}
-
-          <DialogFooter>
-            <Button variant="outline" onClick={() => { setImportDialogOpen(false); setImportFile(null); setReviewRows([]); }}>Cancel</Button>
-            <Button onClick={handleConfirmImport} disabled={!importFile || reviewRows.length === 0}>
-              Confirm Import ({reviewRows.length})
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       {/* Add / Edit sheet */}
       <MasterFormSheet
@@ -1850,7 +1687,20 @@ function buildDetailRows(master: MasterDef, r: MasterRow): Array<[string, any]> 
           ["Sell Price", m.sellPrice !== undefined ? `₹${Number(m.sellPrice).toLocaleString("en-IN")}` : "—"],
         ];
       case "productCategory":
-        return [...base.filter(([k]) => k !== "Display Order"), ["HSN", m.hsn || "—"]];
+        return [
+          ...base.filter(([k]) => k !== "Display Order"),
+          ["HSN", m.hsn || "—"],
+          [
+            "Default GST",
+            m.taxName
+              ? m.taxName
+              : m.taxRate !== undefined && m.taxRate !== null
+                ? `GST ${m.taxRate}%`
+                : m.taxId
+                  ? "Configured"
+                  : "—",
+          ],
+        ];
       case "tax":
         return [
           ...base,
@@ -3577,6 +3427,9 @@ function CategoryForm({
   updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
   updateMeta: (key: string, value: any) => void;
 }) {
+  const { taxes: taxOptions } = useMasterOptions(["taxes"]);
+  const selectedTaxId = (formData.meta?.taxId as string) || "__none__";
+
   return (
     <Section title="Product Category Configuration">
       <div className="grid grid-cols-2 gap-3">
@@ -3590,13 +3443,45 @@ function CategoryForm({
         </Field>
       </div>
 
-      <Field label="HSN code">
-        <Input
-          value={formData.meta?.hsn ?? ""}
-          onChange={(e) => updateMeta("hsn", e.target.value)}
-          placeholder="e.g. 8421"
-        />
-      </Field>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <Field label="HSN code">
+          <Input
+            value={formData.meta?.hsn ?? ""}
+            onChange={(e) => updateMeta("hsn", e.target.value)}
+            placeholder="e.g. 8421"
+          />
+        </Field>
+        <Field label="Default GST / Tax">
+          <Select
+            value={selectedTaxId}
+            onValueChange={(val) => {
+              if (val === "__none__") {
+                updateMeta("taxId", null);
+                updateMeta("taxName", "");
+                updateMeta("taxRate", null);
+              } else {
+                const matched = taxOptions.find((t) => t.id === val);
+                updateMeta("taxId", val);
+                updateMeta("taxName", matched?.name ?? "");
+                updateMeta("taxRate", matched?.rate ?? null);
+              }
+            }}
+          >
+            <SelectTrigger>
+              <SelectValue placeholder="Select default GST..." />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__none__">None (No Default GST)</SelectItem>
+              {taxOptions.map((t) => (
+                <SelectItem key={t.id} value={t.id}>
+                  {t.name}
+                  {t.rate !== undefined && t.rate !== null ? ` (${t.rate}%)` : ""}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+      </div>
 
       <Field label="Description">
         <Textarea
