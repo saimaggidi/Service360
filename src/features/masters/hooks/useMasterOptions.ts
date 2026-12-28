@@ -11,6 +11,9 @@ export interface MasterOptionItem {
   rate?: number;
   sku?: string;
   hsn?: string;
+  taxId?: string;
+  taxRate?: number;
+  taxName?: string;
   price?: number;
   cost?: number;
   isActive?: boolean;
@@ -153,6 +156,12 @@ const RESOURCE_TRANSFORMERS: Record<string, (record: MasterRecord) => MasterOpti
     name: safeStr(r.name || r.categoryName),
     code: safeStr(r.code),
     hsn: safeStr(r.hsn || (r.meta as Record<string, unknown> | undefined)?.hsn),
+    taxId: safeStr(r.taxId || (r.meta as Record<string, unknown> | undefined)?.taxId) || undefined,
+    taxRate:
+      r.taxRate !== undefined && r.taxRate !== null
+        ? Number(r.taxRate)
+        : undefined,
+    taxName: safeStr(r.taxName) || undefined,
     meta: r,
   }),
   "spare-parts": (r) => ({

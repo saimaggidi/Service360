@@ -1687,7 +1687,20 @@ function buildDetailRows(master: MasterDef, r: MasterRow): Array<[string, any]> 
           ["Sell Price", m.sellPrice !== undefined ? `₹${Number(m.sellPrice).toLocaleString("en-IN")}` : "—"],
         ];
       case "productCategory":
-        return [...base.filter(([k]) => k !== "Display Order"), ["HSN", m.hsn || "—"]];
+        return [
+          ...base.filter(([k]) => k !== "Display Order"),
+          ["HSN", m.hsn || "—"],
+          [
+            "Default GST",
+            m.taxName
+              ? m.taxName
+              : m.taxRate !== undefined && m.taxRate !== null
+                ? `GST ${m.taxRate}%`
+                : m.taxId
+                  ? "Configured"
+                  : "—",
+          ],
+        ];
       case "tax":
         return [
           ...base,
@@ -3414,6 +3427,9 @@ function CategoryForm({
   updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
   updateMeta: (key: string, value: any) => void;
 }) {
+  const { taxes: taxOptions } = useMasterOptions(["taxes"]);
+  const selectedTaxId = (formData.meta?.taxId as string) || "__none__";
+
   return (
     <Section title="Product Category Configuration">
       <div className="grid grid-cols-2 gap-3">
@@ -3427,13 +3443,45 @@ function CategoryForm({
         </Field>
       </div>
 
-      <Field label="HSN code">
-        <Input
-          value={formData.meta?.hsn ?? ""}
-          onChange={(e) => updateMeta("hsn", e.target.value)}
-          placeholder="e.g. 8421"
-        />
-      </Field>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <Field label="HSN code">
+          <Input
+            value={formData.meta?.hsn ?? ""}
+            onChange={(e) => updateMeta("hsn", e.target.value)}
+            placeholder="e.g. 8421"
+          />
+        </Field>
+        <Field label="Default GST / Tax">
+          <Select
+            value={selectedTaxId}
+            onValueChange={(val) => {
+              if (val === "__none__") {
+                updateMeta("taxId", null);
+                updateMeta("taxName", "");
+                updateMeta("taxRate", null);
+              } else {
+                const matched = taxOptions.find((t) => t.id === val);
+                updateMeta("taxId", val);
+                updateMeta("taxName", matched?.name ?? "");
+                updateMeta("taxRate", matched?.rate ?? null);
+              }
+            }}
+          >
+            <SelectTrigger>
+              <SelectValue placeholder="Select default GST..." />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__none__">None (No Default GST)</SelectItem>
+              {taxOptions.map((t) => (
+                <SelectItem key={t.id} value={t.id}>
+                  {t.name}
+                  {t.rate !== undefined && t.rate !== null ? ` (${t.rate}%)` : ""}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+      </div>
 
       <Field label="Description">
         <Textarea

@@ -752,11 +752,33 @@ export function CatalogFormDrawer({
                                 (matchedCat?.meta as Record<string, unknown> | undefined)?.hsn ||
                                 ""
                             ).trim();
+                            const catTaxId = String(
+                              (opt?.meta as Record<string, unknown> | undefined)?.taxId ||
+                                matchedCat?.taxId ||
+                                (matchedCat?.meta as Record<string, unknown> | undefined)?.taxId ||
+                                ""
+                            ).trim();
+                            const matchedTax = catTaxId
+                              ? taxes.find((t) => t.id === catTaxId)
+                              : undefined;
+                            const catTaxRate =
+                              matchedTax?.rate ??
+                              matchedCat?.taxRate ??
+                              undefined;
                             setFormData({
                               ...formData,
                               category: val,
                               categoryId: opt?.id || matchedCat?.id,
                               ...(catHsn ? { hsn: catHsn } : {}),
+                              ...(catTaxId
+                                ? {
+                                    taxId: catTaxId,
+                                    ...(matchedTax?.name ? { tax: matchedTax.name } : {}),
+                                    ...(catTaxRate !== undefined
+                                      ? { taxRate: Number(catTaxRate), gst: Number(catTaxRate) }
+                                      : {}),
+                                  }
+                                : {}),
                             });
                           }}
                         />
@@ -983,12 +1005,34 @@ export function CatalogFormDrawer({
                                 (matchedCat?.meta as Record<string, unknown> | undefined)?.hsn ||
                                 ""
                             ).trim();
+                            const catTaxId = String(
+                              (opt?.meta as Record<string, unknown> | undefined)?.taxId ||
+                                matchedCat?.taxId ||
+                                (matchedCat?.meta as Record<string, unknown> | undefined)?.taxId ||
+                                ""
+                            ).trim();
+                            const matchedTax = catTaxId
+                              ? taxes.find((t) => t.id === catTaxId)
+                              : undefined;
+                            const catTaxRate =
+                              matchedTax?.rate ??
+                              matchedCat?.taxRate ??
+                              undefined;
                             setFormData({
                               ...formData,
                               category: val,
                               categoryName: val,
                               categoryId: opt?.id || matchedCat?.id,
                               ...(catHsn ? { hsn: catHsn } : {}),
+                              ...(catTaxId
+                                ? {
+                                    taxId: catTaxId,
+                                    ...(matchedTax?.name ? { tax: matchedTax.name } : {}),
+                                    ...(catTaxRate !== undefined
+                                      ? { taxRate: Number(catTaxRate), gst: Number(catTaxRate) }
+                                      : {}),
+                                  }
+                                : {}),
                             });
                             if (validationErrors.category) {
                               setValidationErrors((p) => ({ ...p, category: undefined }));
