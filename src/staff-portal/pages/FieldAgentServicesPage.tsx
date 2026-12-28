@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { formatDisplayDateTime } from "@/lib/date-utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -270,7 +271,7 @@ export function FieldAgentServicesPage() {
 
                   <div className="rounded-lg bg-slate-50/90 border border-slate-100 p-2.5 space-y-1.5 text-xs text-slate-700">
                     {sr.productName && (
-                      <div className="flex items-center gap-1.5 font-medium text-slate-800">
+                      <div className="flex flex-wrap items-center gap-1.5 font-medium text-slate-800">
                         <Wrench className="h-3.5 w-3.5 text-indigo-500 shrink-0" />
                         <span className="truncate">
                           {sr.productName}
@@ -278,6 +279,23 @@ export function FieldAgentServicesPage() {
                         </span>
                       </div>
                     )}
+                    {(() => {
+                      const remarkMatch = String(sr.complaintRemarks || "").match(
+                        /Product Category:\s*([^\n\r|]+)/i,
+                      );
+                      const catName =
+                        (sr as { productCategoryName?: string | null }).productCategoryName ||
+                        remarkMatch?.[1]?.trim() ||
+                        null;
+                      if (!catName) return null;
+                      return (
+                        <div className="flex items-center gap-1.5">
+                          <span className="inline-flex items-center rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">
+                            {catName}
+                          </span>
+                        </div>
+                      );
+                    })()}
                     <div className="flex items-start gap-1.5 text-slate-600">
                       <MapPin className="mt-0.5 h-3.5 w-3.5 text-rose-500 shrink-0" />
                       <span className="line-clamp-2">{sr.serviceLocation}</span>
@@ -300,6 +318,11 @@ export function FieldAgentServicesPage() {
                       {sr.scheduledDate} · {sr.timeSlot}
                     </span>
                   </div>
+                  {sr.createdDate ? (
+                    <div className="text-[11px] text-slate-500">
+                      Assigned: <span className="font-medium text-slate-700">{formatDisplayDateTime(sr.createdDate)}</span>
+                    </div>
+                  ) : null}
 
                   {sr.status === "Completed" && sr.totalCharges !== null && (
                     <div className="flex items-center justify-between border-t border-slate-100 pt-2 text-xs">

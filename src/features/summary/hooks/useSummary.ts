@@ -10,9 +10,20 @@ import type {
 } from "@/types/summary.types";
 import { summaryService } from "../services/summary.service";
 
+function todayIstIso(): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
 export function useSummary() {
   const [activeTab, setActiveTab] = useState<SummaryTabKey>("customers");
   const [preset, setPreset] = useState<GstPeriodPreset>("all");
+  const [customFrom, setCustomFrom] = useState<string>(() => todayIstIso());
+  const [customTo, setCustomTo] = useState<string>(() => todayIstIso());
   const [search, setSearch] = useState("");
   const [refreshTick, setRefreshTick] = useState(0);
 
@@ -23,8 +34,8 @@ export function useSummary() {
   const [error, setError] = useState<string | null>(null);
 
   const bounds = useMemo(
-    () => resolveGstPeriodBounds(preset, "", "", ""),
-    [preset],
+    () => resolveGstPeriodBounds(preset, "", customFrom, customTo),
+    [preset, customFrom, customTo],
   );
 
   const fetchOverview = useCallback(async () => {
@@ -75,6 +86,10 @@ export function useSummary() {
     },
     preset,
     setPreset,
+    customFrom,
+    setCustomFrom,
+    customTo,
+    setCustomTo,
     search,
     setSearch,
     overview,

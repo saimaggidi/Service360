@@ -36,12 +36,10 @@ describe("Service Closure Financial & Coverage Calculations", () => {
     },
   ];
 
-  describe("1. Closure Totals with GST Included", () => {
-    it("should correctly compute grand total, net taxable and internal tax when taxMode is included", () => {
-      // 2 * 350 = 700 + 1500 = 2200 parts.
-      // Labour: 400, Diagnostic: 100, Conveyance: 50 -> 550 service.
-      // Gross: 2750. Discount: 250 -> Net Taxable: 2500.
-      const result = calculateClosureTotals({
+  describe("1. Closure Totals with GST Included (per spare part)", () => {
+    it("should compute GST strictly from spare parts with taxRate and 0% for labour/no-tax parts when taxMode is included", () => {
+      // No taxRate on sampleParts -> 0% GST even with labour & fees
+      const noTaxResult = calculateClosureTotals({
         usedParts: sampleParts,
         labourFee: 400,
         diagnosticFee: 100,
@@ -51,24 +49,32 @@ describe("Service Closure Financial & Coverage Calculations", () => {
         taxMode: "included",
       });
 
-      assert.strictEqual(result.partsGrossSubtotal, 2200);
-      assert.strictEqual(result.serviceGrossSubtotal, 550);
-      assert.strictEqual(result.partsSubtotal, 2200);
-      assert.strictEqual(result.serviceSubtotal, 550);
-      assert.strictEqual(result.discountAmount, 250);
-      assert.strictEqual(result.netTaxable, 2500);
-      assert.strictEqual(result.grandTotal, 2500);
-      // 2500 - 2500 / 1.18 = 381.36
-      assert.strictEqual(result.taxAmount, 381.36);
-      assert.strictEqual(result.coverageWaiverAmount, 0);
+      assert.strictEqual(noTaxResult.partsGrossSubtotal, 2200);
+      assert.strictEqual(noTaxResult.serviceGrossSubtotal, 550);
+      assert.strictEqual(noTaxResult.discountAmount, 250);
+      assert.strictEqual(noTaxResult.netTaxable, 2500);
+      assert.strictEqual(noTaxResult.grandTotal, 2500);
+      assert.strictEqual(noTaxResult.taxAmount, 0);
+      assert.strictEqual(noTaxResult.coverageWaiverAmount, 0);
+
+      // Spare parts with 18% GST -> 2200 - 2200/1.18 = 335.59 (labour stays 0% GST)
+      const taxedResult = calculateClosureTotals({
+        usedParts: sampleParts.map((p) => ({ ...p, taxRate: 18 })),
+        labourFee: 400,
+        diagnosticFee: 0,
+        conveyanceFee: 0,
+        discountAmount: 0,
+        isFullCoverage: false,
+        taxMode: "included",
+      });
+      assert.strictEqual(taxedResult.taxAmount, 335.59);
+      assert.strictEqual(taxedResult.grandTotal, 2600);
     });
   });
 
-  describe("2. Closure Totals with GST Excluded (+18%)", () => {
-    it("should compute base taxable and add 18% GST to grand total when taxMode is excluded", () => {
-      // Parts: 2200. Labour: 300. Discount: 0.
-      // Net Taxable: 2500. Tax: 2500 * 0.18 = 450. Grand Total: 2950.
-      const result = calculateClosureTotals({
+  describe("2. Closure Totals with GST Excluded (per spare part)", () => {
+    it("should add GST strictly for spare parts with taxRate and keep labour/no-tax parts at 0% when taxMode is excluded", () => {
+      const noTaxResult = calculateClosureTotals({
         usedParts: sampleParts,
         labourFee: 300,
         diagnosticFee: 0,
@@ -78,10 +84,24 @@ describe("Service Closure Financial & Coverage Calculations", () => {
         taxMode: "excluded",
       });
 
-      assert.strictEqual(result.netTaxable, 2500);
-      assert.strictEqual(result.taxAmount, 450);
-      assert.strictEqual(result.grandTotal, 2950);
-      assert.strictEqual(result.coverageWaiverAmount, 0);
+      assert.strictEqual(noTaxResult.netTaxable, 2500);
+      assert.strictEqual(noTaxResult.taxAmount, 0);
+      assert.strictEqual(noTaxResult.grandTotal, 2500);
+
+      // Spare parts with 18% GST -> 2200 * 0.18 = 396 (labour stays 0% GST)
+      const taxedResult = calculateClosureTotals({
+        usedParts: sampleParts.map((p) => ({ ...p, taxRate: 18 })),
+        labourFee: 300,
+        diagnosticFee: 0,
+        conveyanceFee: 0,
+        discountAmount: 0,
+        isFullCoverage: false,
+        taxMode: "excluded",
+      });
+      assert.strictEqual(taxedResult.netTaxable, 2500);
+      assert.strictEqual(taxedResult.taxAmount, 396);
+      assert.strictEqual(taxedResult.grandTotal, 2896);
+      assert.strictEqual(taxedResult.coverageWaiverAmount, 0);
     });
 
     it("should clamp discount so net taxable never drops below zero", () => {

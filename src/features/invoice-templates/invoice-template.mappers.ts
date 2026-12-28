@@ -416,14 +416,65 @@ export function mapServiceRequestToTemplateData(
   const breakdown = extractServiceBillingBreakdown(req, invoice, spareParts, gstRate);
 
   const items: InvoiceTemplateLineItem[] = [];
+  const subtotalFromInvoice = Number(invoice?.subtotal ?? 0);
+  // Detect tax-inclusive billing accurately even for older invoices where subtotal was saved as (grandTotal - taxAmount):
+  // Compare spare-part included tax vs excluded tax against invoice.taxAmount.
+  const spareIncludedTaxSum = Math.round(
+    spareParts.reduce((sum, sp) => {
+      const qty = Math.max(1, Number(sp.quantity || 1));
+      const base = Math.max(0, Number(sp.unitPrice || 0) * qty - Number(sp.discountAmount || 0));
+      const rate = sp.gstRate !== undefined && sp.gstRate !== null ? Number(sp.gstRate) : gstRate;
+      return rate > 0 ? sum + (base - base / (1 + rate / 100)) : sum;
+    }, 0) * 100,
+  ) / 100;
+  const spareExcludedTaxSum = Math.round(
+    spareParts.reduce((sum, sp) => {
+      const qty = Math.max(1, Number(sp.quantity || 1));
+      const base = Math.max(0, Number(sp.unitPrice || 0) * qty - Number(sp.discountAmount || 0));
+      const rate = sp.gstRate !== undefined && sp.gstRate !== null ? Number(sp.gstRate) : gstRate;
+      return rate > 0 ? sum + base * (rate / 100) : sum;
+    }, 0) * 100,
+  ) / 100;
+  const matchesIncludedTax =
+    spareParts.length > 0 && Math.abs(spareIncludedTaxSum - breakdown.taxAmount) <= 0.5;
+  const matchesExcludedTax =
+    spareParts.length > 0 && Math.abs(spareExcludedTaxSum - breakdown.taxAmount) <= 0.5;
+  const isTaxInclusive =
+    req.taxMode === "included"
+      ? true
+      : req.taxMode === "excluded"
+        ? false
+        : breakdown.taxAmount > 0 &&
+          !breakdown.isWarrantyNonBillable &&
+          (matchesIncludedTax && !matchesExcludedTax
+            ? true
+            : matchesExcludedTax && !matchesIncludedTax
+              ? false
+              : subtotalFromInvoice <= 0 ||
+                Math.abs(subtotalFromInvoice - (breakdown.grandTotal + breakdown.discountAmount)) < 1);
 
+  let sparePartsGrossTotal = 0;
+  let sparePartsBaseTotal = 0;
   for (const sp of spareParts) {
     const qty = Math.max(1, Number(sp.quantity || 1));
     const unitPrice = Number(sp.unitPrice || 0);
-    const spGst = sp.gstRate !== undefined && sp.gstRate !== null ? Number(sp.gstRate) : gstRate;
+    const spGst =
+      sp.gstRate !== undefined && sp.gstRate !== null
+        ? Math.max(0, Number(sp.gstRate))
+        : 0;
     const disc = Number(sp.discountAmount || 0);
-    const taxable = Math.max(0, unitPrice * qty - disc);
-    const taxAmt = Math.round(taxable * spGst) / 100;
+    const baseAmt = Math.max(0, unitPrice * qty - disc);
+    const taxable =
+      isTaxInclusive && spGst > 0
+        ? Math.round((baseAmt / (1 + spGst / 100)) * 100) / 100
+        : baseAmt;
+    const taxAmt =
+      isTaxInclusive && spGst > 0
+        ? Math.round((baseAmt - taxable) * 100) / 100
+        : Math.round(taxable * spGst) / 100;
+    const lineTotal = isTaxInclusive ? baseAmt : Math.round((taxable + taxAmt) * 100) / 100;
+    sparePartsGrossTotal += lineTotal;
+    sparePartsBaseTotal += baseAmt;
     items.push({
       id: sp.id,
       name: sp.name,
@@ -432,19 +483,64 @@ export function mapServiceRequestToTemplateData(
       itemType: "spare_part",
       quantity: qty,
       unit: "Nos",
-      unitPrice,
+      unitPrice: taxable / qty,
       discountAmount: disc,
       gstRate: spGst,
       taxableAmount: taxable,
       taxAmount: taxAmt,
-      lineTotal: Number(sp.lineTotal ?? taxable + taxAmt),
+      lineTotal,
     });
   }
 
-  if (breakdown.serviceCharges > 0 || items.length === 0) {
-    const taxable = breakdown.serviceCharges;
-    const spareTaxTotal = items.reduce((s, i) => s + i.taxAmount, 0);
-    const taxAmt = Math.max(0, Math.round((breakdown.taxAmount - spareTaxTotal) * 100) / 100);
+  // Push explicit Additional Charge rows saved on the service request (0% GST — tax applies only on spare parts with configured GST)
+  const additionalCharges = Array.isArray(req.additionalCharges)
+    ? req.additionalCharges
+        .map((c) => ({
+          label: String(c.label || "").trim(),
+          amount: Math.max(0, Number(c.amount) || 0),
+        }))
+        .filter((c) => c.label.length > 0 && c.amount > 0)
+    : [];
+  let additionalChargesTaxableTotal = 0;
+  for (let idx = 0; idx < additionalCharges.length; idx++) {
+    const ch = additionalCharges[idx];
+    additionalChargesTaxableTotal += ch.amount;
+    items.push({
+      id: `srv-extra-${req.serviceRequestId}-${idx}`,
+      name: ch.label,
+      description: "Additional charge",
+      hsn: "9987",
+      itemType: "service",
+      quantity: 1,
+      unit: "Job",
+      unitPrice: ch.amount,
+      discountAmount: 0,
+      gstRate: 0,
+      taxableAmount: ch.amount,
+      taxAmount: 0,
+      lineTotal: ch.amount,
+    });
+  }
+
+  const remainingLabourTaxable =
+    req.labourFee !== undefined && req.labourFee !== null
+      ? Math.max(0, Math.round(Number(req.labourFee) * 100) / 100)
+      : (() => {
+          const serviceGrossFromInvoice = isTaxInclusive
+            ? breakdown.grandTotal + breakdown.discountAmount - sparePartsGrossTotal
+            : (subtotalFromInvoice > 0
+                ? subtotalFromInvoice
+                : Math.max(0, breakdown.grandTotal - breakdown.taxAmount) +
+                  breakdown.discountAmount) - sparePartsBaseTotal;
+          return Math.max(
+            0,
+            Math.round(
+              (Math.max(0, serviceGrossFromInvoice) - additionalChargesTaxableTotal) * 100,
+            ) / 100,
+          );
+        })();
+  if (remainingLabourTaxable > 0.01 || items.length === 0) {
+    const taxable = remainingLabourTaxable > 0.01 ? remainingLabourTaxable : 0;
     const laborTitle = req.serviceCategory
       ? `${req.serviceCategory} — Service & Labor Charges`
       : "Service & Labor Charges";
@@ -461,20 +557,24 @@ export function mapServiceRequestToTemplateData(
       unit: "Job",
       unitPrice: taxable,
       discountAmount: breakdown.discountAmount,
-      gstRate: taxable > 0 && taxAmt > 0 ? gstRate : breakdown.taxAmount === 0 ? 0 : gstRate,
+      gstRate: 0,
       taxableAmount: taxable,
-      taxAmount: taxAmt,
-      lineTotal: taxable + taxAmt,
+      taxAmount: 0,
+      lineTotal: taxable,
     });
   }
 
   const taxableAmount = items.reduce((s, i) => s + i.taxableAmount, 0);
-  const hasExplicitZeroTax = invoice?.taxAmount === 0 || breakdown.isWarrantyNonBillable;
-  const taxTotal = hasExplicitZeroTax
-    ? breakdown.taxAmount
-    : breakdown.taxAmount > 0
-      ? breakdown.taxAmount
-      : items.reduce((s, i) => s + i.taxAmount, 0);
+  const itemsTaxSum = Math.round(items.reduce((s, i) => s + i.taxAmount, 0) * 100) / 100;
+  const isPersistedFullCoverage = Boolean(req.isFullCoverage);
+  const taxTotal =
+    !isPersistedFullCoverage && itemsTaxSum > 0
+      ? breakdown.taxAmount > 0
+        ? breakdown.taxAmount
+        : itemsTaxSum
+      : breakdown.taxAmount > 0
+        ? breakdown.taxAmount
+        : 0;
   const isInterState = Boolean(options?.isInterState);
   const { cgstAmount, sgstAmount } = isInterState
     ? { cgstAmount: 0, sgstAmount: 0 }
@@ -491,6 +591,16 @@ export function mapServiceRequestToTemplateData(
           : breakdown.paidAmount > 0
             ? "Partially Paid"
             : "Pending");
+
+  const grossItemsTotal = items.reduce((s, i) => s + i.lineTotal, 0);
+  const effectiveDiscountTotal = isPersistedFullCoverage
+    ? Math.max(0, Number(req.coverageWaiverAmount ?? grossItemsTotal))
+    : breakdown.discountAmount;
+  const effectiveGrandTotal = isPersistedFullCoverage ? 0 : breakdown.grandTotal;
+  const effectiveTaxTotal = isPersistedFullCoverage ? 0 : taxTotal;
+  const effectiveCgst = isInterState ? 0 : splitIntraStateTax(effectiveTaxTotal).cgstAmount;
+  const effectiveSgst = isInterState ? 0 : splitIntraStateTax(effectiveTaxTotal).sgstAmount;
+  const effectiveIgst = isInterState ? effectiveTaxTotal : 0;
 
   return {
     kind: "service_maintenance",
@@ -524,16 +634,16 @@ export function mapServiceRequestToTemplateData(
       visitType: req.serviceCategory,
     },
     items,
-    subtotal: taxableAmount + breakdown.discountAmount,
-    discountTotal: breakdown.discountAmount,
-    taxableAmount,
-    cgstAmount,
-    sgstAmount,
-    igstAmount,
-    taxTotal,
-    grandTotal: breakdown.grandTotal,
-    paidAmount: breakdown.paidAmount,
-    balanceDue: breakdown.balanceDue,
+    subtotal: taxableAmount + (isPersistedFullCoverage ? 0 : breakdown.discountAmount),
+    discountTotal: effectiveDiscountTotal,
+    taxableAmount: isPersistedFullCoverage ? 0 : taxableAmount,
+    cgstAmount: effectiveCgst,
+    sgstAmount: effectiveSgst,
+    igstAmount: effectiveIgst,
+    taxTotal: effectiveTaxTotal,
+    grandTotal: effectiveGrandTotal,
+    paidAmount: isPersistedFullCoverage ? 0 : breakdown.paidAmount,
+    balanceDue: isPersistedFullCoverage ? 0 : breakdown.balanceDue,
     notes: cleanInvoiceServiceNote(req.completionNotes) || cleanInvoiceServiceNote(invoice?.notes),
   };
 }

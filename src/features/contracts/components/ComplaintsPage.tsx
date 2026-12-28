@@ -30,6 +30,7 @@ import {
   SelectContent,
   SelectItem,
 } from "@/components/ui/select";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MessageSquareWarning, AlertOctagon, CheckCircle, CheckCircle2, AlertTriangle, Timer, Plus, Clock, Users, User, ArrowUpRight, Search, Loader2, Calendar, Receipt } from "lucide-react";
 import { ServiceCompletionClosureModal } from "@/features/services/components/ServiceCompletionClosureModal";
 import { CompletedServiceDetailsModal } from "@/features/services/components/CompletedServiceDetailsModal";
@@ -589,8 +590,47 @@ export function ComplaintsPage() {
         />
       </div>
 
+      {/* Status Tabs */}
+      {(() => {
+        const counts = {
+          all: complaintsList.length,
+          Open: complaintsList.filter((c) => c?.status === "Open").length,
+          Assigned: complaintsList.filter((c) => c?.status === "Assigned").length,
+          Resolved: complaintsList.filter((c) => c?.status === "Resolved").length,
+          Cancelled: complaintsList.filter((c) => c?.status === "Cancelled").length,
+        };
+        const tabs: Array<{ value: string; label: string; count: number; badgeClass?: string }> = [
+          { value: "all", label: "All", count: counts.all },
+          { value: "Open", label: "Open", count: counts.Open, badgeClass: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300" },
+          { value: "Assigned", label: "Assigned", count: counts.Assigned, badgeClass: "bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300" },
+          { value: "Resolved", label: "Resolved", count: counts.Resolved, badgeClass: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300" },
+          { value: "Cancelled", label: "Cancelled", count: counts.Cancelled, badgeClass: "bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300" },
+        ];
+        return (
+          <div className="mt-4">
+            <Tabs value={statusSelectFilter} onValueChange={setStatusSelectFilter}>
+              <TabsList className="h-auto flex-wrap">
+                {tabs.map((tab) => (
+                  <TabsTrigger key={tab.value} value={tab.value} className="gap-1.5 text-xs cursor-pointer">
+                    {tab.label}
+                    <span
+                      className={cn(
+                        "rounded-full px-1.5 py-0.5 text-[10px] font-semibold",
+                        tab.badgeClass || "bg-background/80 text-foreground",
+                      )}
+                    >
+                      {tab.count}
+                    </span>
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+          </div>
+        );
+      })()}
+
       {/* Search and Expandable Filter Controls */}
-      <div className="mt-5 rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)] border-border/70">
+      <div className="mt-3 rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)] border-border/70">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="relative w-full sm:max-w-xs shrink-0">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />

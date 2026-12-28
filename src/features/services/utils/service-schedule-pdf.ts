@@ -76,9 +76,11 @@ export function exportServiceSchedulePdf(
       locationLines.push(item.customerAddress);
     }
 
+    const categoryName = item.productCategoryName || item.categoryName || null;
     const brandModel = [item.brand, item.modelName].filter(Boolean).join(" ");
     const productLines = [
       item.productName,
+      categoryName ? `Category: ${categoryName}` : null,
       brandModel ? brandModel : null,
       item.serialNumber ? `S/N: ${item.serialNumber}` : "No Serial",
     ].filter((v): v is string => Boolean(v));

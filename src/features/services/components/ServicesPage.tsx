@@ -1309,18 +1309,6 @@ export function ServicesPage() {
             </div>
 
             <div className="flex flex-col-reverse sm:flex-row sm:flex-wrap gap-2 w-full sm:w-auto sm:justify-end [&>button]:w-full sm:[&>button]:w-auto">
-              {detailRequest && detailRequest.status !== "In Progress" && detailRequest.status !== "Completed" && detailRequest.status !== "Cancelled" && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="text-primary border-primary/30 text-xs cursor-pointer"
-                  onClick={() => void handleUpdateStatus(detailRequest, "In Progress")}
-                  disabled={isStatusUpdating || showCancelPrompt}
-                >
-                  Start Service (In Progress)
-                </Button>
-              )}
-
               {detailRequest && detailRequest.status !== "Completed" && detailRequest.status !== "Cancelled" && (
                 <Button
                   size="sm"
@@ -1372,14 +1360,32 @@ export function ServicesPage() {
         count={wqAssignState.ids.length}
         mode={wqAssignState.mode}
         fieldAgents={fieldAgents}
-        onSubmit={async (technicianId, notes) => {
+        initialScheduledDate={
+          wqAssignState.ids.length === 1
+            ? wq.items.find((i) => i.id === wqAssignState.ids[0])?.scheduledDate
+            : undefined
+        }
+        initialTimeSlot={
+          wqAssignState.ids.length === 1
+            ? wq.items.find((i) => i.id === wqAssignState.ids[0])?.scheduledSlot
+            : undefined
+        }
+        onSubmit={async (technicianId, notes, scheduledDate, timeSlot) => {
           try {
             const res = await serviceWorkQueueService.bulkAssign({
               serviceRequestIds: wqAssignState.ids,
               technicianId,
               notes: notes || undefined,
             });
-            toast.success(`Updated technician for ${res.updatedCount} call(s)`);
+            if (scheduledDate && timeSlot) {
+              await serviceWorkQueueService.bulkReschedule({
+                serviceRequestIds: wqAssignState.ids,
+                scheduledDate,
+                timeSlot,
+                notes: notes || undefined,
+              });
+            }
+            toast.success(`Assigned technician & schedule for ${res.updatedCount} call(s)`);
             wq.setSelectedIds([]);
             await Promise.all([wq.refreshAll(), loadData(true)]);
           } catch (err: unknown) {

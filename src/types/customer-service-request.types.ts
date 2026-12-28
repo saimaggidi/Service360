@@ -14,6 +14,11 @@ export type ServiceRequestType = 'Warranty' | 'Out-of-Warranty' | 'AMC' | 'Paid 
 
 export type ServiceRequestPriority = 'Low' | 'Medium' | 'High' | 'Critical';
 
+export interface AdditionalChargeItem {
+  label: string;
+  amount: number;
+}
+
 export interface CustomerServiceRequest {
   serviceRequestId: string;
   organizationId: string;
@@ -24,12 +29,20 @@ export interface CustomerServiceRequest {
   customerName?: string;
   customerPhone?: string | null;
   customerProductId?: string | null;
+  productCategoryId?: string | null;
   productName?: string;
   productCategoryName?: string | null;
   brand?: string | null;
   modelName?: string | null;
   serialNumber?: string | null;
   serviceCategory: string;
+  additionalCharges?: AdditionalChargeItem[];
+  labourFee?: number | null;
+  discountAmount?: number | null;
+  taxAmount?: number | null;
+  taxMode?: 'included' | 'excluded' | string | null;
+  isFullCoverage?: boolean;
+  coverageWaiverAmount?: number | null;
   serviceType: ServiceRequestType;
   serviceLocation: string;
   scheduledDate: string;
@@ -61,6 +74,7 @@ export interface CustomerServiceRequest {
   cashShortfall?: number | null;
   shortfallReason?: string | null;
   shortfallSettlementNotes?: string | null;
+  verificationNotes?: string | null;
   closedBy?: string | null;
   closureTimestamp?: number | null;
   approvalStatus?: 'pending' | 'approved' | 'rejected' | null;
@@ -122,6 +136,7 @@ export interface CreateCustomerServiceRequestPayload {
   customerPhone?: string | null;
   customerAddress?: string | null;
   customerProductId?: string | null;
+  productCategoryId?: string | null;
   serviceCategory: string;
   serviceType: ServiceRequestType;
   serviceLocation: string;
@@ -176,13 +191,16 @@ export interface CompleteAndCloseServiceRequestPayload {
   verificationRemarks?: string | null;
   customerProductId?: string | null;
   guestEquipmentName?: string | null;
+  serviceCategory?: string | null;
+  additionalCharges?: AdditionalChargeItem[];
   usedParts?: CompleteAndCloseUsedPartPayload[];
   labourFee?: number;
   diagnosticFee?: number;
   conveyanceFee?: number;
   discountAmount?: number;
   isFullCoverage?: boolean;
-  taxMode?: 'included' | 'excluded';
+  taxMode?: 'none' | 'included' | 'excluded';
+  gstRate?: number | null;
   coverageWaiverAmount?: number;
   billType?: 'manual' | 'system';
   manualBillNumber?: string | null;

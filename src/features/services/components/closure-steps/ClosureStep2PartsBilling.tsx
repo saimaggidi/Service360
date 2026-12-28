@@ -15,7 +15,10 @@ import {
 } from "@/components/shared/catalog/ProductSelectCombobox";
 import { Package, Plus, Trash2, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { CustomerServiceRequest } from "@/types/customer-service-request.types";
+import type {
+  AdditionalChargeItem,
+  CustomerServiceRequest,
+} from "@/types/customer-service-request.types";
 import type {
   ClosureUsedPartItem,
   ClosureCalculationOutput,
@@ -42,6 +45,13 @@ export interface ClosureStep2PartsBillingProps {
   onAddPart: () => void;
   onRemovePart: (id: string) => void;
   hasActiveAmcOrWarranty: boolean;
+  serviceCategory: string;
+  onServiceCategoryChange: (nextCategory: string) => void;
+  serviceCategories: Array<{ name: string; price: number }>;
+  additionalCharges: AdditionalChargeItem[];
+  onAddAdditionalCharge: () => void;
+  onUpdateAdditionalCharge: (index: number, patch: Partial<AdditionalChargeItem>) => void;
+  onRemoveAdditionalCharge: (index: number) => void;
   labourFee: number;
   setLabourFee: (v: number) => void;
   diagnosticFee: number;
@@ -74,6 +84,13 @@ export function ClosureStep2PartsBilling({
   onAddPart,
   onRemovePart,
   hasActiveAmcOrWarranty,
+  serviceCategory,
+  onServiceCategoryChange,
+  serviceCategories,
+  additionalCharges,
+  onAddAdditionalCharge,
+  onUpdateAdditionalCharge,
+  onRemoveAdditionalCharge,
   labourFee,
   setLabourFee,
   diagnosticFee,
@@ -129,12 +146,12 @@ export function ClosureStep2PartsBilling({
         </div>
       )}
 
-      {/* Tax Mode Selector (Tax Included vs Tax Excluded) */}
+      {/* Tax Mode Selector (Tax Included vs Tax Excluded — GST computed per spare part) */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl border bg-card">
         <div>
           <span className="text-xs font-bold text-foreground block">Tax Calculation Mode</span>
           <p className="text-[11px] text-muted-foreground">
-            Choose whether GST (18%) is already included in item rates or calculated additionally.
+            GST is calculated automatically from each selected spare part&apos;s tax rate (0% if a part has no GST).
           </p>
         </div>
         <div className="flex items-center bg-muted/70 p-0.5 rounded-lg border text-xs self-start sm:self-auto">
@@ -148,7 +165,7 @@ export function ClosureStep2PartsBilling({
                 : "text-muted-foreground hover:text-foreground"
             )}
           >
-            Tax Included (Default)
+            Tax Included
           </button>
           <button
             type="button"
@@ -444,6 +461,45 @@ export function ClosureStep2PartsBilling({
               </Badge>
             )}
           </div>
+          {serviceCategories.length > 0 && (() => {
+            const matchedOpt = serviceCategories.find(
+              (c) =>
+                c.name.trim().toLowerCase() ===
+                String(serviceCategory || serviceRequest.serviceCategory || "").trim().toLowerCase()
+            );
+            return (
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <Label className="text-[11px] text-muted-foreground">Service Category</Label>
+                  {serviceRequest.serviceCategory && (
+                    <span className="text-[10px] font-medium text-primary/80">
+                      Selected at service creation: <strong>{serviceRequest.serviceCategory}</strong>
+                    </span>
+                  )}
+                </div>
+                <Select
+                  value={matchedOpt?.name || serviceCategory || serviceRequest.serviceCategory}
+                  onValueChange={onServiceCategoryChange}
+                >
+                  <SelectTrigger className="h-8 text-xs bg-background">
+                    <SelectValue placeholder="Select Service Category" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {serviceRequest.serviceCategory && !matchedOpt && (
+                      <SelectItem value={serviceRequest.serviceCategory}>
+                        {serviceRequest.serviceCategory}
+                      </SelectItem>
+                    )}
+                    {serviceCategories.map((cat) => (
+                      <SelectItem key={cat.name} value={cat.name}>
+                        {cat.name} — ₹{Number(cat.price || 0).toLocaleString("en-IN")}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            );
+          })()}
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
               <Label className="text-[11px] text-muted-foreground">Labour Fee (₹)</Label>
@@ -453,28 +509,6 @@ export function ClosureStep2PartsBilling({
                 disabled={isFullCoverage}
                 value={labourFee}
                 onChange={(e) => setLabourFee(Math.max(0, Number(e.target.value)))}
-                className={cn("h-8 text-xs", isFullCoverage && "bg-muted/50")}
-              />
-            </div>
-            <div className="space-y-1">
-              <Label className="text-[11px] text-muted-foreground">Diagnostic Fee (₹)</Label>
-              <Input
-                type="number"
-                min={0}
-                disabled={isFullCoverage}
-                value={diagnosticFee}
-                onChange={(e) => setDiagnosticFee(Math.max(0, Number(e.target.value)))}
-                className={cn("h-8 text-xs", isFullCoverage && "bg-muted/50")}
-              />
-            </div>
-            <div className="space-y-1">
-              <Label className="text-[11px] text-muted-foreground">Travel / Conveyance (₹)</Label>
-              <Input
-                type="number"
-                min={0}
-                disabled={isFullCoverage}
-                value={conveyanceFee}
-                onChange={(e) => setConveyanceFee(Math.max(0, Number(e.target.value)))}
                 className={cn("h-8 text-xs", isFullCoverage && "bg-muted/50")}
               />
             </div>
@@ -490,6 +524,71 @@ export function ClosureStep2PartsBilling({
               />
             </div>
           </div>
+
+          {/* Dynamic Additional Charges */}
+          <div className="pt-2 border-t space-y-2">
+            <div className="flex items-center justify-between">
+              <Label className="text-[11px] font-semibold text-foreground">
+                Additional Charges
+              </Label>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={isFullCoverage}
+                onClick={onAddAdditionalCharge}
+                className="h-7 gap-1 text-[11px] cursor-pointer"
+              >
+                <Plus className="h-3 w-3" />
+                Add Additional Charge
+              </Button>
+            </div>
+            {additionalCharges.length === 0 ? (
+              <p className="text-[11px] text-muted-foreground italic">
+                No additional charges added.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {additionalCharges.map((charge, idx) => (
+                  <div key={idx} className="flex items-center gap-2">
+                    <Input
+                      placeholder="Extra item / reason (e.g. Pipe Fitting)"
+                      value={charge.label}
+                      disabled={isFullCoverage}
+                      onChange={(e) =>
+                        onUpdateAdditionalCharge(idx, { label: e.target.value })
+                      }
+                      className="h-8 text-xs flex-1"
+                    />
+                    <Input
+                      type="number"
+                      min={0}
+                      placeholder="₹"
+                      value={charge.amount}
+                      disabled={isFullCoverage}
+                      onChange={(e) =>
+                        onUpdateAdditionalCharge(idx, {
+                          amount: Math.max(0, Number(e.target.value) || 0),
+                        })
+                      }
+                      className="h-8 text-xs w-24"
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      disabled={isFullCoverage}
+                      onClick={() => onRemoveAdditionalCharge(idx)}
+                      className="h-8 w-8 text-destructive hover:text-destructive shrink-0 cursor-pointer"
+                      title="Remove charge"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Calculation Summary Card */}
@@ -503,11 +602,19 @@ export function ClosureStep2PartsBilling({
               </span>
             </div>
             <div className="flex justify-between text-muted-foreground">
-              <span>Labour & Services Subtotal:</span>
+              <span>Labour / Service Fee:</span>
               <span className="font-semibold text-foreground">
-                ₹{billingSummary.serviceGrossSubtotal.toLocaleString("en-IN")}
+                ₹{Math.max(0, billingSummary.serviceGrossSubtotal - billingSummary.additionalChargesTotal).toLocaleString("en-IN")}
               </span>
             </div>
+            {billingSummary.additionalChargesTotal > 0 && (
+              <div className="flex justify-between text-muted-foreground">
+                <span>Additional Charges:</span>
+                <span className="font-semibold text-foreground">
+                  ₹{billingSummary.additionalChargesTotal.toLocaleString("en-IN")}
+                </span>
+              </div>
+            )}
             {!isFullCoverage && (
               <div className="flex justify-between text-emerald-700 dark:text-emerald-400">
                 <span>Discount:</span>
@@ -517,7 +624,7 @@ export function ClosureStep2PartsBilling({
               </div>
             )}
             <div className="flex justify-between text-muted-foreground">
-              <span>GST / Taxes ({taxMode === "included" ? "Included" : "18% Excluded"}):</span>
+              <span>GST / Taxes ({taxMode === "included" ? "Included" : "Excluded"}):</span>
               <span className="font-semibold text-foreground">
                 ₹{billingSummary.taxAmount.toLocaleString("en-IN")}
               </span>

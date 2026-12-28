@@ -24,6 +24,15 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { customerServiceRequestService } from "@/features/customers/services/customer-service-request.service";
+import { unifiedInvoiceService } from "@/features/billing/services/unified-invoice.service";
+import { useCompanyBranding } from "@/features/settings";
+import { apiClient } from "@/services/api/api-client";
+import {
+  mapServiceRequestToTemplateData,
+  parseGstRate,
+  type ServiceReplacedSpare,
+} from "@/features/invoice-templates";
+import type { UnifiedInvoice } from "@/types/invoice.types";
 import type { CustomerServiceRequest } from "@/types/customer-service-request.types";
 import type {
   ApprovalCollectionChannel,
@@ -54,7 +63,7 @@ interface OfficeApprovalModalProps {
 
 function parseCompletionNoteRows(notes: string): Array<{ label: string; value: string }> {
   const segments = notes
-    .split(/\.\s+|\.$/g)
+    .split(/(?:\s*•\s*|\.\s+|\.$|\n+)/g)
     .map((s) => s.trim())
     .filter(Boolean);
 
@@ -71,7 +80,7 @@ function parseCompletionNoteRows(notes: string): Array<{ label: string; value: s
       };
     }
     return {
-      label: idx === 0 ? "Status" : "Notes",
+      label: idx === 0 ? "Verification Status" : "Notes",
       value: seg,
     };
   });
@@ -97,7 +106,11 @@ export function OfficeApprovalModal({
   const [nextServiceDate, setNextServiceDate] = useState("");
   const [rejectReason, setRejectReason] = useState("");
   const [saving, setSaving] = useState(false);
+  const { branding } = useCompanyBranding();
   const [fullService, setFullService] = useState<CustomerServiceRequest | null>(null);
+  const [linkedInvoice, setLinkedInvoice] = useState<UnifiedInvoice | null>(null);
+  const [spareParts, setSpareParts] = useState<ServiceReplacedSpare[]>([]);
+  const [refreshToken, setRefreshToken] = useState(0);
   const [loadingFullService, setLoadingFullService] = useState(false);
   const [detailsModalOpen, setDetailsModalOpen] = useState(false);
   const [detailsModalMode, setDetailsModalMode] = useState<"details" | "invoice">("invoice");
@@ -110,31 +123,89 @@ export function OfficeApprovalModal({
   useEffect(() => {
     if (!open || !item?.id) {
       setFullService(null);
+      setLinkedInvoice(null);
+      setSpareParts([]);
       setLoadingFullService(false);
       return;
     }
-    setNextServiceDate("");
+    if (refreshToken === 0) {
+      setNextServiceDate("");
+    }
     let cancelled = false;
     setLoadingFullService(true);
     const isInstall = item.serviceCategory?.trim().toLowerCase() === "installation";
+    const defaultGst = parseGstRate(branding.defaultGstRate, 18);
     customerServiceRequestService
       .getById(item.id)
-      .then((res) => {
-        if (!cancelled) {
-          setFullService(res);
-          if (isInstall) {
-            const firstImg = res?.completeImages?.[0];
-            if (firstImg) {
-              setSelectedInstalledImageMediaId((prev) => prev ?? firstImg.mediaId);
-              setSaveInstalledImage(true);
-            } else {
-              setSaveInstalledImage(false);
-            }
+      .then(async (res) => {
+        if (cancelled) return;
+        setFullService(res);
+        if (isInstall) {
+          const firstImg = res?.completeImages?.[0];
+          if (firstImg) {
+            setSelectedInstalledImageMediaId((prev) => prev ?? firstImg.mediaId);
+            setSaveInstalledImage(true);
+          } else {
+            setSaveInstalledImage(false);
+          }
+        }
+        if (res) {
+          const [invRes, sparesRes] = await Promise.all([
+            unifiedInvoiceService
+              .findByServiceRequest(res.serviceRequestId, res.customerId, res.invoiceId)
+              .catch(() => null),
+            res.customerId
+              ? apiClient
+                  .get<Array<Record<string, unknown>> | { data?: Array<Record<string, unknown>> }>(
+                    `/api/customer-spares/customer/${encodeURIComponent(res.customerId)}`,
+                  )
+                  .then((raw) => {
+                    const list = Array.isArray(raw)
+                      ? raw
+                      : Array.isArray(raw?.data)
+                        ? raw.data
+                        : [];
+                    return list
+                      .filter(
+                        (row) => String(row.serviceRequestId || "") === res.serviceRequestId,
+                      )
+                      .map((row, idx): ServiceReplacedSpare => {
+                        const qty = Math.max(1, Number(row.quantity ?? row.qty ?? 1));
+                        const price = Number(row.unitPrice ?? row.sellingPrice ?? row.price ?? 0);
+                        return {
+                          id: String(row.id ?? row.customerSparePartId ?? `sp-${idx}`),
+                          name: String(row.partName ?? row.name ?? "Spare Part"),
+                          hsn: (row.hsn as string | null) ?? (row.hsnCode as string | null) ?? undefined,
+                          quantity: qty,
+                          unitPrice: price,
+                          gstRate:
+                            row.gstRate !== undefined && row.gstRate !== null
+                              ? Number(row.gstRate)
+                              : 0,
+                          lineTotal:
+                            row.totalPrice !== undefined && row.totalPrice !== null
+                              ? Number(row.totalPrice)
+                              : row.totalAmount !== undefined && row.totalAmount !== null
+                                ? Number(row.totalAmount)
+                                : price * qty,
+                        };
+                      });
+                  })
+                  .catch(() => [] as ServiceReplacedSpare[])
+              : Promise.resolve([] as ServiceReplacedSpare[]),
+          ]);
+          if (!cancelled) {
+            setLinkedInvoice(invRes);
+            setSpareParts(sparesRes);
           }
         }
       })
       .catch(() => {
-        if (!cancelled) setFullService(null);
+        if (!cancelled) {
+          setFullService(null);
+          setLinkedInvoice(null);
+          setSpareParts([]);
+        }
       })
       .finally(() => {
         if (!cancelled) setLoadingFullService(false);
@@ -142,7 +213,16 @@ export function OfficeApprovalModal({
     return () => {
       cancelled = true;
     };
-  }, [open, item?.id, item?.serviceCategory]);
+  }, [open, item?.id, item?.serviceCategory, refreshToken, branding.defaultGstRate]);
+
+  const invoicePreviewData = useMemo(() => {
+    if (!fullService) return null;
+    const enriched =
+      item?.productCategoryName && !fullService.productCategoryName
+        ? { ...fullService, productCategoryName: item.productCategoryName }
+        : fullService;
+    return mapServiceRequestToTemplateData(enriched, branding, linkedInvoice, spareParts);
+  }, [fullService, item?.productCategoryName, branding, linkedInvoice, spareParts]);
 
   const totalBill = fullService
     ? Number(fullService.totalCharges || 0)
@@ -439,16 +519,16 @@ export function OfficeApprovalModal({
                 <div className="text-[10px] font-semibold uppercase tracking-wide whitespace-nowrap text-muted-foreground">Paid to Office</div>
                 <div className="font-bold tabular-nums text-emerald-600 dark:text-emerald-400 mt-0.5">
                   ₹{(
-                    (Number(item.officeVerifiedCash || 0) > 0
-                      ? Number(item.officeVerifiedCash)
-                      : Number(item.cashHandedOver || 0)) + prevDirect
+                    (Number(fullService?.officeVerifiedCash ?? item.officeVerifiedCash ?? 0) > 0
+                      ? Number(fullService?.officeVerifiedCash ?? item.officeVerifiedCash ?? 0)
+                      : Number(fullService?.cashHandedOver ?? item.cashHandedOver ?? 0)) + prevDirect
                   ).toLocaleString("en-IN")}
                 </div>
               </div>
               <div className="flex flex-col items-center justify-center">
                 <div className="text-[10px] font-semibold uppercase tracking-wide whitespace-nowrap text-muted-foreground">Tech Pending</div>
                 <div className="font-bold tabular-nums text-amber-600 dark:text-amber-400 mt-0.5">
-                  ₹{Math.max(Number(item.cashShortfall || 0), shortfall).toLocaleString("en-IN")}
+                  ₹{Math.max(Number(fullService?.cashShortfall ?? item.cashShortfall ?? 0), shortfall).toLocaleString("en-IN")}
                 </div>
               </div>
               <div className="flex flex-col items-center justify-center">
@@ -459,36 +539,108 @@ export function OfficeApprovalModal({
               </div>
             </div>
 
-            {/* Completed Service Breakdown (Bill #, Payment Mode, Totals) */}
-            {fullService && (
-              <div className="rounded-lg border bg-card p-3 text-xs space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-1.5">
-                  <span className="font-bold text-foreground">Completed Service Summary</span>
-                  <div className="flex items-center gap-1.5">
+            {/* Itemized Charges & Invoice Table */}
+            {fullService && invoicePreviewData && invoicePreviewData.items.length > 0 && (
+              <div className="rounded-lg border bg-card overflow-hidden text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/30 px-3.5 py-2">
+                  <span className="font-bold text-foreground">Itemized Charges Breakdown</span>
+                  <div className="flex flex-wrap items-center gap-1.5">
                     {fullService.paymentMode && (
                       <Badge variant="secondary" className="text-[10px]">
                         Mode: {fullService.paymentMode}
                       </Badge>
                     )}
-                    {fullService.manualBillNumber && (
+                    {(linkedInvoice?.invoiceNumber || fullService.manualBillNumber) && (
                       <Badge variant="outline" className="font-mono text-[10px]">
-                        Bill #{fullService.manualBillNumber}
+                        Bill #{linkedInvoice?.invoiceNumber || fullService.manualBillNumber}
                       </Badge>
                     )}
                   </div>
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-0.5 text-[11px] text-muted-foreground">
-                  <div>
-                    Total Charges: <strong className="text-foreground">₹{Number(fullService.totalCharges || 0).toLocaleString("en-IN")}</strong>
-                  </div>
-                  <div>
-                    Paid: <strong className="text-emerald-700">₹{Number(fullService.customerPaidAmount || 0).toLocaleString("en-IN")}</strong>
-                  </div>
-                  <div>
-                    Balance Due: <strong className="text-destructive">₹{Number(fullService.customerBalanceDue || 0).toLocaleString("en-IN")}</strong>
-                  </div>
-                  <div>
-                    Bill Date: <strong className="text-foreground">{fullService.billDate || fullService.completedDate?.slice(0, 10) || "—"}</strong>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-[11px]">
+                    <thead className="border-b bg-muted/20 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+                      <tr>
+                        <th className="px-3 py-2 w-20">Type</th>
+                        <th className="px-3 py-2">Description</th>
+                        <th className="px-3 py-2 text-center w-12">Qty</th>
+                        <th className="px-3 py-2 text-right w-24">Rate</th>
+                        <th className="px-3 py-2 text-center w-14">GST</th>
+                        <th className="px-3 py-2 text-right w-24">Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border/60">
+                      {invoicePreviewData.items.map((row) => {
+                        const isExtra = row.description === "Additional charge";
+                        const badgeLabel =
+                          row.itemType === "spare_part"
+                            ? "SPARE"
+                            : isExtra
+                              ? "EXTRA"
+                              : "LABOUR";
+                        const badgeClass =
+                          row.itemType === "spare_part"
+                            ? "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300"
+                            : isExtra
+                              ? "bg-indigo-100 text-indigo-800 border-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300"
+                              : "bg-sky-100 text-sky-800 border-sky-200 dark:bg-sky-950/50 dark:text-sky-300";
+                        return (
+                          <tr key={row.id} className="hover:bg-muted/20">
+                            <td className="px-3 py-2">
+                              <span
+                                className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[9px] font-bold tracking-wide ${badgeClass}`}
+                              >
+                                {badgeLabel}
+                              </span>
+                            </td>
+                            <td className="px-3 py-2">
+                              <div className="font-semibold text-foreground">{row.name}</div>
+                              {row.description && (
+                                <div className="text-[10px] text-muted-foreground">
+                                  {row.description}
+                                </div>
+                              )}
+                            </td>
+                            <td className="px-3 py-2 text-center font-mono">{row.quantity}</td>
+                            <td className="px-3 py-2 text-right font-mono tabular-nums text-muted-foreground">
+                              ₹{Number(row.unitPrice || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </td>
+                            <td className="px-3 py-2 text-center font-mono text-muted-foreground">
+                              {Number(row.gstRate || 0)}%
+                            </td>
+                            <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums text-foreground">
+                              ₹{Number(row.lineTotal || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="border-t bg-muted/15 px-3.5 py-2">
+                  <div className="flex flex-wrap items-center justify-end gap-x-5 gap-y-1 text-[11px]">
+                    {invoicePreviewData.taxTotal > 0 && (
+                      <div className="text-muted-foreground">
+                        GST:{" "}
+                        <strong className="font-mono text-foreground">
+                          ₹{invoicePreviewData.taxTotal.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </strong>
+                      </div>
+                    )}
+                    {invoicePreviewData.discountTotal > 0 && (
+                      <div className="text-muted-foreground">
+                        Discount:{" "}
+                        <strong className="font-mono text-emerald-700">
+                          -₹{invoicePreviewData.discountTotal.toLocaleString("en-IN")}
+                        </strong>
+                      </div>
+                    )}
+                    <div className="text-muted-foreground">
+                      Total:{" "}
+                      <strong className="font-mono text-foreground">
+                        ₹{totalBill.toLocaleString("en-IN")}
+                      </strong>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -507,26 +659,28 @@ export function OfficeApprovalModal({
             )}
 
             {fullService && (fullService.internalNotes || fullService.completionNotes) && (
-              <div className="rounded-lg border bg-card p-3 text-xs space-y-2">
-                <div className="font-bold text-foreground">Field Agent Work &amp; Verification Notes</div>
-                {fullService.internalNotes && (
-                  <div className="rounded-md bg-muted/40 p-2.5 text-[11px] whitespace-pre-line">
-                    <span className="font-semibold text-foreground block mb-0.5">
-                      Start / Dispatch Notes
-                    </span>
-                    <span className="text-muted-foreground">{fullService.internalNotes}</span>
-                  </div>
-                )}
-                {fullService.completionNotes && (
-                  <div className="rounded-md bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200/70 p-2.5 text-[11px] whitespace-pre-line">
-                    <span className="font-semibold text-emerald-900 dark:text-emerald-200 block mb-0.5">
-                      After-Work Completion Description
-                    </span>
-                    <span className="text-emerald-950 dark:text-emerald-100">
-                      {fullService.completionNotes}
-                    </span>
-                  </div>
-                )}
+              <div className="rounded-lg border bg-card overflow-hidden text-xs">
+                <div className="border-b bg-muted/30 px-3.5 py-2 font-bold text-foreground">
+                  Field Agent Work &amp; Verification Notes
+                </div>
+                <div className="divide-y divide-border/60">
+                  {fullService.internalNotes && (
+                    <div className="px-3.5 py-2.5 grid grid-cols-1 sm:grid-cols-[160px_1fr] gap-1 text-[11px]">
+                      <span className="font-semibold text-muted-foreground">Start / Dispatch Notes</span>
+                      <span className="text-foreground leading-relaxed">{fullService.internalNotes}</span>
+                    </div>
+                  )}
+                  {fullService.completionNotes &&
+                    parseCompletionNoteRows(fullService.completionNotes).map((row, idx) => (
+                      <div
+                        key={`${row.label}-${idx}`}
+                        className="px-3.5 py-2 grid grid-cols-1 sm:grid-cols-[160px_1fr] gap-1 text-[11px] hover:bg-muted/15"
+                      >
+                        <span className="font-semibold text-muted-foreground">{row.label}</span>
+                        <span className="text-foreground leading-relaxed break-words">{row.value}</span>
+                      </div>
+                    ))}
+                </div>
               </div>
             )}
 
@@ -760,26 +914,6 @@ export function OfficeApprovalModal({
               </div>
             )}
 
-            {item.completionNotes && (
-              <div className="rounded-lg border bg-card overflow-hidden">
-                <div className="bg-muted/40 px-3 py-1.5 border-b text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
-                  Completion Summary
-                </div>
-                <table className="w-full text-xs">
-                  <tbody className="divide-y">
-                    {parseCompletionNoteRows(item.completionNotes).map((row, idx) => (
-                      <tr key={idx} className="hover:bg-muted/20">
-                        <td className="px-3 py-2 font-semibold text-muted-foreground w-36 align-top whitespace-nowrap">
-                          {row.label}
-                        </td>
-                        <td className="px-3 py-2 text-foreground">{row.value}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
             {isZeroBill ? (
               <div className="flex items-start gap-2.5 rounded-lg border border-emerald-300 bg-emerald-50/70 p-3 text-xs text-emerald-950 dark:bg-emerald-950/30 dark:text-emerald-200">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
@@ -987,12 +1121,7 @@ export function OfficeApprovalModal({
         mode="edit"
         onSuccess={() => {
           setCorrectModalOpen(false);
-          void customerServiceRequestService
-            .getById(item.id)
-            .then((refreshed) => {
-              if (refreshed) setFullService(refreshed);
-            })
-            .catch(() => {});
+          setRefreshToken((n) => n + 1);
           void onCorrected?.();
         }}
       />

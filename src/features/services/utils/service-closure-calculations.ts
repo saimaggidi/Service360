@@ -13,8 +13,14 @@ export interface ClosureUsedPartItem {
   taxRate?: number;
 }
 
+export interface ClosureAdditionalChargeItem {
+  label: string;
+  amount: number;
+}
+
 export interface ClosureCalculationInput {
   usedParts: ClosureUsedPartItem[];
+  additionalCharges?: ClosureAdditionalChargeItem[];
   labourFee: number;
   diagnosticFee: number;
   conveyanceFee: number;
@@ -25,6 +31,7 @@ export interface ClosureCalculationInput {
 
 export interface ClosureCalculationOutput {
   partsGrossSubtotal: number;
+  additionalChargesTotal: number;
   serviceGrossSubtotal: number;
   partsSubtotal: number;
   serviceSubtotal: number;
@@ -44,6 +51,7 @@ export function calculateClosureTotals(
 ): ClosureCalculationOutput {
   const {
     usedParts,
+    additionalCharges = [],
     labourFee,
     diagnosticFee,
     conveyanceFee,
@@ -57,8 +65,16 @@ export function calculateClosureTotals(
     0
   );
 
+  const additionalChargesTotal = additionalCharges.reduce(
+    (sum, c) => sum + Math.max(0, Number(c.amount) || 0),
+    0
+  );
+
   const serviceGrossSubtotal =
-    Math.max(0, labourFee) + Math.max(0, diagnosticFee) + Math.max(0, conveyanceFee);
+    Math.max(0, labourFee) +
+    Math.max(0, diagnosticFee) +
+    Math.max(0, conveyanceFee) +
+    additionalChargesTotal;
 
   if (isFullCoverage) {
     const grossTotal = partsGrossSubtotal + serviceGrossSubtotal;
@@ -69,6 +85,7 @@ export function calculateClosureTotals(
 
     return {
       partsGrossSubtotal,
+      additionalChargesTotal,
       serviceGrossSubtotal,
       partsSubtotal: 0,
       serviceSubtotal: 0,
@@ -89,18 +106,27 @@ export function calculateClosureTotals(
   const safeDiscount = Math.max(0, discountAmount);
   const netTaxable = Math.max(0, grossTotal - safeDiscount);
 
-  const taxAmount =
-    taxMode === "included"
-      ? Math.round((netTaxable - netTaxable / 1.18) * 100) / 100
-      : Math.round(netTaxable * 0.18 * 100) / 100;
+  let taxAmount = 0;
+  for (const p of usedParts) {
+    if (p.isCovered) continue;
+    const rate = Math.max(0, Number(p.taxRate ?? 0));
+    if (rate <= 0) continue;
+    const lineGross = Math.max(0, p.installedQty * p.unitPrice);
+    taxAmount +=
+      taxMode === "included"
+        ? lineGross - lineGross / (1 + rate / 100)
+        : lineGross * (rate / 100);
+  }
+  taxAmount = Math.round(taxAmount * 100) / 100;
 
   const grandTotal =
-    taxMode === "included"
-      ? Math.round(netTaxable)
-      : Math.round(netTaxable + taxAmount);
+    taxMode === "excluded"
+      ? Math.round(netTaxable + taxAmount)
+      : Math.round(netTaxable);
 
   return {
     partsGrossSubtotal,
+    additionalChargesTotal,
     serviceGrossSubtotal,
     partsSubtotal,
     serviceSubtotal,

@@ -33,7 +33,14 @@ interface AssignModalProps {
   count: number;
   mode: "assign" | "reassign";
   fieldAgents: StaffOption[];
-  onSubmit: (technicianId: string, notes: string) => Promise<void>;
+  initialScheduledDate?: string;
+  initialTimeSlot?: string;
+  onSubmit: (
+    technicianId: string,
+    notes: string,
+    scheduledDate: string,
+    timeSlot: string,
+  ) => Promise<void>;
 }
 
 export function WorkQueueAssignModal({
@@ -42,17 +49,38 @@ export function WorkQueueAssignModal({
   count,
   mode,
   fieldAgents,
+  initialScheduledDate,
+  initialTimeSlot,
   onSubmit,
 }: AssignModalProps) {
+  const todayIst = new Date(Date.now() + 19800 * 1000).toISOString().slice(0, 10);
+  const normalizedInitialDate =
+    initialScheduledDate && /^\d{4}-\d{2}-\d{2}/.test(initialScheduledDate)
+      ? initialScheduledDate.slice(0, 10)
+      : todayIst;
   const [techId, setTechId] = useState("");
+  const [date, setDate] = useState(() => normalizedInitialDate);
+  const [slot, setSlot] = useState(() => initialTimeSlot || TIME_SLOTS[0]);
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
 
+  useEffect(() => {
+    if (!open) return;
+    setTechId("");
+    setDate(normalizedInitialDate);
+    setSlot(
+      initialTimeSlot && TIME_SLOTS.includes(initialTimeSlot)
+        ? initialTimeSlot
+        : TIME_SLOTS[0],
+    );
+    setNotes("");
+  }, [open, normalizedInitialDate, initialTimeSlot]);
+
   const handleConfirm = async () => {
-    if (!techId) return;
+    if (!techId || !date || !slot) return;
     setSaving(true);
     try {
-      await onSubmit(techId, notes);
+      await onSubmit(techId, notes, date, slot);
       setTechId("");
       setNotes("");
       onOpenChange(false);
@@ -69,12 +97,12 @@ export function WorkQueueAssignModal({
             {mode === "reassign" ? "Reassign Technician" : "Assign Technician"}
           </DialogTitle>
           <DialogDescription>
-            Allocate a field technician for {count} selected service call(s).
+            Allocate a field technician and schedule time for {count} selected service call(s).
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3 py-2">
           <div className="space-y-1">
-            <Label className="text-xs font-semibold">Technician</Label>
+            <Label className="text-xs font-semibold">Technician *</Label>
             <Select value={techId} onValueChange={setTechId}>
               <SelectTrigger>
                 <SelectValue placeholder="Select field agent" />
@@ -87,6 +115,27 @@ export function WorkQueueAssignModal({
                 ))}
               </SelectContent>
             </Select>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold">Scheduled Date *</Label>
+              <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold">Time Slot *</Label>
+              <Select value={slot} onValueChange={setSlot}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {TIME_SLOTS.map((s) => (
+                    <SelectItem key={s} value={s}>
+                      {s}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
           <div className="space-y-1">
             <Label className="text-xs font-semibold">Notes (optional)</Label>
@@ -102,7 +151,11 @@ export function WorkQueueAssignModal({
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button type="button" disabled={!techId || saving} onClick={() => void handleConfirm()}>
+          <Button
+            type="button"
+            disabled={!techId || !date || !slot || saving}
+            onClick={() => void handleConfirm()}
+          >
             {saving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
             Confirm
           </Button>

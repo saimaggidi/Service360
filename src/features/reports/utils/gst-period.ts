@@ -2,6 +2,7 @@ import type { GstInvoiceRowDto, GstSegment } from "../../../types/gst-filing.typ
 
 export type GstPeriodPreset =
   | "all"
+  | "today"
   | "this_month"
   | "last_month"
   | "this_quarter"
@@ -60,13 +61,21 @@ export function resolveGstPeriodBounds(
   customTo: string,
   referenceDate = new Date(),
 ): { fromSec: number; toSec: number; label: string } {
-  const { year, month } = getIstParts(referenceDate);
+  const { year, month, day } = getIstParts(referenceDate);
 
   if (preset === "all") {
     return {
       label: "All Time",
       fromSec: 0,
       toSec: istEndSec("2099-12-31"),
+    };
+  }
+  if (preset === "today") {
+    const iso = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    return {
+      label: "Today",
+      fromSec: istStartSec(iso),
+      toSec: istEndSec(iso),
     };
   }
   if (preset === "this_month") {

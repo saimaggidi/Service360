@@ -1114,16 +1114,6 @@ function ServiceModernTemplate({ data, branding }: { data: InvoiceTemplateData; 
           </div>
         </div>
 
-        {/* Grouped Subtotals Badges */}
-        <div className="flex flex-wrap gap-2 text-[10px]">
-          <span className="rounded-md bg-indigo-50 border border-indigo-200 px-2.5 py-1 font-semibold text-indigo-900">
-            Labour / Service Charges: <span className="font-mono font-bold">{formatInr(labourTotal)}</span>
-          </span>
-          <span className="rounded-md bg-slate-100 border border-slate-200 px-2.5 py-1 font-semibold text-slate-800">
-            Spare Parts & Consumables: <span className="font-mono font-bold">{formatInr(spareTotal)}</span>
-          </span>
-        </div>
-
         {/* Line Items */}
         <div className="overflow-x-auto rounded-lg border border-slate-200">
           <table className="w-full border-collapse text-left text-[11px]">

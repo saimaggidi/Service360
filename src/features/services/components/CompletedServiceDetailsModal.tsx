@@ -122,6 +122,9 @@ interface RawCustomerSpareRecord {
   sellingPrice?: number;
   price?: number;
   gstRate?: number;
+  hsn?: string;
+  hsnCode?: string;
+  totalPrice?: number;
   totalAmount?: number;
   serviceRequestId?: string | null;
 }
@@ -178,7 +181,6 @@ export function CompletedServiceDetailsModal({
       activeInvoiceId
     );
 
-    const defaultGst = parseGstRate(branding.defaultGstRate, 18);
     const loadSparesPromise = activeCustomerId
       ? apiClient
           .get<RawCustomerSpareRecord[] | { data?: RawCustomerSpareRecord[] }>(
@@ -194,13 +196,19 @@ export function CompletedServiceDetailsModal({
                 return {
                   id: sp.customerSpareId || sp.id || `sp-${idx}`,
                   name: sp.partName || sp.sparePartName || sp.name || "Spare Part",
+                  hsn: sp.hsn ?? sp.hsnCode ?? undefined,
                   quantity: qty,
                   unitPrice: price,
                   gstRate:
                     sp.gstRate !== undefined && sp.gstRate !== null
                       ? Number(sp.gstRate)
-                      : defaultGst,
-                  lineTotal: sp.totalAmount !== undefined ? Number(sp.totalAmount) : price * qty,
+                      : 0,
+                  lineTotal:
+                    sp.totalPrice !== undefined && sp.totalPrice !== null
+                      ? Number(sp.totalPrice)
+                      : sp.totalAmount !== undefined
+                        ? Number(sp.totalAmount)
+                        : price * qty,
                 };
               });
           })
@@ -289,7 +297,7 @@ export function CompletedServiceDetailsModal({
         invoiceCategory: "Service Booking",
         sourceType: "service_booking",
         sourceId: serviceRequest.serviceRequestId,
-        subtotal: Math.max(0, breakdown.grandTotal - breakdown.taxAmount),
+        subtotal: breakdown.grandTotal + breakdown.discountAmount,
         taxAmount: breakdown.taxAmount,
         discountAmount: breakdown.discountAmount,
         grandTotal: breakdown.grandTotal,
@@ -363,23 +371,6 @@ export function CompletedServiceDetailsModal({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <div className="flex items-center gap-1 rounded-lg border bg-muted/40 p-0.5 text-[10px]">
-                  {serviceThemes.map((theme) => (
-                    <button
-                      key={theme.id}
-                      type="button"
-                      onClick={() => setSelectedTheme(theme.id)}
-                      className={cn(
-                        "px-2 py-1 rounded font-semibold cursor-pointer transition-colors",
-                        selectedTheme === theme.id
-                          ? "bg-primary text-primary-foreground font-bold"
-                          : "text-muted-foreground hover:text-foreground"
-                      )}
-                    >
-                      {theme.name}
-                    </button>
-                  ))}
-                </div>
                 <EntityAuditButton
                   entityType="service_invoice"
                   entityId={
@@ -652,9 +643,41 @@ export function CompletedServiceDetailsModal({
                         <td className="px-3.5 py-2 text-foreground">Completed as scheduled.</td>
                       </tr>
                     )}
+                    {serviceRequest.verificationNotes && (
+                      <tr className="hover:bg-muted/20 bg-primary/5">
+                        <td className="w-44 whitespace-nowrap px-3.5 py-2 font-semibold text-primary align-top">
+                          Verification Notes
+                        </td>
+                        <td className="px-3.5 py-2 text-foreground whitespace-pre-wrap">
+                          {serviceRequest.verificationNotes}
+                        </td>
+                      </tr>
+                    )}
                   </tbody>
                 </table>
               </div>
+
+              {Array.isArray(serviceRequest.additionalCharges) &&
+                serviceRequest.additionalCharges.length > 0 && (
+                  <div className="border-t">
+                    <div className="bg-muted/30 px-3.5 py-2 border-b text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                      Additional Charges
+                    </div>
+                    <div className="divide-y">
+                      {serviceRequest.additionalCharges.map((charge, idx) => (
+                        <div
+                          key={`${charge.label}-${idx}`}
+                          className="flex items-center justify-between px-3.5 py-2 text-xs"
+                        >
+                          <span className="font-medium text-foreground">{charge.label}</span>
+                          <span className="font-mono font-semibold text-foreground">
+                            {formatInr(Number(charge.amount) || 0)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
               <div className="border-t">
                 <div className="bg-muted/30 px-3.5 py-2 border-b text-[10px] font-bold uppercase tracking-wider text-muted-foreground">

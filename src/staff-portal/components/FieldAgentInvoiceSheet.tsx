@@ -16,9 +16,7 @@ import {
   InvoiceTemplateRenderer,
   buildStandaloneA4Html,
   detectPosReceiptFromDom,
-  getTemplatesForKind,
   mapServiceRequestToTemplateData,
-  parseGstRate,
   resolveInvoiceTemplateName,
   resolveTemplateForKind,
   type InvoiceTemplateName,
@@ -41,6 +39,7 @@ interface RawUsedPart {
   name?: string;
   quantity?: number;
   unitPrice?: number;
+  gstRate?: number | null;
   totalAmount?: number;
 }
 
@@ -53,7 +52,6 @@ export function FieldAgentInvoiceSheet({
   const previewContainerRef = useRef<HTMLDivElement | null>(null);
   const [previewScale, setPreviewScale] = useState(1);
   const [scaledHeight, setScaledHeight] = useState<number | null>(null);
-  const serviceThemes = useMemo(() => getTemplatesForKind("service_maintenance"), []);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -85,7 +83,6 @@ export function FieldAgentInvoiceSheet({
       .then((res) => {
         if (cancelled) return;
         const b = res.branding as CompanyBranding;
-        const defaultGst = parseGstRate(b?.defaultGstRate, 18);
         const mappedParts: ServiceReplacedSpare[] = (res.usedParts || []).map(
           (sp: RawUsedPart, idx: number) => {
             const qty = Math.max(1, Number(sp.quantity || 1));
@@ -95,7 +92,10 @@ export function FieldAgentInvoiceSheet({
               name: sp.partName || sp.name || "Spare Part",
               quantity: qty,
               unitPrice: price,
-              gstRate: defaultGst,
+              gstRate:
+                sp.gstRate !== undefined && sp.gstRate !== null
+                  ? Number(sp.gstRate)
+                  : 0,
               lineTotal: sp.totalAmount !== undefined ? Number(sp.totalAmount) : price * qty,
             };
           },
@@ -297,30 +297,6 @@ export function FieldAgentInvoiceSheet({
           <X className="h-4 w-4" />
         </button>
       </div>
-
-      {/* Template Selector */}
-      {serviceThemes.length > 1 && !loading && !error && (
-        <div className="bg-slate-50 border-b border-slate-200 px-4 py-2 flex items-center gap-2 overflow-x-auto shrink-0">
-          <span className="text-[11px] font-semibold text-slate-500 shrink-0">Style:</span>
-          {serviceThemes.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => {
-                setSelectedTheme(t.id);
-                setCachedShareUrl(null);
-              }}
-              className={`px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 border transition-colors ${
-                selectedTheme === t.id
-                  ? "bg-primary text-white border-primary"
-                  : "bg-white text-slate-700 border-slate-200"
-              }`}
-            >
-              {t.name}
-            </button>
-          ))}
-        </div>
-      )}
 
       {/* Invoice Preview Body */}
       <div className="flex-1 overflow-y-auto bg-slate-200/80 p-3 sm:p-5">

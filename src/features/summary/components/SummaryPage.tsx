@@ -52,11 +52,13 @@ const TAB_ICON_MAP: Record<SummaryTabKey, LucideIcon> = {
 
 const PERIOD_OPTIONS: Array<{ value: GstPeriodPreset; label: string }> = [
   { value: "all", label: "All Time" },
+  { value: "today", label: "Today" },
   { value: "this_month", label: "This Month" },
   { value: "last_month", label: "Last Month" },
   { value: "this_quarter", label: "This Quarter" },
   { value: "this_fy", label: "This FY (Apr–Mar)" },
   { value: "last_fy", label: "Last FY" },
+  { value: "custom", label: "Custom Date" },
 ];
 
 function getSummaryStatusTone(raw: string): StatusTone {
@@ -130,6 +132,10 @@ export function SummaryPage() {
     setActiveTab,
     preset,
     setPreset,
+    customFrom,
+    setCustomFrom,
+    customTo,
+    setCustomTo,
     search,
     setSearch,
     overview,
@@ -170,6 +176,26 @@ export function SummaryPage() {
               ))}
             </SelectContent>
           </Select>
+
+          {preset === "custom" && (
+            <div className="flex items-center gap-1.5">
+              <Input
+                type="date"
+                value={customFrom}
+                onChange={(e) => setCustomFrom(e.target.value)}
+                className="h-8 w-36 bg-background text-xs"
+                aria-label="From date"
+              />
+              <span className="text-xs text-muted-foreground">to</span>
+              <Input
+                type="date"
+                value={customTo}
+                onChange={(e) => setCustomTo(e.target.value)}
+                className="h-8 w-36 bg-background text-xs"
+                aria-label="To date"
+              />
+            </div>
+          )}
 
           <Button
             type="button"
@@ -307,7 +333,7 @@ export function SummaryPage() {
                 key={sec.id}
                 className={cn(
                   "overflow-hidden border-border/70",
-                  sec.columns.length >= 6 && "lg:col-span-2",
+                  sec.columns.length >= 6 && sec.id !== "guest-customers" && "lg:col-span-2",
                 )}
               >
                 <CardHeader className="flex flex-row items-center justify-between gap-2 border-b bg-muted/20 px-4 py-3">

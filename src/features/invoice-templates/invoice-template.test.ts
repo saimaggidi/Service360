@@ -345,6 +345,258 @@ describe("invoice-tax.utils & invoice-template.mappers", () => {
     assert.equal(mapped.items[1].description, "Field service & labor");
     assert.equal(mapped.notes, "Service Request #SR-10022");
   });
+
+  it("keeps declared labour exact (₹500) and never subtracts spare-part included GST from labour", () => {
+    const req: CustomerServiceRequest = {
+      serviceRequestId: "sr-500",
+      organizationId: "org-1",
+      requestNumber: "SR-10099",
+      customerId: "cust-1",
+      customerName: "Test Customer",
+      serviceCategory: "install",
+      serviceType: "Paid Service",
+      serviceLocation: "Hyderabad",
+      scheduledDate: "2026-12-28",
+      timeSlot: "Morning (09:00 - 12:00)",
+      priority: "Medium",
+      status: "Completed",
+      additionalCharges: [{ label: "Extra Pipe Fitting", amount: 300 }],
+      totalCharges: 1050,
+      customerPaidAmount: 1050,
+      customerBalanceDue: 0,
+      createdDate: 1796659757,
+      updatedDate: 1796659784,
+    };
+
+    const linkedInvoice: UnifiedInvoice = {
+      id: "inv-500",
+      invoiceNumber: "MB-10099",
+      customerId: "cust-1",
+      customerName: "Test Customer",
+      invoiceCategory: "Service Booking",
+      sourceType: "service_booking",
+      invoiceDate: 1796601600,
+      grandTotal: 1050,
+      subtotal: 1050,
+      taxAmount: 38.14,
+      amountPaid: 1050,
+      balanceDue: 0,
+      discountAmount: 0,
+      status: "Paid",
+    };
+
+    const mapped = mapServiceRequestToTemplateData(req, MOCK_BRANDING, linkedInvoice, [
+      { id: "sp-1", name: 'RO Sediment Filter 10"', quantity: 1, unitPrice: 250, gstRate: 18, lineTotal: 250 },
+    ]);
+
+    const spareItem = mapped.items.find((i) => i.itemType === "spare_part");
+    const extraItem = mapped.items.find((i) => i.name === "Extra Pipe Fitting");
+    const labourItem = mapped.items.find((i) => i.name === "install — Service & Labor Charges");
+
+    assert.ok(spareItem);
+    assert.equal(spareItem.taxableAmount, 211.86);
+    assert.equal(spareItem.taxAmount, 38.14);
+    assert.equal(spareItem.lineTotal, 250);
+
+    assert.ok(extraItem);
+    assert.equal(extraItem.unitPrice, 300);
+    assert.equal(extraItem.gstRate, 0);
+    assert.equal(extraItem.lineTotal, 300);
+
+    assert.ok(labourItem);
+    assert.equal(labourItem.unitPrice, 500);
+    assert.equal(labourItem.gstRate, 0);
+    assert.equal(labourItem.lineTotal, 500);
+
+    assert.equal(mapped.taxTotal, 38.14);
+    assert.equal(mapped.grandTotal, 1050);
+
+    // Also verify when an older invoice stored subtotal as (grandTotal - taxAmount) = 1011.86
+    const legacySubtotalInvoice: UnifiedInvoice = { ...linkedInvoice, subtotal: 1011.86 };
+    const mappedLegacy = mapServiceRequestToTemplateData(req, MOCK_BRANDING, legacySubtotalInvoice, [
+      { id: "sp-1", name: 'RO Sediment Filter 10"', quantity: 1, unitPrice: 250, gstRate: 18, lineTotal: 250 },
+    ]);
+    const legacyLabour = mappedLegacy.items.find((i) => i.name === "install — Service & Labor Charges");
+    assert.ok(legacyLabour);
+    assert.equal(legacyLabour.unitPrice, 500);
+    assert.equal(legacyLabour.lineTotal, 500);
+  });
+
+  it("handles AMC full-coverage (MB10026: ₹250 spare, ₹0 No Service) without inventing a labour row", () => {
+    const req: CustomerServiceRequest = {
+      serviceRequestId: "sr-amc-26",
+      organizationId: "org-1",
+      requestNumber: "SR-10026",
+      customerId: "cust-1",
+      customerName: "AMC Customer",
+      serviceCategory: "No Service",
+      serviceType: "AMC",
+      serviceLocation: "Hyderabad",
+      scheduledDate: "2026-12-28",
+      timeSlot: "Morning (09:00 - 12:00)",
+      priority: "Medium",
+      status: "Completed",
+      labourFee: 0,
+      discountAmount: 0,
+      taxAmount: 0,
+      taxMode: "included",
+      isFullCoverage: true,
+      coverageWaiverAmount: 250,
+      additionalCharges: [],
+      totalCharges: 0,
+      customerPaidAmount: 0,
+      customerBalanceDue: 0,
+      createdDate: 1796659757,
+      updatedDate: 1796659784,
+    };
+
+    const mapped = mapServiceRequestToTemplateData(req, MOCK_BRANDING, null, [
+      { id: "sp-1", name: 'RO Sediment Filter 10"', quantity: 1, unitPrice: 250, gstRate: 18, lineTotal: 250 },
+    ]);
+
+    assert.equal(mapped.items.length, 1);
+    assert.equal(mapped.items[0].name, 'RO Sediment Filter 10"');
+    assert.equal(mapped.items[0].lineTotal, 250);
+    assert.equal(mapped.discountTotal, 250);
+    assert.equal(mapped.taxTotal, 0);
+    assert.equal(mapped.grandTotal, 0);
+    assert.equal(mapped.balanceDue, 0);
+  });
+
+  it("preserves exact persisted labourFee (₹500) + spare (₹250) + extra (₹300) under AMC full coverage", () => {
+    const req: CustomerServiceRequest = {
+      serviceRequestId: "sr-amc-lab",
+      organizationId: "org-1",
+      requestNumber: "SR-10027",
+      customerId: "cust-1",
+      customerName: "AMC Customer",
+      serviceCategory: "install",
+      serviceType: "AMC",
+      serviceLocation: "Hyderabad",
+      scheduledDate: "2026-12-28",
+      timeSlot: "Morning (09:00 - 12:00)",
+      priority: "Medium",
+      status: "Completed",
+      labourFee: 500,
+      discountAmount: 0,
+      taxAmount: 0,
+      taxMode: "included",
+      isFullCoverage: true,
+      coverageWaiverAmount: 1050,
+      additionalCharges: [{ label: "Wall Stand", amount: 300 }],
+      totalCharges: 0,
+      customerPaidAmount: 0,
+      customerBalanceDue: 0,
+      createdDate: 1796659757,
+      updatedDate: 1796659784,
+    };
+
+    const mapped = mapServiceRequestToTemplateData(req, MOCK_BRANDING, null, [
+      { id: "sp-1", name: 'RO Sediment Filter 10"', quantity: 1, unitPrice: 250, gstRate: 0, lineTotal: 250 },
+    ]);
+
+    assert.equal(mapped.items.length, 3);
+    assert.equal(mapped.items[0].lineTotal, 250);
+    assert.equal(mapped.items[1].lineTotal, 300);
+    assert.equal(mapped.items[2].lineTotal, 500);
+    assert.equal(mapped.discountTotal, 1050);
+    assert.equal(mapped.grandTotal, 0);
+  });
+
+  it("displays real spare part GST even when legacy invoice.taxAmount is 0 and keeps labour at 0%", () => {
+    const req: CustomerServiceRequest = {
+      serviceRequestId: "srv-gst-legacy",
+      organizationId: "org-1",
+      requestNumber: "SR-10028",
+      customerId: "cust-1",
+      customerName: "GST Customer",
+      serviceCategory: "Repair",
+      serviceType: "Paid Service",
+      serviceLocation: "Hyderabad",
+      scheduledDate: "2026-12-28",
+      timeSlot: "Morning (09:00 - 12:00)",
+      priority: "Medium",
+      status: "Completed",
+      labourFee: 500,
+      discountAmount: 0,
+      taxAmount: 0,
+      taxMode: "included",
+      isFullCoverage: false,
+      totalCharges: 750,
+      customerPaidAmount: 750,
+      customerBalanceDue: 0,
+      createdDate: 1796659757,
+      updatedDate: 1796659784,
+    };
+    const legacyInvoice: UnifiedInvoice = {
+      id: "inv-gst-legacy",
+      invoiceNumber: "MB-10028",
+      customerId: "cust-1",
+      customerName: "GST Customer",
+      invoiceCategory: "Service Booking",
+      sourceType: "service_booking",
+      invoiceDate: 1796659757,
+      grandTotal: 750,
+      subtotal: 750,
+      taxAmount: 0,
+      amountPaid: 750,
+      balanceDue: 0,
+      discountAmount: 0,
+      status: "Paid",
+    };
+
+    const mapped = mapServiceRequestToTemplateData(req, MOCK_BRANDING, legacyInvoice, [
+      { id: "sp-gst", name: "RO Membrane", quantity: 1, unitPrice: 250, gstRate: 18, lineTotal: 250 },
+    ]);
+
+    assert.equal(mapped.items[0].gstRate, 18);
+    assert.equal(mapped.items[0].taxAmount, 38.14);
+    assert.equal(mapped.items[1].gstRate, 0);
+    assert.equal(mapped.items[1].lineTotal, 500);
+    assert.equal(mapped.taxTotal, 38.14);
+    assert.equal(mapped.cgstAmount, 19.07);
+    assert.equal(mapped.sgstAmount, 19.07);
+  });
+
+  it("keeps spare part GST rate visible on Option A full-coverage AMC while waiving total to ₹0", () => {
+    const req: CustomerServiceRequest = {
+      serviceRequestId: "srv-amc-gst",
+      organizationId: "org-1",
+      requestNumber: "SR-10029",
+      customerId: "cust-1",
+      customerName: "AMC GST Customer",
+      serviceCategory: "No Service",
+      serviceType: "AMC",
+      serviceLocation: "Hyderabad",
+      scheduledDate: "2026-12-28",
+      timeSlot: "Morning (09:00 - 12:00)",
+      priority: "Medium",
+      status: "Completed",
+      labourFee: 0,
+      discountAmount: 0,
+      taxAmount: 0,
+      taxMode: "excluded",
+      isFullCoverage: true,
+      coverageWaiverAmount: 295,
+      totalCharges: 0,
+      customerPaidAmount: 0,
+      customerBalanceDue: 0,
+      createdDate: 1796659757,
+      updatedDate: 1796659784,
+    };
+
+    const mapped = mapServiceRequestToTemplateData(req, MOCK_BRANDING, null, [
+      { id: "sp-amc-gst", name: "RO Filter", quantity: 1, unitPrice: 250, gstRate: 18, lineTotal: 250 },
+    ]);
+
+    assert.equal(mapped.items[0].gstRate, 18);
+    assert.equal(mapped.items[0].taxAmount, 45);
+    assert.equal(mapped.items[0].lineTotal, 295);
+    assert.equal(mapped.discountTotal, 295);
+    assert.equal(mapped.taxTotal, 0);
+    assert.equal(mapped.grandTotal, 0);
+    assert.equal(mapped.balanceDue, 0);
+  });
 });
 
 describe("invoice-html.utils & URL sanitization", () => {
