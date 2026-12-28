@@ -3526,11 +3526,14 @@ export function CustomerDetailPage() {
                                     <Badge variant="outline" className="text-[10px] capitalize px-1.5 py-0">
                                       {item.category.replace("_", " ")}
                                     </Badge>
-                                    {item.referenceId && (
-                                      <span className="text-[10px] font-mono bg-muted px-1.5 py-0.5 rounded text-muted-foreground">
-                                        {item.referenceId}
-                                      </span>
-                                    )}
+                                    {item.referenceId &&
+                                      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+                                        item.referenceId.trim(),
+                                      ) && (
+                                        <span className="text-[10px] font-mono bg-muted px-1.5 py-0.5 rounded text-muted-foreground">
+                                          {item.referenceId}
+                                        </span>
+                                      )}
                                   </div>
                                   <span className="text-xs text-muted-foreground">
                                     {item.createdDate ? formatDisplayDateTime(item.createdDate) : "—"}

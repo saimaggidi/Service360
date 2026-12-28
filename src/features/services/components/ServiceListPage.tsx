@@ -477,35 +477,7 @@ export function ServiceListPage() {
   };
 
   return (
-    <AppShell
-      title="Service List"
-      actions={
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-1.5"
-            onClick={handleExportPdf}
-            disabled={isExporting || isLoading}
-          >
-            {isExporting ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Download className="h-4 w-4" />
-            )}
-            {selectedIds.size > 0 ? `Export Selected PDF (${selectedIds.size})` : "Export PDF"}
-          </Button>
-          <Button
-            size="sm"
-            className="gap-1.5"
-            onClick={() => router.navigate({ to: "/services/new" })}
-          >
-            <Plus className="h-4 w-4" />
-            New Service
-          </Button>
-        </div>
-      }
-    >
+    <AppShell title="Service List">
       {/* KPI Strip */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <button
@@ -634,17 +606,33 @@ export function ServiceListPage() {
               </Button>
             )}
             {selectedIds.size > 0 && (
-              <div className="flex items-center gap-2 rounded-md border bg-primary/5 px-2.5 py-1 text-xs">
-                <span className="font-semibold text-primary">
-                  {selectedIds.size} selected
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setSelectedIds(new Set())}
-                  className="text-muted-foreground hover:text-foreground underline cursor-pointer"
+              <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 rounded-md border bg-primary/5 px-2.5 py-1 text-xs">
+                  <span className="font-semibold text-primary">
+                    {selectedIds.size} selected
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedIds(new Set())}
+                    className="text-muted-foreground hover:text-foreground underline cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5"
+                  onClick={handleExportPdf}
+                  disabled={isExporting || isLoading}
                 >
-                  Clear
-                </button>
+                  {isExporting ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Download className="h-4 w-4" />
+                  )}
+                  Export Selected PDF ({selectedIds.size})
+                </Button>
               </div>
             )}
           </div>
@@ -963,7 +951,6 @@ export function ServiceListPage() {
                       <div className="font-semibold text-foreground">{row.productName}</div>
                       <div className="mt-0.5 text-[11px] text-muted-foreground">
                         {row.productCategoryName || row.categoryName || "—"}
-                        {row.productType === "existing" ? " · Existing Product" : ""}
                       </div>
                     </td>
 

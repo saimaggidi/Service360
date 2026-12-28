@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
+import { formatDisplayDateTime } from "@/lib/date-utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { StaffPortalLayout } from "../components/StaffPortalLayout";
@@ -273,13 +274,18 @@ export function StaffPortalHomePage() {
                   <Card className="border-slate-200 hover:border-blue-300 transition-colors mb-2.5">
                     <CardContent className="p-3.5 space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                           <span className="text-xs font-extrabold text-[#1e3a5f]">
                             {sr.requestNumber}
                           </span>
                           <Badge variant="outline" className="text-[10px]">
                             {sr.serviceType}
                           </Badge>
+                          {sr.productCategoryName && (
+                            <span className="inline-flex items-center rounded-md border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700">
+                              {sr.productCategoryName}
+                            </span>
+                          )}
                         </div>
                         <Badge
                           className={
@@ -297,6 +303,11 @@ export function StaffPortalHomePage() {
                       <div className="text-xs text-slate-600 truncate">
                         {sr.productName || sr.serviceCategory} · {sr.scheduledDate} ({sr.timeSlot})
                       </div>
+                      {sr.createdDate ? (
+                        <div className="text-[11px] text-slate-500">
+                          Assigned: {formatDisplayDateTime(sr.createdDate)}
+                        </div>
+                      ) : null}
                     </CardContent>
                   </Card>
                 </Link>

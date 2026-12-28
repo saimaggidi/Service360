@@ -81,6 +81,7 @@ export interface StaffPortalDashboardDto {
       customerName: string;
       customerPhone: string | null;
       productName: string | null;
+      productCategoryName?: string | null;
       serviceCategory: string;
       serviceType: string;
       serviceLocation: string;
@@ -88,6 +89,7 @@ export interface StaffPortalDashboardDto {
       timeSlot: string;
       priority: string;
       status: string;
+      createdDate?: number | null;
     }>;
   } | null;
 }

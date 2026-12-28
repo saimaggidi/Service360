@@ -40,6 +40,7 @@ interface UsedPartRow {
   quantity: number;
   maxQty: number;
   unitPrice: number;
+  taxRate?: number;
 }
 
 export function FieldAgentCompleteServicePage() {
@@ -69,6 +70,10 @@ export function FieldAgentCompleteServicePage() {
   const [diagnosticFee, setDiagnosticFee] = useState("0");
   const [conveyanceFee, setConveyanceFee] = useState("0");
   const [discountAmount, setDiscountAmount] = useState("0");
+  const [selectedServiceCategory, setSelectedServiceCategory] = useState("");
+  const [additionalCharges, setAdditionalCharges] = useState<
+    Array<{ label: string; amount: number }>
+  >([]);
   const [taxMode, setTaxMode] = useState<"included" | "excluded">("included");
   const [isFullCoverage, setIsFullCoverage] = useState(false);
 
@@ -89,10 +94,35 @@ export function FieldAgentCompleteServicePage() {
       setLoading(true);
       const data = await staffPortalService.getServiceDetail(serviceId);
       setService(data);
+      if (data?.status === "Completed") {
+        setSubmittedResult({
+          billNumber: data.manualBillNumber || data.requestNumber,
+          total: Number(data.totalCharges ?? 0),
+          paid: Number(data.customerPaidAmount ?? 0),
+          due: Number(data.customerBalanceDue ?? 0),
+        });
+        return;
+      }
+      const createdCat = String(data?.serviceCategory || "").trim();
+      const matchedType = Array.isArray(data?.serviceTypes)
+        ? data.serviceTypes.find(
+            (st: { name: string; price: number }) =>
+              String(st.name || "").trim().toLowerCase() === createdCat.toLowerCase(),
+          )
+        : undefined;
+      setSelectedServiceCategory(matchedType?.name || createdCat);
+      setAdditionalCharges(
+        Array.isArray(data?.additionalCharges)
+          ? data.additionalCharges.map((c: { label?: string; amount?: number }) => ({
+              label: String(c.label || ""),
+              amount: Math.max(0, Number(c.amount) || 0),
+            }))
+          : [],
+      );
       const isCovered = data?.serviceType === "AMC" || data?.serviceType === "Warranty";
       setIsFullCoverage(isCovered);
       const defaultFee = Number(
-        data?.defaultLabourFee ?? (isCovered ? 0 : 350),
+        matchedType ? matchedType.price : (data?.defaultLabourFee ?? 0),
       );
       setLabourFee(String(Math.max(0, defaultFee)));
     } catch (err) {
@@ -121,12 +151,21 @@ export function FieldAgentCompleteServicePage() {
     [usedParts],
   );
 
+  const additionalChargesTotal = useMemo(
+    () =>
+      additionalCharges.reduce(
+        (sum, c) => sum + Math.max(0, Number(c.amount) || 0),
+        0,
+      ),
+    [additionalCharges],
+  );
+
   const feesTotal = useMemo(() => {
     const l = Math.max(0, Number(labourFee || 0));
     const d = Math.max(0, Number(diagnosticFee || 0));
     const c = Math.max(0, Number(conveyanceFee || 0));
-    return l + d + c;
-  }, [labourFee, diagnosticFee, conveyanceFee]);
+    return l + d + c + additionalChargesTotal;
+  }, [labourFee, diagnosticFee, conveyanceFee, additionalChargesTotal]);
 
   const grossSubtotal = partsTotal + feesTotal;
 
@@ -135,10 +174,30 @@ export function FieldAgentCompleteServicePage() {
     return Math.min(grossSubtotal, Math.max(0, Number(discountAmount || 0)));
   }, [grossSubtotal, discountAmount, isCoverageEligible, isFullCoverage]);
 
+  const partsTaxTotal = useMemo(() => {
+    if (isCoverageEligible && isFullCoverage) return 0;
+    return (
+      Math.round(
+        usedParts.reduce((sum, p) => {
+          const rate = Math.max(0, Number(p.taxRate ?? 0));
+          if (rate <= 0) return sum;
+          const line = p.quantity * p.unitPrice;
+          return (
+            sum +
+            (taxMode === "included"
+              ? line - line / (1 + rate / 100)
+              : line * (rate / 100))
+          );
+        }, 0) * 100,
+      ) / 100
+    );
+  }, [usedParts, taxMode, isCoverageEligible, isFullCoverage]);
+
   const netPayable = useMemo(() => {
     if (isCoverageEligible && isFullCoverage) return 0;
-    return Math.max(0, grossSubtotal - effectiveDiscount);
-  }, [grossSubtotal, effectiveDiscount, isCoverageEligible, isFullCoverage]);
+    const base = Math.max(0, grossSubtotal - effectiveDiscount);
+    return taxMode === "excluded" ? Math.round(base + partsTaxTotal) : Math.round(base);
+  }, [grossSubtotal, effectiveDiscount, taxMode, partsTaxTotal, isCoverageEligible, isFullCoverage]);
 
   const customerPaidAmount = useMemo(() => {
     if (netPayable <= 0 || paidAmountInput.trim() === "") return 0;
@@ -176,6 +235,7 @@ export function FieldAgentCompleteServicePage() {
             quantity: 1,
             maxQty,
             unitPrice: resolvedPrice,
+            taxRate: Math.max(0, Number(item.taxRate ?? 0)),
           },
         ];
       });
@@ -223,6 +283,13 @@ export function FieldAgentCompleteServicePage() {
           unitPrice: p.unitPrice,
           isCovered: isCoverageEligible && isFullCoverage,
         })),
+        serviceCategory: selectedServiceCategory.trim() || service.serviceCategory,
+        additionalCharges: additionalCharges
+          .map((c) => ({
+            label: c.label.trim(),
+            amount: Math.max(0, Number(c.amount) || 0),
+          }))
+          .filter((c) => c.label.length > 0),
         labourFee: Math.max(0, Number(labourFee || 0)),
         diagnosticFee: Math.max(0, Number(diagnosticFee || 0)),
         conveyanceFee: Math.max(0, Number(conveyanceFee || 0)),
@@ -553,24 +620,11 @@ export function FieldAgentCompleteServicePage() {
                             </div>
 
                             <div className="flex items-center justify-between gap-3">
-                              <div className="flex items-center gap-1.5">
-                                <span className="text-[11px] text-slate-500">Rate ₹</span>
-                                <Input
-                                  type="number"
-                                  min={0}
-                                  value={part.unitPrice}
-                                  onChange={(e) => {
-                                    const rate = Math.max(0, Number(e.target.value || 0));
-                                    setUsedParts((prev) =>
-                                      prev.map((p) =>
-                                        p.sparePartId === part.sparePartId
-                                          ? { ...p, unitPrice: rate }
-                                          : p,
-                                      ),
-                                    );
-                                  }}
-                                  className="h-8 w-20 bg-white text-xs font-semibold"
-                                />
+                              <div className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs">
+                                <span className="text-[11px] text-slate-500">Rate:</span>
+                                <span className="font-mono font-bold text-slate-900">
+                                  ₹{Number(part.unitPrice || 0).toLocaleString("en-IN")}
+                                </span>
                               </div>
 
                               <div className="flex items-center gap-1.5">
@@ -632,6 +686,56 @@ export function FieldAgentCompleteServicePage() {
                 {/* Fees & Discount */}
                 <Card className="border-slate-200">
                   <CardContent className="p-4 space-y-3">
+                    {Array.isArray(service?.serviceTypes) && service.serviceTypes.length > 0 && (() => {
+                      const matchedOpt = service.serviceTypes.find(
+                        (st: { name: string }) =>
+                          st.name.trim().toLowerCase() ===
+                          String(selectedServiceCategory || service.serviceCategory || "").trim().toLowerCase(),
+                      );
+                      return (
+                        <div>
+                          <div className="flex items-center justify-between gap-2">
+                            <Label className="text-[11px] text-slate-600">Service Category</Label>
+                            {service.serviceCategory && (
+                              <span className="text-[10px] font-medium text-indigo-600">
+                                Selected at service creation: <strong>{service.serviceCategory}</strong>
+                              </span>
+                            )}
+                          </div>
+                          <Select
+                            value={matchedOpt?.name || selectedServiceCategory || service.serviceCategory}
+                            onValueChange={(nextCat) => {
+                              setSelectedServiceCategory(nextCat);
+                              const matched = service.serviceTypes.find(
+                                (st: { name: string; price: number }) =>
+                                  st.name.trim().toLowerCase() === nextCat.trim().toLowerCase(),
+                              );
+                              if (matched && Number.isFinite(Number(matched.price))) {
+                                setLabourFee(String(Math.max(0, Number(matched.price) || 0)));
+                              }
+                            }}
+                          >
+                            <SelectTrigger className="mt-1 h-10">
+                              <SelectValue placeholder="Select Service Category" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {service.serviceCategory && !matchedOpt && (
+                                <SelectItem value={service.serviceCategory}>
+                                  {service.serviceCategory}
+                                </SelectItem>
+                              )}
+                              {service.serviceTypes.map(
+                                (st: { id: string; name: string; price: number }) => (
+                                  <SelectItem key={st.id} value={st.name}>
+                                    {st.name} — ₹{Number(st.price || 0).toLocaleString("en-IN")}
+                                  </SelectItem>
+                                ),
+                              )}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      );
+                    })()}
                     <div className="grid grid-cols-2 gap-3">
                       <div>
                         <Label className="text-[11px] text-slate-600">Labour Charge (₹)</Label>
@@ -640,26 +744,6 @@ export function FieldAgentCompleteServicePage() {
                           min={0}
                           value={labourFee}
                           onChange={(e) => setLabourFee(e.target.value)}
-                          className="mt-1 h-10"
-                        />
-                      </div>
-                      <div>
-                        <Label className="text-[11px] text-slate-600">Diagnostic Fee (₹)</Label>
-                        <Input
-                          type="number"
-                          min={0}
-                          value={diagnosticFee}
-                          onChange={(e) => setDiagnosticFee(e.target.value)}
-                          className="mt-1 h-10"
-                        />
-                      </div>
-                      <div>
-                        <Label className="text-[11px] text-slate-600">Conveyance Fee (₹)</Label>
-                        <Input
-                          type="number"
-                          min={0}
-                          value={conveyanceFee}
-                          onChange={(e) => setConveyanceFee(e.target.value)}
                           className="mt-1 h-10"
                         />
                       </div>
@@ -676,21 +760,82 @@ export function FieldAgentCompleteServicePage() {
                       </div>
                     </div>
 
-                    <div>
-                      <Label className="text-[11px] text-slate-600">Tax Mode</Label>
-                      <Select
-                        value={taxMode}
-                        onValueChange={(v) => setTaxMode(v as "included" | "excluded")}
-                      >
-                        <SelectTrigger className="mt-1 h-10">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="included">Tax Included in Rates</SelectItem>
-                          <SelectItem value="excluded">Tax Excluded</SelectItem>
-                        </SelectContent>
-                      </Select>
+                    {/* Dynamic Additional Charges */}
+                    <div className="pt-2 border-t border-slate-100 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <Label className="text-[11px] font-semibold text-slate-700">
+                          Additional Charges
+                        </Label>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() =>
+                            setAdditionalCharges((prev) => [...prev, { label: "", amount: 0 }])
+                          }
+                          className="h-7 gap-1 text-[11px]"
+                        >
+                          <Plus className="h-3 w-3" /> Add Additional Charge
+                        </Button>
+                      </div>
+                      {additionalCharges.length === 0 ? (
+                        <p className="text-[11px] text-slate-400 italic">
+                          No additional charges added.
+                        </p>
+                      ) : (
+                        <div className="space-y-2">
+                          {additionalCharges.map((charge, idx) => (
+                            <div key={idx} className="flex items-center gap-2">
+                              <Input
+                                placeholder="Extra item / reason"
+                                value={charge.label}
+                                onChange={(e) =>
+                                  setAdditionalCharges((prev) =>
+                                    prev.map((row, i) =>
+                                      i === idx ? { ...row, label: e.target.value } : row,
+                                    ),
+                                  )
+                                }
+                                className="h-9 text-xs flex-1"
+                              />
+                              <Input
+                                type="number"
+                                min={0}
+                                placeholder="₹"
+                                value={charge.amount}
+                                onChange={(e) =>
+                                  setAdditionalCharges((prev) =>
+                                    prev.map((row, i) =>
+                                      i === idx
+                                        ? {
+                                            ...row,
+                                            amount: Math.max(0, Number(e.target.value) || 0),
+                                          }
+                                        : row,
+                                    ),
+                                  )
+                                }
+                                className="h-9 text-xs w-24"
+                              />
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                onClick={() =>
+                                  setAdditionalCharges((prev) =>
+                                    prev.filter((_, i) => i !== idx),
+                                  )
+                                }
+                                className="h-9 w-9 text-rose-600 shrink-0"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
+
                   </CardContent>
                 </Card>
 
@@ -702,9 +847,17 @@ export function FieldAgentCompleteServicePage() {
                       <span>₹{partsTotal.toLocaleString("en-IN")}</span>
                     </div>
                     <div className="flex justify-between text-slate-600">
-                      <span>Service & Other Fees</span>
-                      <span>₹{feesTotal.toLocaleString("en-IN")}</span>
+                      <span>Labour / Service Fee</span>
+                      <span>
+                        ₹{Math.max(0, feesTotal - additionalChargesTotal).toLocaleString("en-IN")}
+                      </span>
                     </div>
+                    {additionalChargesTotal > 0 && (
+                      <div className="flex justify-between text-slate-600">
+                        <span>Additional Charges</span>
+                        <span>₹{additionalChargesTotal.toLocaleString("en-IN")}</span>
+                      </div>
+                    )}
                     {effectiveDiscount > 0 && (
                       <div className="flex justify-between text-emerald-700">
                         <span>Special Discount</span>

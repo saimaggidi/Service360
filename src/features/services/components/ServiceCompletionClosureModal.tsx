@@ -103,6 +103,10 @@ export function ServiceCompletionClosureModal({
   const [diagnosticFee, setDiagnosticFee] = useState<number>(0);
   const [conveyanceFee, setConveyanceFee] = useState<number>(0);
   const [discountAmount, setDiscountAmount] = useState<number>(0);
+  const [selectedServiceCategory, setSelectedServiceCategory] = useState<string>("");
+  const [fetchedProductCategory, setFetchedProductCategory] = useState<string | null>(null);
+  const [serviceCategories, setServiceCategories] = useState<Array<{ name: string; price: number }>>([]);
+  const [additionalCharges, setAdditionalCharges] = useState<Array<{ label: string; amount: number }>>([]);
 
   // Step 3: Invoice & Customer Payment
   const [billType, setBillType] = useState<"manual" | "system">("system");
@@ -209,6 +213,58 @@ export function ServiceCompletionClosureModal({
       setDiagnosticFee(0);
       setConveyanceFee(0);
       setDiscountAmount(0);
+      setSelectedServiceCategory(serviceRequest.serviceCategory || "");
+      const initialRemarkCat = String(serviceRequest.complaintRemarks || "").match(
+        /Product Category:\s*([^\n\r|]+)/i
+      )?.[1]?.trim() || null;
+      const initialCat = serviceRequest.productCategoryName || initialRemarkCat || null;
+      setFetchedProductCategory(initialCat);
+      if (!initialCat && serviceRequest.serviceRequestId) {
+        customerServiceRequestService
+          .getById(serviceRequest.serviceRequestId)
+          .then((full) => {
+            const fullRemarkCat = String(full?.complaintRemarks || "").match(
+              /Product Category:\s*([^\n\r|]+)/i
+            )?.[1]?.trim() || null;
+            const resolved = full?.productCategoryName || fullRemarkCat || null;
+            if (resolved) {
+              setFetchedProductCategory(resolved);
+            } else if (serviceRequest.customerId && serviceRequest.customerProductId) {
+              customerProductService
+                .getSummaryByCustomer(serviceRequest.customerId)
+                .then((items) => {
+                  const matched = items.find((i) => i.id === serviceRequest.customerProductId);
+                  if (matched?.productCategoryName) {
+                    setFetchedProductCategory(matched.productCategoryName);
+                  }
+                })
+                .catch(() => {});
+            }
+          })
+          .catch(() => {});
+      }
+      setAdditionalCharges(
+        Array.isArray(serviceRequest.additionalCharges)
+          ? serviceRequest.additionalCharges.map((c) => ({
+              label: String(c.label || ""),
+              amount: Math.max(0, Number(c.amount) || 0),
+            }))
+          : []
+      );
+      mastersService
+        .getOptions("service-types")
+        .then((opts) => {
+          const rows = Array.isArray(opts) ? opts : [];
+          setServiceCategories(
+            rows
+              .filter((r) => r.isActive !== false && String(r.name || "").trim() !== "")
+              .map((r) => ({
+                name: String(r.name).trim(),
+                price: Number((r as { price?: number | string }).price ?? 0),
+              }))
+          );
+        })
+        .catch(() => setServiceCategories([]));
       setCustomerPaymentMode(
         isEditMode && serviceRequest.paymentMode
           ? (serviceRequest.paymentMode as
@@ -291,23 +347,41 @@ export function ServiceCompletionClosureModal({
                   unitPrice,
                   availableStock: qty,
                   isCovered: unitPrice === 0,
+                  taxRate: Number((sp as { gstRate?: number | null }).gstRate ?? 0),
                 };
               });
 
             setUsedParts(closureSpares);
-            const partsTotal = closureSpares.reduce(
-              (sum, p) => sum + (p.isCovered ? 0 : p.installedQty * p.unitPrice),
-              0
-            );
-            const savedDiscount = Number(linkedInv?.discountAmount ?? 0);
-            const savedTotal = Number(linkedInv?.grandTotal ?? serviceRequest.totalCharges ?? 0);
-            setDiscountAmount(savedDiscount);
-            if (savedTotal === 0 && isAmcOrWarrantyType) {
-              setIsFullCoverage(true);
-              setLabourFee(0);
+            const hasPersistedBilling =
+              serviceRequest.labourFee !== undefined && serviceRequest.labourFee !== null;
+            if (hasPersistedBilling) {
+              setIsFullCoverage(Boolean(serviceRequest.isFullCoverage));
+              setTaxMode(serviceRequest.taxMode === "excluded" ? "excluded" : "included");
+              setDiscountAmount(Number(serviceRequest.discountAmount ?? linkedInv?.discountAmount ?? 0));
+              setLabourFee(Math.max(0, Number(serviceRequest.labourFee ?? 0)));
             } else {
-              setIsFullCoverage(false);
-              setLabourFee(Math.max(0, savedTotal + savedDiscount - partsTotal));
+              const partsTotal = closureSpares.reduce(
+                (sum, p) => sum + (p.isCovered ? 0 : p.installedQty * p.unitPrice),
+                0
+              );
+              const savedAdditionalTotal = Array.isArray(serviceRequest.additionalCharges)
+                ? serviceRequest.additionalCharges.reduce(
+                    (sum, c) => sum + Math.max(0, Number(c.amount) || 0),
+                    0
+                  )
+                : 0;
+              const savedDiscount = Number(linkedInv?.discountAmount ?? 0);
+              const savedTotal = Number(linkedInv?.grandTotal ?? serviceRequest.totalCharges ?? 0);
+              setDiscountAmount(savedDiscount);
+              if (savedTotal === 0 && isAmcOrWarrantyType) {
+                setIsFullCoverage(true);
+                setLabourFee(0);
+              } else {
+                setIsFullCoverage(false);
+                setLabourFee(
+                  Math.max(0, savedTotal + savedDiscount - partsTotal - savedAdditionalTotal)
+                );
+              }
             }
           })
           .finally(() => {
@@ -377,7 +451,7 @@ export function ServiceCompletionClosureModal({
             if (!isEditMode) {
               setIsFullCoverage(hasCoverage);
               setPartIsCovered(hasCoverage);
-              setLabourFee(hasCoverage ? 0 : defaultServiceFee);
+              setLabourFee(defaultServiceFee);
             }
           })
           .catch((err) => {
@@ -416,7 +490,7 @@ export function ServiceCompletionClosureModal({
               const configuredPrice = matched
                 ? Math.max(0, Number((matched as { price?: number | string }).price ?? 0))
                 : 0;
-              setLabourFee(isAmcOrWarrantyType ? 0 : configuredPrice);
+              setLabourFee(configuredPrice);
             })
             .catch(() => {});
         }
@@ -611,6 +685,7 @@ export function ServiceCompletionClosureModal({
   const billingSummary = useMemo(() => {
     return calculateClosureTotals({
       usedParts,
+      additionalCharges,
       labourFee,
       diagnosticFee,
       conveyanceFee,
@@ -618,7 +693,7 @@ export function ServiceCompletionClosureModal({
       isFullCoverage,
       taxMode,
     });
-  }, [usedParts, labourFee, diagnosticFee, conveyanceFee, discountAmount, isFullCoverage, taxMode]);
+  }, [usedParts, additionalCharges, labourFee, diagnosticFee, conveyanceFee, discountAmount, isFullCoverage, taxMode]);
 
   // Synchronize payment amounts when grand total or full coverage changes
   useEffect(() => {
@@ -944,7 +1019,14 @@ export function ServiceCompletionClosureModal({
           unitPrice: p.unitPrice,
           isCovered: p.isCovered,
         })),
-        labourFee: isFullCoverage ? 0 : labourFee,
+        serviceCategory: selectedServiceCategory.trim() || serviceRequest.serviceCategory,
+        additionalCharges: additionalCharges
+          .map((c) => ({
+            label: c.label.trim(),
+            amount: Math.max(0, Number(c.amount) || 0),
+          }))
+          .filter((c) => c.label.length > 0),
+        labourFee: Math.max(0, Number(labourFee) || 0),
         diagnosticFee: isFullCoverage ? 0 : diagnosticFee,
         conveyanceFee: isFullCoverage ? 0 : conveyanceFee,
         discountAmount: isFullCoverage ? 0 : discountAmount,
@@ -1019,9 +1101,24 @@ export function ServiceCompletionClosureModal({
                   {serviceRequest.requestNumber}
                 </span>
                 <StatusBadge tone="primary">{serviceRequest.serviceType}</StatusBadge>
-                <Badge variant="outline" className="text-xs font-semibold">
-                  {serviceRequest.serviceCategory}
-                </Badge>
+                {(() => {
+                  const remarkMatch = String(serviceRequest.complaintRemarks || "").match(
+                    /Product Category:\s*([^\n\r|]+)/i
+                  );
+                  const productCat =
+                    fetchedProductCategory ||
+                    serviceRequest.productCategoryName ||
+                    remarkMatch?.[1]?.trim() ||
+                    "Uncategorized";
+                  return (
+                    <Badge
+                      variant="outline"
+                      className="text-xs font-semibold border-primary/40 bg-primary/5 text-primary"
+                    >
+                      {productCat}
+                    </Badge>
+                  );
+                })()}
               </div>
               <DialogTitle className="text-base font-bold text-foreground mt-1">
                 {isEditMode
@@ -1131,6 +1228,29 @@ export function ServiceCompletionClosureModal({
               onAddPart={handleAddPart}
               onRemovePart={handleRemovePart}
               hasActiveAmcOrWarranty={hasActiveAmcOrWarranty}
+              serviceCategory={selectedServiceCategory || serviceRequest.serviceCategory}
+              onServiceCategoryChange={(nextCat) => {
+                setSelectedServiceCategory(nextCat);
+                const matched = serviceCategories.find(
+                  (c) => c.name.trim().toLowerCase() === nextCat.trim().toLowerCase()
+                );
+                if (matched && Number.isFinite(matched.price)) {
+                  setLabourFee(Math.max(0, Number(matched.price) || 0));
+                }
+              }}
+              serviceCategories={serviceCategories}
+              additionalCharges={additionalCharges}
+              onAddAdditionalCharge={() =>
+                setAdditionalCharges((prev) => [...prev, { label: "", amount: 0 }])
+              }
+              onUpdateAdditionalCharge={(idx, patch) =>
+                setAdditionalCharges((prev) =>
+                  prev.map((row, i) => (i === idx ? { ...row, ...patch } : row))
+                )
+              }
+              onRemoveAdditionalCharge={(idx) =>
+                setAdditionalCharges((prev) => prev.filter((_, i) => i !== idx))
+              }
               labourFee={labourFee}
               setLabourFee={setLabourFee}
               diagnosticFee={diagnosticFee}

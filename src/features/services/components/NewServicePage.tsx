@@ -119,6 +119,7 @@ export function NewServicePage() {
     Record<string, CustomerServiceRequest>
   >({});
   const [serviceCategories, setServiceCategories] = useState<Array<{ name: string; price: number }>>([]);
+  const [productCategories, setProductCategories] = useState<Array<{ id: string; name: string }>>([]);
   const [techniciansList, setTechniciansList] = useState<StaffOption[]>([]);
 
   const [isLoadingCustomerAssets, setIsLoadingCustomerAssets] = useState<boolean>(false);
@@ -130,6 +131,7 @@ export function NewServicePage() {
   // ─────────────────────────────────────────────────────────────
   const [selectedProductId, setSelectedProductId] = useState<string>("");
   const [customEquipmentName, setCustomEquipmentName] = useState<string>("");
+  const [selectedProductCategoryId, setSelectedProductCategoryId] = useState<string>("");
   const [serviceCategory, setServiceCategory] = useState<string>("");
   const [serviceType, setServiceType] = useState<ServiceRequestType>("Paid Service");
   const [availableCoverageTypes, setAvailableCoverageTypes] = useState<ServiceRequestType[]>([
@@ -367,9 +369,10 @@ export function NewServicePage() {
     async function loadMasterData() {
       setIsLoadingMasterData(true);
       try {
-        const [loadedPricing, loadedStaff] = await Promise.allSettled([
+        const [loadedPricing, loadedStaff, loadedProductCategories] = await Promise.allSettled([
           mastersService.getOptions("service-types"),
           staffService.getFieldAgents(),
+          mastersService.getOptions("product-categories"),
         ]);
 
         if (!isMounted) return;
@@ -387,6 +390,18 @@ export function NewServicePage() {
         }
         setServiceCategories(categories);
         setServiceCategory(categories[0]?.name ?? "");
+
+        // 1b. Process Product Categories for manual / new-person equipment entry
+        if (loadedProductCategories.status === "fulfilled") {
+          const rows = Array.isArray(loadedProductCategories.value)
+            ? loadedProductCategories.value
+            : [];
+          setProductCategories(
+            rows
+              .filter((r) => r.isActive !== false && r.id && String(r.name || "").trim() !== "")
+              .map((r) => ({ id: String(r.id), name: String(r.name).trim() })),
+          );
+        }
 
         // 2. Process Staff Fleet (Field Agents only via /api/staff/options)
         const staffMembers =
@@ -675,11 +690,17 @@ export function NewServicePage() {
           setIsSubmitting(false);
           return;
         }
+        if (!selectedProductCategoryId) {
+          toast.error("Product Category is required. Please select a product category.");
+          setIsSubmitting(false);
+          return;
+        }
         try {
           const newProduct = await customerProductService.create({
             customerId: targetCustomerId,
             productName: customEquipmentName.trim(),
             productType: "existing",
+            categoryId: selectedProductCategoryId,
           });
           targetProductId = newProduct.id;
         } catch (prodErr: unknown) {
@@ -698,6 +719,12 @@ export function NewServicePage() {
 
       if (!serviceCategory.trim()) {
         toast.error("Please select a Service Category from Inventory → Service & Pricing.");
+        setIsSubmitting(false);
+        return;
+      }
+
+      if (!selectedTech) {
+        toast.error("Please assign a field technician.");
         setIsSubmitting(false);
         return;
       }
@@ -1040,10 +1067,42 @@ export function NewServicePage() {
                       )}
                     </div>
 
-                    {/* Highlighted Product Category (read-only from selected product) */}
+                    {/* Highlighted Product Category (read-only from selected product, or mandatory dropdown for new/manual equipment) */}
                     {(() => {
                       const selProd = products.find((p) => p.id === selectedProductId) || products[0];
-                      if (!selProd) return null;
+                      if (!selProd) {
+                        return (
+                          <div>
+                            <label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
+                              Product Category <span className="text-destructive font-bold">*</span>
+                            </label>
+                            <Select
+                              value={selectedProductCategoryId}
+                              onValueChange={setSelectedProductCategoryId}
+                              disabled={isLoadingMasterData || productCategories.length === 0}
+                            >
+                              <SelectTrigger className="h-10 text-sm bg-background border-primary/40">
+                                <SelectValue
+                                  placeholder={
+                                    isLoadingMasterData
+                                      ? "Loading categories..."
+                                      : productCategories.length === 0
+                                        ? "No product categories found"
+                                        : "Select Product Category"
+                                  }
+                                />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {productCategories.map((cat) => (
+                                  <SelectItem key={cat.id} value={cat.id}>
+                                    {cat.name}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        );
+                      }
                       return (
                         <div>
                           <label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
@@ -1053,6 +1112,8 @@ export function NewServicePage() {
                             readOnly
                             value={
                               (selProd as { categoryName?: string | null }).categoryName ||
+                              (selProd as { productCategoryName?: string | null }).productCategoryName ||
+                              productCategories.find((c) => c.id === selProd.categoryId)?.name ||
                               "Uncategorized"
                             }
                             className="h-10 text-sm font-semibold border-primary/40 bg-primary/5 text-primary focus-visible:ring-0 cursor-default"
@@ -1267,11 +1328,11 @@ export function NewServicePage() {
                   {/* Select Technician */}
                   <div>
                     <label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
-                      Assign Field Technician <span className="text-muted-foreground text-[11px] font-normal">(Optional)</span>
+                      Assign Field Technician <span className="text-destructive font-bold">*</span>
                     </label>
                     <Select
-                      value={selectedTechId || "unassigned"}
-                      onValueChange={(val) => setSelectedTechId(val === "unassigned" ? "" : val)}
+                      value={selectedTechId || undefined}
+                      onValueChange={(val) => setSelectedTechId(val)}
                       disabled={isLoadingMasterData}
                     >
                       <SelectTrigger className="h-10 text-sm bg-background">
@@ -1282,7 +1343,6 @@ export function NewServicePage() {
                         />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="unassigned">-- Unassigned / Assign Later --</SelectItem>
                         {activeTechnicians.map((tech) => (
                           <SelectItem key={tech.id} value={tech.id}>
                             {tech.name} ({tech.role?.name || tech.staffType})
