@@ -1454,6 +1454,7 @@ function MasterViewSheet({
 }) {
   const [auditLogs, setAuditLogs] = useState<MasterAuditRecord[]>([]);
   const [auditLoading, setAuditLoading] = useState(false);
+  const { taxes: taxOptions } = useMasterOptions(["taxes"]);
 
   const fetchAuditLogs = useCallback(async () => {
     if (!row?.id || !getAuditHistory || master.kind === "tax") {
@@ -1526,7 +1527,7 @@ function MasterViewSheet({
             </TabsList>
 
             <TabsContent value="details" className="mt-4 space-y-4">
-              <DetailGrid rows={buildDetailRows(master, row)} />
+              <DetailGrid rows={buildDetailRows(master, row, taxOptions)} />
             </TabsContent>
 
             {master.kind !== "tax" && (
@@ -1636,7 +1637,11 @@ function DetailGrid({ rows }: { rows: Array<[string, any]> }) {
   );
 }
 
-function buildDetailRows(master: MasterDef, r: MasterRow): Array<[string, any]> {
+function buildDetailRows(
+  master: MasterDef,
+  r: MasterRow,
+  taxOptions: Array<{ id: string; name: string; rate?: number }> = [],
+): Array<[string, any]> {
   const getSpecificRows = (): Array<[string, any]> => {
     if (master.key === "location") {
       const rawAreas = r.meta?.mainAreas || (typeof r.description === "string" ? r.description.split(/\s*[\+,]\s*/).filter(Boolean) : []);
@@ -1686,21 +1691,23 @@ function buildDetailRows(master: MasterDef, r: MasterRow): Array<[string, any]> 
           ["MRP", m.mrp !== undefined ? `₹${Number(m.mrp).toLocaleString("en-IN")}` : "—"],
           ["Sell Price", m.sellPrice !== undefined ? `₹${Number(m.sellPrice).toLocaleString("en-IN")}` : "—"],
         ];
-      case "productCategory":
+      case "productCategory": {
+        const matchedTax = m.taxId
+          ? taxOptions.find((t) => t.id === m.taxId)
+          : undefined;
+        const gstLabel = m.taxName
+          ? m.taxName
+          : m.taxRate !== undefined && m.taxRate !== null
+            ? `GST ${m.taxRate}%`
+            : matchedTax
+              ? matchedTax.name
+              : "—";
         return [
           ...base.filter(([k]) => k !== "Display Order"),
           ["HSN", m.hsn || "—"],
-          [
-            "Default GST",
-            m.taxName
-              ? m.taxName
-              : m.taxRate !== undefined && m.taxRate !== null
-                ? `GST ${m.taxRate}%`
-                : m.taxId
-                  ? "Configured"
-                  : "—",
-          ],
+          ["Default GST", gstLabel],
         ];
+      }
       case "tax":
         return [
           ...base,
