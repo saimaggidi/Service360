@@ -104,6 +104,8 @@ import { PaymentsDayWiseLedgerTab } from "./payments/PaymentsDayWiseLedgerTab";
 import {
   CHANNEL_COLOR_MAP,
   getCategoryTone,
+  getCoverageBadgeClass,
+  getCoverageBadgeLabel,
   getSourceLabel,
   getTxStatusTone,
 } from "./payments/payment-badge-meta";
@@ -697,7 +699,7 @@ export function PaymentsPage() {
             }
             hint={
               overview
-                ? `Products ${formatInrAmount(overview.productCollectedAmount)} · Services ${formatInrAmount(overview.serviceCollectedAmount)}`
+                ? `Products ${formatInrAmount(overview.productCollectedAmount)} · Services ${formatInrAmount(overview.serviceCollectedAmount)}${(overview.totalCoveredValueGiven ?? 0) > 0 ? ` · AMC/Warranty Covered ${formatInrAmount(overview.totalCoveredValueGiven ?? 0)}` : ""}`
                 : "Loading period sales..."
             }
             icon={Receipt}
@@ -1343,14 +1345,40 @@ export function PaymentsPage() {
                                 )}
                               </td>
                               <td className="px-3 py-2.5">
-                                <StatusBadge tone={getCategoryTone(tx.category)}>
-                                  {tx.category}
-                                </StatusBadge>
+                                <div className="flex flex-wrap items-center gap-1">
+                                  <StatusBadge tone={getCategoryTone(tx.category)}>
+                                    {tx.category}
+                                  </StatusBadge>
+                                  {getCoverageBadgeLabel(tx.coverageType) && (
+                                    <span
+                                      className={cn(
+                                        "inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10px] font-bold leading-none whitespace-nowrap",
+                                        getCoverageBadgeClass(tx.coverageType),
+                                      )}
+                                    >
+                                      {getCoverageBadgeLabel(tx.coverageType)}
+                                    </span>
+                                  )}
+                                </div>
                               </td>
                               <td className="px-3 py-2.5 text-right font-mono text-xs font-semibold text-foreground whitespace-nowrap">
-                                {tx.documentTotal !== undefined && tx.documentTotal !== null
-                                  ? formatInrAmount(tx.documentTotal)
-                                  : formatInrAmount(tx.amount)}
+                                <div>
+                                  {tx.documentTotal !== undefined && tx.documentTotal !== null
+                                    ? formatInrAmount(tx.documentTotal)
+                                    : formatInrAmount(tx.amount)}
+                                </div>
+                                {tx.coverageType && (tx.coverageWaiverAmount ?? 0) > 0 && (
+                                  <div
+                                    className={cn(
+                                      "text-[10px] font-medium",
+                                      tx.coverageType === "AMC"
+                                        ? "text-indigo-600 dark:text-indigo-400"
+                                        : "text-emerald-600 dark:text-emerald-400",
+                                    )}
+                                  >
+                                    Covered: {formatInrAmount(tx.coverageWaiverAmount ?? 0)}
+                                  </div>
+                                )}
                               </td>
                               <td className="px-3 py-2.5 text-right whitespace-nowrap">
                                 <span

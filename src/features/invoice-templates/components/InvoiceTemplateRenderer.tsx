@@ -10,6 +10,44 @@ import type {
   PosReceiptWidth,
 } from "../invoice-template.types";
 
+function CoverageDeclarationBanner({ data }: { data: InvoiceTemplateData }) {
+  if (!data.coverageLabel) return null;
+  const isAmc = data.coverageLabel === "AMC Covered";
+  const waived = Number(data.coverageWaiverAmount ?? 0);
+  return (
+    <div
+      className={cn(
+        "flex flex-wrap items-center justify-between gap-2 rounded-t-md border border-b-0 px-4 py-2 text-[11px] print:rounded-none",
+        isAmc
+          ? "border-indigo-200 bg-indigo-50 text-indigo-900"
+          : "border-emerald-200 bg-emerald-50 text-emerald-900",
+      )}
+    >
+      <div className="flex items-center gap-2 font-bold">
+        <span
+          className={cn(
+            "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide",
+            isAmc
+              ? "border-indigo-300 bg-indigo-100 text-indigo-800"
+              : "border-emerald-300 bg-emerald-100 text-emerald-800",
+          )}
+        >
+          <ShieldCheck className="h-3 w-3" />
+          {data.coverageLabel}
+        </span>
+        <span>
+          Zero-billing service covered under {isAmc ? "active AMC plan" : "product warranty"}
+        </span>
+      </div>
+      {waived > 0 && (
+        <span className="font-mono font-bold">
+          Covered Value: {formatInr(waived)}
+        </span>
+      )}
+    </div>
+  );
+}
+
 function TaxBreakdownRows({
   data,
   rowClassName = "flex justify-between",
@@ -19,16 +57,36 @@ function TaxBreakdownRows({
   rowClassName?: string;
   valueClassName?: string;
 }) {
+  const waived = Number(data.coverageWaiverAmount ?? 0);
+  const coverageRow =
+    data.coverageLabel && waived > 0 ? (
+      <div
+        className={cn(
+          rowClassName,
+          data.coverageLabel === "AMC Covered"
+            ? "font-semibold text-indigo-700"
+            : "font-semibold text-emerald-700",
+        )}
+      >
+        <span>{data.coverageLabel}</span>
+        <span className={valueClassName}>-{formatInr(waived)}</span>
+      </div>
+    ) : null;
+
   if (data.isInterState) {
     return (
-      <div className={rowClassName}>
-        <span>IGST</span>
-        <span className={valueClassName}>{formatInr(data.igstAmount || data.taxTotal)}</span>
-      </div>
+      <>
+        {coverageRow}
+        <div className={rowClassName}>
+          <span>IGST</span>
+          <span className={valueClassName}>{formatInr(data.igstAmount || data.taxTotal)}</span>
+        </div>
+      </>
     );
   }
   return (
     <>
+      {coverageRow}
       <div className={rowClassName}>
         <span>CGST</span>
         <span className={valueClassName}>{formatInr(data.cgstAmount)}</span>
@@ -1434,7 +1492,8 @@ export function InvoiceTemplateRenderer({
 
   if (!compact) {
     return (
-      <div className={cn("w-full mx-auto", isPos ? "flex justify-center" : "max-w-[794px]")}>
+      <div className={cn("w-full mx-auto", isPos ? "flex flex-col items-center" : "max-w-[794px]")}>
+        <CoverageDeclarationBanner data={data} />
         {content}
       </div>
     );

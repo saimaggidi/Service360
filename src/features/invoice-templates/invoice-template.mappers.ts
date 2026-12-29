@@ -608,16 +608,31 @@ export function mapServiceRequestToTemplateData(
     : splitIntraStateTax(taxTotal);
   const igstAmount = isInterState ? taxTotal : 0;
 
-  const paymentStatus = breakdown.isWarrantyNonBillable
-    ? `Covered (${req.serviceType})`
-    : resolvePaymentStatus(
-        isPersistedFullCoverage ? breakdown.grandTotal : breakdown.paidAmount,
-        isPersistedFullCoverage ? 0 : breakdown.balanceDue
-      );
+  const isAmcCoverage =
+    req.serviceType === "AMC" ||
+    (req.serviceCategory || "").toLowerCase().includes("amc");
+  const isWarrantyCoverage =
+    req.serviceType === "Warranty" ||
+    (req.serviceCategory || "").toLowerCase().includes("warranty");
+  const coverageLabel: "AMC Covered" | "Warranty Covered" | null =
+    isPersistedFullCoverage || breakdown.isWarrantyNonBillable
+      ? isAmcCoverage
+        ? "AMC Covered"
+        : isWarrantyCoverage
+          ? "Warranty Covered"
+          : "Warranty Covered"
+      : null;
+
+  const paymentStatus = coverageLabel
+    ? coverageLabel
+    : resolvePaymentStatus(breakdown.paidAmount, breakdown.balanceDue);
 
   const grossItemsTotal = items.reduce((s, i) => s + i.lineTotal, 0);
-  const effectiveDiscountTotal = isPersistedFullCoverage
+  const coverageWaiverAmount = isPersistedFullCoverage
     ? Math.max(0, Number(req.coverageWaiverAmount ?? grossItemsTotal))
+    : 0;
+  const effectiveDiscountTotal = isPersistedFullCoverage
+    ? 0
     : breakdown.discountAmount;
   const effectiveGrandTotal = isPersistedFullCoverage ? 0 : breakdown.grandTotal;
   const effectiveTaxTotal = isPersistedFullCoverage ? 0 : taxTotal;
@@ -659,6 +674,8 @@ export function mapServiceRequestToTemplateData(
     items,
     subtotal: taxableAmount + (isPersistedFullCoverage ? 0 : breakdown.discountAmount),
     discountTotal: effectiveDiscountTotal,
+    coverageLabel,
+    coverageWaiverAmount,
     taxableAmount: isPersistedFullCoverage ? 0 : taxableAmount,
     cgstAmount: effectiveCgst,
     sgstAmount: effectiveSgst,

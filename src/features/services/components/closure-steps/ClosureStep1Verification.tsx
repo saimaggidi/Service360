@@ -62,6 +62,14 @@ export function ClosureStep1Verification({
   onAddCompletedPhotos,
   onRemoveCompletedPhoto,
 }: ClosureStep1VerificationProps) {
+  const selectedProduct = registeredProducts.find((p) => p.id === selectedProductId);
+  const expectedSerialNumber = (
+    serviceRequest.serialNumber ||
+    selectedProduct?.serialNumber ||
+    ""
+  ).trim();
+  const hasSerialNumber = expectedSerialNumber.length > 0;
+
   return (
     <div className="space-y-5 animate-in fade-in duration-200">
       {/* Customer & Asset Overview */}
@@ -223,48 +231,48 @@ export function ClosureStep1Verification({
       </div>
 
       {/* Serial / Barcode Verification & Completed Work Photo */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="p-4 rounded-xl border bg-card space-y-2.5">
-          <div className="flex items-center justify-between">
-            <Label className="text-xs font-bold text-foreground flex items-center gap-1.5">
-              <ScanBarcode className="h-3.5 w-3.5 text-primary" />
-              Serial / Barcode Verification
-            </Label>
-            {barcodeVerified && (
-              <Badge className="bg-emerald-600 hover:bg-emerald-600 text-white text-[10px] gap-1">
-                <CheckCircle2 className="h-3 w-3" /> Verified
-              </Badge>
-            )}
-          </div>
-          {serviceRequest.serialNumber && (
+      <div className={hasSerialNumber ? "grid grid-cols-1 md:grid-cols-2 gap-4" : "grid grid-cols-1 gap-4"}>
+        {hasSerialNumber && (
+          <div className="p-4 rounded-xl border bg-card space-y-2.5">
+            <div className="flex items-center justify-between">
+              <Label className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                <ScanBarcode className="h-3.5 w-3.5 text-primary" />
+                Serial / Barcode Verification
+              </Label>
+              {barcodeVerified && (
+                <Badge className="bg-emerald-600 hover:bg-emerald-600 text-white text-[10px] gap-1">
+                  <CheckCircle2 className="h-3 w-3" /> Verified
+                </Badge>
+              )}
+            </div>
             <p className="text-[11px] text-muted-foreground">
-              Expected S/N: <span className="font-mono font-semibold text-foreground">{serviceRequest.serialNumber}</span>
+              Expected S/N: <span className="font-mono font-semibold text-foreground">{expectedSerialNumber}</span>
             </p>
-          )}
-          <div className="flex items-center gap-2">
-            <Input
-              value={verifiedSerialCode}
-              onChange={(e) => {
-                const val = e.target.value;
-                setVerifiedSerialCode(val);
-                if (serviceRequest.serialNumber && val.trim().toLowerCase() === serviceRequest.serialNumber.trim().toLowerCase()) {
-                  setBarcodeVerified(true);
-                }
-              }}
-              placeholder="Scan or enter product serial / barcode…"
-              className="h-9 text-xs font-mono"
-            />
+            <div className="flex items-center gap-2">
+              <Input
+                value={verifiedSerialCode}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setVerifiedSerialCode(val);
+                  if (val.trim().toLowerCase() === expectedSerialNumber.toLowerCase()) {
+                    setBarcodeVerified(true);
+                  }
+                }}
+                placeholder="Scan or enter product serial / barcode…"
+                className="h-9 text-xs font-mono"
+              />
+            </div>
+            <label className="flex items-center gap-2 text-[11px] text-muted-foreground cursor-pointer">
+              <input
+                type="checkbox"
+                checked={barcodeVerified}
+                onChange={(e) => setBarcodeVerified(e.target.checked)}
+                className="h-3.5 w-3.5 rounded border-border"
+              />
+              <span>Mark serial / barcode as verified</span>
+            </label>
           </div>
-          <label className="flex items-center gap-2 text-[11px] text-muted-foreground cursor-pointer">
-            <input
-              type="checkbox"
-              checked={barcodeVerified}
-              onChange={(e) => setBarcodeVerified(e.target.checked)}
-              className="h-3.5 w-3.5 rounded border-border"
-            />
-            <span>Mark serial / barcode as verified</span>
-          </label>
-        </div>
+        )}
 
         <div className="p-4 rounded-xl border bg-card space-y-2.5">
           <div className="flex items-center justify-between">

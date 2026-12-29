@@ -99,6 +99,7 @@ export function NewServicePage() {
   const [customerName, setCustomerName] = useState<string>("");
   const [customerCity, setCustomerCity] = useState<string>("");
   const [customerType, setCustomerType] = useState<string>("Customer");
+  const [selectedCustomerIsGuest, setSelectedCustomerIsGuest] = useState<boolean>(false);
 
   const [isSearchingCustomer, setIsSearchingCustomer] = useState<boolean>(false);
   const [showSuggestions, setShowSuggestions] = useState<boolean>(false);
@@ -432,6 +433,7 @@ export function NewServicePage() {
     // Completely clear customer and asset state on mobile input edit to avoid stale linkage
     activeCustomerIdRef.current = "";
     setCustomerId("");
+    setSelectedCustomerIsGuest(false);
     setSelectedProductId("");
     setCustomEquipmentName("");
     setProducts([]);
@@ -468,7 +470,7 @@ export function NewServicePage() {
       searchAbortRef.current = abortCtrl;
       try {
         const apiResults = await customerService.getOptions(
-          { search: trimmed },
+          { search: trimmed, includeGuests: true },
           { signal: abortCtrl.signal }
         );
 
@@ -496,6 +498,7 @@ export function NewServicePage() {
     // Completely clear customer and asset state on customer name edit to avoid stale linkage
     activeCustomerIdRef.current = "";
     setCustomerId("");
+    setSelectedCustomerIsGuest(false);
     setSelectedProductId("");
     setCustomEquipmentName("");
     setProducts([]);
@@ -532,7 +535,7 @@ export function NewServicePage() {
       searchAbortRef.current = abortCtrl;
       try {
         const apiResults = await customerService.getOptions(
-          { search: trimmed },
+          { search: trimmed, includeGuests: true },
           { signal: abortCtrl.signal }
         );
 
@@ -555,6 +558,8 @@ export function NewServicePage() {
   const selectExistingCustomer = (c: CustomerOptionItem) => {
     activeCustomerIdRef.current = c.id;
     setCustomerId(c.id);
+    setSelectedCustomerIsGuest(Boolean(c.isGuest));
+    setCustomerType(c.isGuest ? "Guest" : "Customer");
     setSelectedProductId("");
     setActiveServiceByProduct({});
     setCustomEquipmentName("");
@@ -570,9 +575,23 @@ export function NewServicePage() {
     loadCustomerAssetData(c.id);
   };
 
+  const isManualProduct = selectedProductId === "__manual__";
+
   // Handle product selection change
   const handleProductChange = (productId: string) => {
     setSelectedProductId(productId);
+    if (productId === "__manual__") {
+      setCustomEquipmentName("");
+      setSelectedProductCategoryId("");
+      setAvailableCoverageTypes(["Paid Service"]);
+      setServiceType("Paid Service");
+      setCoverageInfo({
+        label: "Paid Service (Manual Entry)",
+        tone: "out-of-warranty",
+        reason: "Enter a new product name and category for this guest service call.",
+      });
+      return;
+    }
     evaluateCoverage(productId, products, warranties, amcContracts);
   };
 
@@ -617,7 +636,10 @@ export function NewServicePage() {
       return;
     }
 
-    const currentProduct = products.find((p) => p.id === selectedProductId) || products[0];
+    const currentProduct =
+      selectedProductId === "__manual__"
+        ? undefined
+        : products.find((p) => p.id === selectedProductId) || products[0];
     if (!currentProduct && !customEquipmentName.trim()) {
       toast.error("Equipment / appliance name is required. Please specify the equipment to be serviced.");
       return;
@@ -633,6 +655,7 @@ export function NewServicePage() {
     setIsSubmitting(true);
     try {
       let targetCustomerId = customerId;
+      let matchedExistingGuest = selectedCustomerIsGuest;
 
       // 1. Resolve / Create Customer if not an existing ID
       if (!targetCustomerId) {
@@ -640,7 +663,7 @@ export function NewServicePage() {
         const rawDigits = customerPhone.replace(/\D/g, "").slice(-10);
         if (rawDigits.length >= 10) {
           try {
-            const matches = await customerService.getOptions({ search: rawDigits, limit: 5 });
+            const matches = await customerService.getOptions({ search: rawDigits, limit: 5, includeGuests: true });
             const matchedCustomer = matches.find((m) => {
               const mDigits = (m.phone || "").replace(/\D/g, "").slice(-10);
               return mDigits === rawDigits;
@@ -648,6 +671,14 @@ export function NewServicePage() {
             if (matchedCustomer?.id) {
               targetCustomerId = matchedCustomer.id;
               setCustomerId(matchedCustomer.id);
+              if (matchedCustomer.isGuest) {
+                matchedExistingGuest = true;
+                setSelectedCustomerIsGuest(true);
+                setCustomerType("Guest");
+              }
+              if (matchedCustomer.name && !customerName.trim()) {
+                setCustomerName(matchedCustomer.name);
+              }
             }
           } catch {
             // lookup error is non-fatal; continue to register
@@ -655,6 +686,7 @@ export function NewServicePage() {
         }
       }
 
+      let isNewGuestCustomer = false;
       if (!targetCustomerId) {
         try {
           const createdCust = await customerService.createCustomer({
@@ -663,9 +695,11 @@ export function NewServicePage() {
             address: serviceLocation.trim(),
             city: customerCity || "Bengaluru",
             customerSegment: "B2C",
+            isGuest: true,
           });
           targetCustomerId = createdCust.id;
           setCustomerId(createdCust.id);
+          isNewGuestCustomer = true;
         } catch (custErr: unknown) {
           const msg = custErr instanceof Error ? custErr.message : String(custErr);
           toast.error(`Customer registration failed: ${msg}`);
@@ -680,11 +714,8 @@ export function NewServicePage() {
         return;
       }
 
-      // 2. Resolve / Register Product
-      let targetProductId = selectedProductId;
-      if (currentProduct) {
-        targetProductId = currentProduct.id;
-      } else {
+      // Validate service category & technician BEFORE creating any manual product
+      if (!currentProduct) {
         if (!customEquipmentName.trim()) {
           toast.error("Equipment name is required. Please specify the appliance to be serviced.");
           setIsSubmitting(false);
@@ -695,26 +726,6 @@ export function NewServicePage() {
           setIsSubmitting(false);
           return;
         }
-        try {
-          const newProduct = await customerProductService.create({
-            customerId: targetCustomerId,
-            productName: customEquipmentName.trim(),
-            productType: "existing",
-            categoryId: selectedProductCategoryId,
-          });
-          targetProductId = newProduct.id;
-        } catch (prodErr: unknown) {
-          const msg = prodErr instanceof Error ? prodErr.message : String(prodErr);
-          toast.error(`Equipment asset registration failed: ${msg}`);
-          setIsSubmitting(false);
-          return;
-        }
-      }
-
-      if (!targetProductId) {
-        toast.error("Please select or specify the equipment for this service request.");
-        setIsSubmitting(false);
-        return;
       }
 
       if (!serviceCategory.trim()) {
@@ -729,21 +740,59 @@ export function NewServicePage() {
         return;
       }
 
-      // 3. Create Service Request via API
-      const res = await customerServiceRequestService.createServiceRequest({
-        customerId: targetCustomerId,
-        customerProductId: targetProductId,
-        serviceCategory,
-        serviceType,
-        serviceLocation: serviceLocation.trim(),
-        scheduledDate,
-        timeSlot,
-        priority,
-        technicianId: selectedTech?.id || null,
-        technicianName: selectedTech?.name || null,
-        complaintRemarks: complaintRemark,
-        internalNotes: internalNote,
-      });
+      // 2. Resolve / Register Product
+      let targetProductId = selectedProductId;
+      let createdManualProductId: string | null = null;
+      if (currentProduct) {
+        targetProductId = currentProduct.id;
+      } else {
+        try {
+          const newProduct = await customerProductService.create({
+            customerId: targetCustomerId,
+            productName: customEquipmentName.trim(),
+            productType: "existing",
+            categoryId: selectedProductCategoryId,
+          });
+          targetProductId = newProduct.id;
+          createdManualProductId = newProduct.id;
+        } catch (prodErr: unknown) {
+          const msg = prodErr instanceof Error ? prodErr.message : String(prodErr);
+          toast.error(`Equipment asset registration failed: ${msg}`);
+          setIsSubmitting(false);
+          return;
+        }
+      }
+
+      if (!targetProductId) {
+        toast.error("Please select or specify the equipment for this service request.");
+        setIsSubmitting(false);
+        return;
+      }
+
+      // 3. Create Service Request via API (rollback manual product if request fails)
+      let res: Awaited<ReturnType<typeof customerServiceRequestService.createServiceRequest>>;
+      try {
+        res = await customerServiceRequestService.createServiceRequest({
+          customerType: (isNewGuestCustomer || matchedExistingGuest) ? "Guest" : "Existing",
+          customerId: targetCustomerId,
+          customerProductId: targetProductId,
+          serviceCategory,
+          serviceType,
+          serviceLocation: serviceLocation.trim(),
+          scheduledDate,
+          timeSlot,
+          priority,
+          technicianId: selectedTech?.id || null,
+          technicianName: selectedTech?.name || null,
+          complaintRemarks: complaintRemark,
+          internalNotes: internalNote,
+        });
+      } catch (srErr: unknown) {
+        if (createdManualProductId) {
+          await customerProductService.delete(createdManualProductId).catch(() => {});
+        }
+        throw srErr;
+      }
 
       // 4. Synchronize with legacy service calls list cache for backward compatibility
       try {
@@ -888,7 +937,17 @@ export function NewServicePage() {
                           className="flex items-center justify-between px-3.5 py-2.5 hover:bg-muted/70 cursor-pointer border-b border-border/40 last:border-0 transition-colors"
                         >
                           <div>
-                            <p className="text-xs font-semibold text-foreground">{c.name}</p>
+                            <div className="flex items-center gap-1.5">
+                              <p className="text-xs font-semibold text-foreground">{c.name}</p>
+                              {c.isGuest && (
+                                <Badge
+                                  variant="outline"
+                                  className="text-[9px] px-1.5 py-0 font-bold uppercase bg-amber-500/10 text-amber-700 border-amber-300"
+                                >
+                                  Guest
+                                </Badge>
+                              )}
+                            </div>
                             <p className="text-[11px] text-muted-foreground flex items-center gap-2 mt-0.5">
                               <span>{c.phone || "No phone"}</span>
                               {c.city && <span>• {c.city}</span>}
@@ -941,8 +1000,14 @@ export function NewServicePage() {
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="font-bold text-foreground">{customerName}</span>
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-muted text-muted-foreground uppercase">
-                          {customerType}
+                        <span
+                          className={
+                            selectedCustomerIsGuest
+                              ? "text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 border border-amber-300 uppercase"
+                              : "text-[10px] font-bold px-2 py-0.5 rounded-full bg-muted text-muted-foreground uppercase"
+                          }
+                        >
+                          {selectedCustomerIsGuest ? "Guest" : customerType}
                         </span>
                       </div>
                       <p className="text-[11px] text-muted-foreground mt-0.5">
@@ -1010,11 +1075,27 @@ export function NewServicePage() {
                     <div>
                       <label className="text-xs font-semibold text-foreground flex items-center justify-between mb-1.5">
                         <span>
-                          Select Registered Product{" "}
+                          {isManualProduct ? "Manual Product Name" : "Select Registered Product"}{" "}
                           <span className="text-destructive font-bold">*</span>
                         </span>
+                        {products.length > 0 && isManualProduct && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const firstId = products[0]?.id || "";
+                              setSelectedProductId(firstId);
+                              setCustomEquipmentName("");
+                              if (firstId) {
+                                evaluateCoverage(firstId, products, warranties, amcContracts);
+                              }
+                            }}
+                            className="text-[11px] font-semibold text-primary hover:underline cursor-pointer"
+                          >
+                            Select existing
+                          </button>
+                        )}
                       </label>
-                      {products.length > 0 ? (
+                      {products.length > 0 && !isManualProduct ? (
                         <Select
                           value={selectedProductId}
                           onValueChange={handleProductChange}
@@ -1040,6 +1121,14 @@ export function NewServicePage() {
                                 </SelectItem>
                               );
                             })}
+                            {selectedCustomerIsGuest && (
+                              <SelectItem
+                                value="__manual__"
+                                className="font-semibold text-primary border-t border-border/60 mt-1 pt-2"
+                              >
+                                + Enter manual product
+                              </SelectItem>
+                            )}
                           </SelectContent>
                         </Select>
                       ) : (
@@ -1069,7 +1158,9 @@ export function NewServicePage() {
 
                     {/* Highlighted Product Category (read-only from selected product, or mandatory dropdown for new/manual equipment) */}
                     {(() => {
-                      const selProd = products.find((p) => p.id === selectedProductId) || products[0];
+                      const selProd = isManualProduct
+                        ? undefined
+                        : products.find((p) => p.id === selectedProductId) || products[0];
                       if (!selProd) {
                         return (
                           <div>

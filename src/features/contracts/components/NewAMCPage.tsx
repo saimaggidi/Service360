@@ -487,6 +487,11 @@ export function NewAMCPage() {
   const [paymentModes, setPaymentModes] = useState<PaymentModeOption[]>([]);
   const [isLoadingPaymentModes, setIsLoadingPaymentModes] = useState(true);
   const [paymentMethod, setPaymentMethod] = useState("");
+  const activePaymentMethod =
+    paymentMethod ||
+    paymentModes.find((m) => m.name.toLowerCase().includes("cash"))?.name ||
+    paymentModes[0]?.name ||
+    "";
   const [payAmount, setPayAmount] = useState<number | "">("");
   const [appliedPayments, setAppliedPayments] = useState<Array<{ method: string; amount: number }>>([]);
   const [dueDate, setDueDate] = useState(() => {
@@ -500,6 +505,9 @@ export function NewAMCPage() {
     setIsLoadingPaymentModes(true);
     mastersService
       .getOptions("payment-modes")
+      .catch(() =>
+        mastersService.list("payment-modes", { limit: 100 }).then((r) => (r?.data || []) as MasterOptionItem[]),
+      )
       .then((opts: MasterOptionItem[]) => {
         if (!active) return;
         const rawList = Array.isArray(opts) ? opts : [];
@@ -641,13 +649,13 @@ export function NewAMCPage() {
       toast.error("Enter a valid payment amount.");
       return;
     }
-    if (!paymentMethod) {
+    if (!activePaymentMethod) {
       toast.error("Please select a payment mode from Masters.");
       return;
     }
-    setAppliedPayments((prev) => [...prev, { method: paymentMethod, amount: amt }]);
+    setAppliedPayments((prev) => [...prev, { method: activePaymentMethod, amount: amt }]);
     setPayAmount("");
-    toast.success(`₹${amt.toLocaleString("en-IN")} (${paymentMethod}) added.`);
+    toast.success(`₹${amt.toLocaleString("en-IN")} (${activePaymentMethod}) added.`);
   };
 
   const removePayment = (idx: number) => {
@@ -703,15 +711,15 @@ export function NewAMCPage() {
     const effectivePayments =
       appliedPayments.length > 0
         ? appliedPayments
-        : Number(payAmount) > 0 && paymentMethod
-          ? [{ method: paymentMethod, amount: Number(payAmount) }]
+        : Number(payAmount) > 0 && activePaymentMethod
+          ? [{ method: activePaymentMethod, amount: Number(payAmount) }]
           : [];
     const effectivePaymentSummary =
       effectivePayments.length > 1
         ? effectivePayments
           .map((p) => `${p.method} (₹${p.amount.toLocaleString("en-IN")})`)
           .join(" + ")
-        : effectivePayments[0]?.method || paymentMethod || "";
+        : effectivePayments[0]?.method || activePaymentMethod || "";
 
     setIsSubmitting(true);
     try {
@@ -906,7 +914,7 @@ export function NewAMCPage() {
       toast.error("Please select a valid Next Service Date for this AMC plan.");
       return;
     }
-    if (appliedPayments.length === 0 && Number(payAmount) > 0 && !paymentMethod) {
+    if (appliedPayments.length === 0 && Number(payAmount) > 0 && !activePaymentMethod) {
       toast.error("Please select a payment mode from Masters.");
       return;
     }
@@ -1332,12 +1340,7 @@ export function NewAMCPage() {
                       {/* Select Payment Method */}
                       <Field label="Select Method">
                         <Select
-                          value={
-                            paymentMethod ||
-                            paymentModes.find((m) => m.name.toLowerCase().includes("cash"))?.name ||
-                            paymentModes[0]?.name ||
-                            ""
-                          }
+                          value={activePaymentMethod}
                           onValueChange={setPaymentMethod}
                           disabled={isLoadingPaymentModes || paymentModes.length === 0}
                         >

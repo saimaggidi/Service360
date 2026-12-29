@@ -6771,12 +6771,14 @@ export function CustomerDetailPage() {
                       const matchesProd =
                         (a.customerProductId && r.customerProductId === a.customerProductId) ||
                         (a.productName && r.productName === a.productName);
-                      const isAmcCat = (r.serviceCategory || "").toLowerCase().includes("amc");
+                      const isAmcMatch =
+                        (r.serviceCategory || "").toLowerCase().includes("amc") ||
+                        (r.serviceType || "").toLowerCase() === "amc";
                       const isRelevantStatus =
                         r.status === "Completed" ||
                         r.approvalStatus === "pending" ||
                         r.approvalStatus === "rejected";
-                      return matchesProd && isAmcCat && isRelevantStatus;
+                      return matchesProd && isAmcMatch && isRelevantStatus;
                     });
 
                     const includedCount = Number(a.totalVisits ?? 0);
@@ -6931,71 +6933,113 @@ export function CustomerDetailPage() {
                                 No completed AMC services recorded yet.
                               </p>
                             ) : (
-                              <div className="space-y-2">
-                                {amcCompletedList.map((sr) => (
-                                  <div
-                                    key={sr.serviceRequestId}
-                                    className="rounded-lg border border-border/60 bg-background p-3 text-xs flex flex-wrap items-start justify-between gap-3"
-                                  >
-                                    <div className="space-y-1 min-w-0">
-                                      <div className="flex flex-wrap items-center gap-2">
-                                        <span className="font-mono font-bold text-primary">
-                                          {sr.requestNumber}
-                                        </span>
-                                        <span className="font-semibold text-foreground">
-                                          {sr.serviceCategory}
-                                        </span>
-                                        <StatusBadge
-                                          tone={
-                                            sr.approvalStatus === "rejected"
-                                              ? "destructive"
-                                              : sr.approvalStatus === "pending"
-                                                ? "warning"
-                                                : "success"
-                                          }
-                                        >
-                                          {sr.approvalStatus === "rejected"
-                                            ? "Rejected"
-                                            : sr.approvalStatus === "pending"
-                                              ? "Pending Approval"
-                                              : "Approved"}
-                                        </StatusBadge>
-                                      </div>
-                                      <p className="text-[11px] text-muted-foreground">
-                                        Service Date: <strong className="text-foreground">{formatDate(sr.completedDate || sr.scheduledDate)}</strong>
-                                        {" · "}Staff: <strong className="text-foreground">{sr.technicianName || "—"}</strong>
-                                        {sr.closedBy ? (
-                                          <>
-                                            {" · "}Approved By: <strong className="text-foreground">{sr.closedBy}</strong>
-                                          </>
-                                        ) : null}
-                                        {sr.closureTimestamp ? ` (${formatDate(new Date(sr.closureTimestamp).toISOString())})` : ""}
-                                        {sr.nextServiceDate ? (
-                                          <>
-                                            {" · "}Next Date Set:{" "}
-                                            <strong className="text-primary">
-                                              {formatDate(sr.nextServiceDate)}
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                {amcCompletedList.map((sr) => {
+                                  const rawTs = Number(sr.closureTimestamp);
+                                  const closureMs =
+                                    Number.isFinite(rawTs) && rawTs > 0 && rawTs < 1e11
+                                      ? rawTs * 1000
+                                      : rawTs;
+                                  const formattedClosureDate =
+                                    Number.isFinite(closureMs) && closureMs > 0
+                                      ? formatDate(new Date(closureMs).toISOString())
+                                      : null;
+
+                                  return (
+                                    <div
+                                      key={sr.serviceRequestId}
+                                      className="rounded-lg border border-border/70 bg-background p-3 text-xs shadow-2xs flex flex-col justify-between gap-2.5 transition-colors hover:border-primary/40"
+                                    >
+                                      <div className="space-y-2.5 min-w-0">
+                                        <div className="flex items-start justify-between gap-2">
+                                          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                                            <span className="font-mono text-xs font-bold text-primary bg-primary/10 px-1.5 py-0.5 rounded">
+                                              {sr.requestNumber}
+                                            </span>
+                                            <span className="font-semibold text-foreground truncate">
+                                              {sr.serviceCategory}
+                                            </span>
+                                            <StatusBadge
+                                              tone={
+                                                sr.approvalStatus === "rejected"
+                                                  ? "destructive"
+                                                  : sr.approvalStatus === "pending"
+                                                    ? "warning"
+                                                    : "success"
+                                              }
+                                            >
+                                              {sr.approvalStatus === "rejected"
+                                                ? "Rejected"
+                                                : sr.approvalStatus === "pending"
+                                                  ? "Pending Approval"
+                                                  : "Approved"}
+                                            </StatusBadge>
+                                          </div>
+                                          <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            onClick={() => void handleOpenServiceHistoryItem(sr)}
+                                            className="h-7 w-7 p-0 rounded-full hover:bg-primary/10 shrink-0 cursor-pointer"
+                                            title="View Service Details"
+                                          >
+                                            <Eye className="h-3.5 w-3.5 text-primary" />
+                                          </Button>
+                                        </div>
+
+                                        <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 rounded-md bg-muted/30 px-2.5 py-2 text-[11px]">
+                                          <div>
+                                            <span className="text-[10px] text-muted-foreground block">
+                                              Service Date
+                                            </span>
+                                            <strong className="text-foreground">
+                                              {formatDate(sr.completedDate || sr.scheduledDate)}
                                             </strong>
-                                          </>
-                                        ) : null}
-                                      </p>
+                                          </div>
+                                          <div>
+                                            <span className="text-[10px] text-muted-foreground block">
+                                              Staff
+                                            </span>
+                                            <strong className="text-foreground">
+                                              {sr.technicianName || "—"}
+                                            </strong>
+                                          </div>
+                                          <div>
+                                            <span className="text-[10px] text-muted-foreground block">
+                                              Approved By
+                                            </span>
+                                            <strong className="text-foreground">
+                                              {sr.closedBy || "—"}
+                                              {formattedClosureDate ? (
+                                                <span className="font-normal text-muted-foreground">
+                                                  {" "}({formattedClosureDate})
+                                                </span>
+                                              ) : null}
+                                            </strong>
+                                          </div>
+                                          <div>
+                                            <span className="text-[10px] text-muted-foreground block">
+                                              Next Date Set
+                                            </span>
+                                            <strong className="text-primary">
+                                              {sr.nextServiceDate
+                                                ? formatDate(sr.nextServiceDate)
+                                                : "—"}
+                                            </strong>
+                                          </div>
+                                        </div>
+                                      </div>
+
                                       {sr.completionNotes && (
-                                        <p className="text-[11px] text-muted-foreground italic">
+                                        <p
+                                          title={sr.completionNotes}
+                                          className="border-t border-border/50 pt-2 text-[11px] text-muted-foreground italic line-clamp-2"
+                                        >
                                           {sr.completionNotes}
                                         </p>
                                       )}
                                     </div>
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      onClick={() => void handleOpenServiceHistoryItem(sr)}
-                                      className="h-7 w-7 p-0 rounded-full hover:bg-muted shrink-0 cursor-pointer"
-                                      title="View Service Details"
-                                    >
-                                      <Eye className="h-3.5 w-3.5 text-primary" />
-                                    </Button>
-                                  </div>
-                                ))}
+                                  );
+                                })}
                               </div>
                             )}
                           </div>
@@ -9790,6 +9834,7 @@ export function CustomerDetailPage() {
             setIsClosureModalOpen(false);
             setClosureModalRequest(null);
             void loadCustomerServiceRequests();
+            void loadCustomerAmcContracts();
             void loadCustomerSpareParts();
             void loadInvoices();
           }}

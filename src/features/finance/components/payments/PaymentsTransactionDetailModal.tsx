@@ -223,6 +223,21 @@ export function PaymentsTransactionDetailModal({
                     true,
                   )}
                 </div>
+                {transaction.coverageType && (
+                  <div
+                    className={cn(
+                      "mt-1 text-[10px] font-semibold",
+                      transaction.coverageType === "AMC"
+                        ? "text-indigo-600 dark:text-indigo-400"
+                        : "text-emerald-600 dark:text-emerald-400",
+                    )}
+                  >
+                    {transaction.coverageType} Covered
+                    {(transaction.coverageWaiverAmount ?? 0) > 0
+                      ? ` · Value: ${formatInrAmount(transaction.coverageWaiverAmount ?? 0, true)}`
+                      : ""}
+                  </div>
+                )}
               </div>
               <div>
                 <div className="text-[10px] uppercase tracking-wide text-muted-foreground font-semibold">

@@ -460,21 +460,24 @@ export function CustomerWarrantyTab({
                 r.customerProductId === w.customerProductId ||
                 (w.serialNumber && r.serialNumber === w.serialNumber);
               if (!matchesProduct) return false;
-              const cat = (r.serviceCategory || "").toLowerCase();
-              const isWarrantyOrInstall =
-                r.serviceType === "Warranty" ||
-                cat.includes("warranty") ||
-                cat.includes("install");
+              const cat = (r.serviceCategory || "").trim().toLowerCase();
+              const isInstallation = cat === "installation" || cat.startsWith("install");
+              if (isInstallation) return false;
+              const isWarranty =
+                r.serviceType === "Warranty" || cat.includes("warranty");
               const isRelevantStatus =
                 r.status === "Completed" ||
                 r.approvalStatus === "approved" ||
                 r.approvalStatus === "pending" ||
                 r.approvalStatus === "rejected";
-              return isWarrantyOrInstall && isRelevantStatus;
+              return isWarranty && isRelevantStatus;
             });
 
             const completedCountFromRequests = productHistoryRequests.filter(
-              (r) => r.status === "Completed" || r.approvalStatus === "approved"
+              (r) =>
+                (r.status === "Completed" || r.approvalStatus === "approved") &&
+                r.approvalStatus !== "pending" &&
+                r.approvalStatus !== "rejected"
             ).length;
             const requestIds = new Set(productHistoryRequests.map((r) => r.serviceRequestId));
             const requestNumbers = new Set(productHistoryRequests.map((r) => r.requestNumber));

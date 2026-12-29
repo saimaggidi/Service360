@@ -506,6 +506,14 @@ export function WorkQueueListView({
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
                 <span className="font-semibold">{item.customerName}</span>
+                {item.isGuest && (
+                  <Badge
+                    variant="outline"
+                    className="text-[9px] px-1.5 py-0 font-bold uppercase bg-amber-500/10 text-amber-700 border-amber-300"
+                  >
+                    Guest
+                  </Badge>
+                )}
                 {(() => {
                   const cov = coverageBadgeMeta(item.warrantyType);
                   return cov ? (
