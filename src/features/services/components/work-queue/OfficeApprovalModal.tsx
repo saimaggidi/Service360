@@ -100,6 +100,7 @@ export function OfficeApprovalModal({
   const [directOfficeAmount, setDirectOfficeAmount] = useState("0");
   const [directOfficeMode, setDirectOfficeMode] = useState("UPI");
   const [directOfficeRef, setDirectOfficeRef] = useState("");
+  const [directOfficeReceived, setDirectOfficeReceived] = useState<boolean | null>(null);
   const [customerDueCollected, setCustomerDueCollected] = useState("0");
   const [shortfallReason, setShortfallReason] = useState(SHORTFALL_REASONS[0]);
   const [notes, setNotes] = useState("");
@@ -254,8 +255,9 @@ export function OfficeApprovalModal({
     setMode("approve");
     setNotes("");
     setRejectReason("");
-    setDirectOfficeRef("");
+    setDirectOfficeRef(fullService?.paymentReference || "");
     setDirectOfficeMode("UPI");
+    setDirectOfficeReceived(null);
     setSaveInstalledImage(item.serviceCategory?.trim().toLowerCase() === "installation");
     setSelectedInstalledImageMediaId(null);
     setOverrideInstalledImageUrl(null);
@@ -283,10 +285,16 @@ export function OfficeApprovalModal({
     } else {
       setChannel("direct_office");
       setOfficeVerifiedCash("0");
-      setDirectOfficeAmount("0");
+      setDirectOfficeAmount(prevDirect > 0 ? String(prevDirect) : prevPaid > 0 ? String(prevPaid) : "0");
       setCustomerDueCollected("0");
     }
   }, [item, open, totalBill, prevPaid, currentCustomerDue, techCollected]);
+
+  // Hydrate submitted UPI ID / Ref # once fullService finishes loading asynchronously
+  useEffect(() => {
+    if (!open || !fullService?.paymentReference) return;
+    setDirectOfficeRef((prev) => prev || fullService.paymentReference || "");
+  }, [open, fullService?.paymentReference]);
 
   const rawVerifiedCash = Math.max(0, Number(officeVerifiedCash) || 0);
   const parsedVerifiedCash =
@@ -353,6 +361,14 @@ export function OfficeApprovalModal({
       toast.error("Please enter the amount handed over to office");
       return;
     }
+    if (
+      channel === "direct_office" &&
+      (prevDirect > 0 || parsedDirectOffice > 0) &&
+      directOfficeReceived === null
+    ) {
+      toast.error("Please confirm whether the direct office payment was received (Yes or No)");
+      return;
+    }
     setSaving(true);
     try {
       const isInstallation = item.serviceCategory?.trim().toLowerCase() === "installation";
@@ -372,6 +388,9 @@ export function OfficeApprovalModal({
           channel === "direct_office" || channel === "mixed"
             ? directOfficeRef.trim() || undefined
             : undefined,
+        ...(channel === "direct_office" && directOfficeReceived !== null
+          ? { directOfficeReceived }
+          : {}),
         customerDueCollected:
           channel === "tech_handover" || channel === "mixed" ? parsedDueCollected : 0,
         shortfallReason: shortfall > 0 ? shortfallReason : undefined,
@@ -943,10 +962,7 @@ export function OfficeApprovalModal({
                         Technician Cash Handover
                       </SelectItem>
                       <SelectItem value="direct_office">
-                        Direct Payment to Office Account (Tech ₹0)
-                      </SelectItem>
-                      <SelectItem value="mixed">
-                        Mixed (Tech Handover + Direct Office / Due Collection)
+                        Direct Payment to Office Account
                       </SelectItem>
                     </SelectContent>
                   </Select>
@@ -1018,39 +1034,96 @@ export function OfficeApprovalModal({
                   </div>
                 )}
 
-                {(channel === "direct_office" || channel === "mixed") && (
-                  <div className="grid grid-cols-3 gap-2">
-                    <div className="space-y-1">
-                      <Label className="text-xs font-semibold">Direct Office (₹)</Label>
-                      <Input
-                        type="number"
-                        min={0}
-                        value={directOfficeAmount}
-                        onChange={(e) => setDirectOfficeAmount(e.target.value)}
-                      />
+                {channel === "direct_office" && (
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-3 gap-2">
+                      <div className="space-y-1">
+                        <Label className="text-xs font-semibold">Direct Office (₹)</Label>
+                        <Input
+                          type="number"
+                          min={0}
+                          value={directOfficeAmount}
+                          disabled={prevDirect > 0}
+                          readOnly={prevDirect > 0}
+                          className={prevDirect > 0 ? "bg-muted/60 font-mono" : undefined}
+                          onChange={(e) => setDirectOfficeAmount(e.target.value)}
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs font-semibold">Mode</Label>
+                        <Select
+                          value={directOfficeMode}
+                          onValueChange={setDirectOfficeMode}
+                          disabled={prevDirect > 0}
+                        >
+                          <SelectTrigger className={prevDirect > 0 ? "bg-muted/60" : undefined}>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="UPI">UPI</SelectItem>
+                            <SelectItem value="Bank Transfer">Bank Transfer</SelectItem>
+                            <SelectItem value="Card">Card</SelectItem>
+                            <SelectItem value="Cash">Cash at Office</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs font-semibold">UPI ID / Ref / UTR #</Label>
+                        <Input
+                          value={directOfficeRef}
+                          disabled={prevDirect > 0}
+                          readOnly={prevDirect > 0}
+                          className={prevDirect > 0 ? "bg-muted/60 font-mono" : undefined}
+                          onChange={(e) => setDirectOfficeRef(e.target.value)}
+                          placeholder={prevDirect > 0 ? "Not provided" : "Optional"}
+                        />
+                      </div>
                     </div>
-                    <div className="space-y-1">
-                      <Label className="text-xs font-semibold">Mode</Label>
-                      <Select value={directOfficeMode} onValueChange={setDirectOfficeMode}>
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UPI">UPI</SelectItem>
-                          <SelectItem value="Bank Transfer">Bank Transfer</SelectItem>
-                          <SelectItem value="Card">Card</SelectItem>
-                          <SelectItem value="Cash">Cash at Office</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <Label className="text-xs font-semibold">Ref / UTR #</Label>
-                      <Input
-                        value={directOfficeRef}
-                        onChange={(e) => setDirectOfficeRef(e.target.value)}
-                        placeholder="Optional"
-                      />
-                    </div>
+
+                    {(prevDirect > 0 || rawDirectOffice > 0) && (
+                      <div className="rounded-lg border bg-muted/20 p-3 space-y-2">
+                        <div className="text-xs font-semibold text-foreground">
+                          Did you receive{" "}
+                          <span className="font-mono font-bold">
+                            ₹{(prevDirect > 0 ? prevDirect : rawDirectOffice).toLocaleString("en-IN")}
+                          </span>{" "}
+                          in the office account? <span className="text-destructive">*</span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant={directOfficeReceived === true ? "default" : "outline"}
+                            className={
+                              directOfficeReceived === true
+                                ? "bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+                                : "text-xs font-semibold"
+                            }
+                            onClick={() => setDirectOfficeReceived(true)}
+                          >
+                            Yes, Received
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant={directOfficeReceived === false ? "destructive" : "outline"}
+                            className="text-xs font-semibold"
+                            onClick={() => setDirectOfficeReceived(false)}
+                          >
+                            No, Not Received
+                          </Button>
+                        </div>
+                        {directOfficeReceived === false && (
+                          <div className="flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50/80 px-2.5 py-2 text-[11px] font-medium text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                            <span>
+                              ₹{(prevDirect > 0 ? prevDirect : rawDirectOffice).toLocaleString("en-IN")} will be added to{" "}
+                              <strong>Staff Submissions Pending</strong>.
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
 

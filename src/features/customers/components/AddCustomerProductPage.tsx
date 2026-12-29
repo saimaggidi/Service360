@@ -1797,62 +1797,7 @@ export function AddCustomerProductPage() {
                           />
                         </div>
 
-                        {/* Warranty Duration (Months) - Editable with 0 for No Warranty */}
-                        <div className="space-y-2">
-                          <label className="text-sm font-semibold text-foreground flex items-center justify-between">
-                            <span>Warranty Duration (Months)</span>
-                            <span className="text-xs text-muted-foreground font-normal">Enter 0 for No Warranty</span>
-                          </label>
-                          <Input
-                            type="number"
-                            min={0}
-                            step={1}
-                            placeholder="e.g. 12 (0 = No Warranty)"
-                            value={
-                              prod.warrantyMonths !== null && prod.warrantyMonths !== undefined
-                                ? prod.warrantyMonths
-                                : (prod.serviceTimeline === "None" ? 0 : "")
-                            }
-                            onChange={(e) => {
-                              const rawVal = e.target.value;
-                              const updated = [...registeredProducts];
-                              const current = updated[index];
-                              if (rawVal === "") {
-                                updated[index] = { ...current, warrantyMonths: null };
-                                setRegisteredProducts(updated);
-                                return;
-                              }
-                              const numMonths = Math.max(0, parseInt(rawVal, 10) || 0);
-                              if (numMonths === 0) {
-                                updated[index] = {
-                                  ...current,
-                                  warrantyMonths: 0,
-                                  serviceTimeline: "None",
-                                  warrantyStartDate: "",
-                                  warrantyEndDate: "",
-                                };
-                              } else {
-                                let tl = `${numMonths} Months`;
-                                if (numMonths % 12 === 0) {
-                                  const yrs = numMonths / 12;
-                                  tl = `${yrs} Year${yrs > 1 ? "s" : ""}`;
-                                }
-                                const startDate = current.warrantyStartDate || current.purchaseDate || formatDateISO(new Date());
-                                const newEndDate = calculateWarrantyEndDate(startDate, numMonths);
-                                updated[index] = {
-                                  ...current,
-                                  warrantyMonths: numMonths,
-                                  serviceTimeline: tl,
-                                  warrantyStartDate: startDate,
-                                  warrantyEndDate: newEndDate || "",
-                                };
-                              }
-                              setRegisteredProducts(updated);
-                            }}
-                            className="bg-background font-mono"
-                          />
-                        </div>
-
+                        {/* Warranty Timeline (Template) */}
                         <div className="space-y-2">
                           <label className="text-sm font-semibold text-foreground">Warranty Timeline</label>
                           <Select 
@@ -1919,6 +1864,62 @@ export function AddCustomerProductPage() {
                               )}
                             </SelectContent>
                           </Select>
+                        </div>
+
+                        {/* Warranty Duration (Months) - Editable with 0 for No Warranty */}
+                        <div className="space-y-2">
+                          <label className="text-sm font-semibold text-foreground flex items-center justify-between">
+                            <span>Warranty Duration (Months)</span>
+                            <span className="text-xs text-muted-foreground font-normal">Enter 0 for No Warranty</span>
+                          </label>
+                          <Input
+                            type="number"
+                            min={0}
+                            step={1}
+                            placeholder="e.g. 12 (0 = No Warranty)"
+                            value={
+                              prod.warrantyMonths !== null && prod.warrantyMonths !== undefined
+                                ? prod.warrantyMonths
+                                : (prod.serviceTimeline === "None" ? 0 : "")
+                            }
+                            onChange={(e) => {
+                              const rawVal = e.target.value;
+                              const updated = [...registeredProducts];
+                              const current = updated[index];
+                              if (rawVal === "") {
+                                updated[index] = { ...current, warrantyMonths: null };
+                                setRegisteredProducts(updated);
+                                return;
+                              }
+                              const numMonths = Math.max(0, parseInt(rawVal, 10) || 0);
+                              if (numMonths === 0) {
+                                updated[index] = {
+                                  ...current,
+                                  warrantyMonths: 0,
+                                  serviceTimeline: "None",
+                                  warrantyStartDate: "",
+                                  warrantyEndDate: "",
+                                };
+                              } else {
+                                let tl = `${numMonths} Months`;
+                                if (numMonths % 12 === 0) {
+                                  const yrs = numMonths / 12;
+                                  tl = `${yrs} Year${yrs > 1 ? "s" : ""}`;
+                                }
+                                const startDate = current.warrantyStartDate || current.purchaseDate || formatDateISO(new Date());
+                                const newEndDate = calculateWarrantyEndDate(startDate, numMonths);
+                                updated[index] = {
+                                  ...current,
+                                  warrantyMonths: numMonths,
+                                  serviceTimeline: tl,
+                                  warrantyStartDate: startDate,
+                                  warrantyEndDate: newEndDate || "",
+                                };
+                              }
+                              setRegisteredProducts(updated);
+                            }}
+                            className="bg-background font-mono"
+                          />
                         </div>
 
                         {prod.serviceTimeline !== "None" && prod.serviceTimeline !== "" && prod.warrantyMonths !== 0 && (
