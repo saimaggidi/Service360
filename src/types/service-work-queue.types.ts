@@ -164,6 +164,7 @@ export interface ApproveAndSettlePayload {
   directOfficeAmount?: number;
   directOfficeMode?: string;
   directOfficeRef?: string;
+  directOfficeReceived?: boolean;
   customerDueCollected?: number;
   shortfallReason?: string;
   notes?: string;

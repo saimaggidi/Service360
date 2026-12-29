@@ -200,10 +200,8 @@ export function ClosureStep3ManualBill({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="Cash">Cash (Collected by Technician)</SelectItem>
-                    <SelectItem value="Direct Company UPI / QR">Direct Company UPI / QR Code</SelectItem>
-                    <SelectItem value="Card / POS">Card / POS Terminal</SelectItem>
-                    <SelectItem value="Bank Transfer">Bank Transfer / IMPS / NEFT</SelectItem>
+                    <SelectItem value="Cash">Technician Cash Handover</SelectItem>
+                    <SelectItem value="Direct Company UPI / QR">Direct Payment to Office Account</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

@@ -626,23 +626,57 @@ export function CompletedServiceDetailsModal({
                         {serviceRequest.internalNotes || "—"}
                       </td>
                     </tr>
-                    {serviceRequest.completionNotes ? (
-                      parseCompletionDetailRows(serviceRequest.completionNotes).map((row, idx) => (
+                    {(() => {
+                      const hasLiveHandover =
+                        serviceRequest.cashHandedOver !== undefined &&
+                        serviceRequest.cashHandedOver !== null;
+                      const liveCollected = Number(serviceRequest.customerPaidAmount ?? 0);
+                      const liveHandedOver = Number(serviceRequest.cashHandedOver ?? 0);
+                      const liveVerified = Number(serviceRequest.officeVerifiedCash ?? 0);
+                      const liveShortfall = Number(serviceRequest.cashShortfall ?? 0);
+                      const liveReason = serviceRequest.shortfallReason?.trim();
+                      const liveHandoverText =
+                        liveShortfall > 0
+                          ? `Collected: ₹${liveCollected.toLocaleString("en-IN")} | Handed over: ₹${liveHandedOver.toLocaleString("en-IN")}, Office Verified: ₹${liveVerified.toLocaleString("en-IN")} (Total Shortfall: ₹${liveShortfall.toLocaleString("en-IN")}${liveReason ? `, Reason: ${liveReason}` : ""})`
+                          : `Collected: ₹${liveCollected.toLocaleString("en-IN")} | Handed over: ₹${liveHandedOver.toLocaleString("en-IN")}, Office Verified: ₹${liveVerified.toLocaleString("en-IN")} (100% matched)`;
+
+                      const parsedRows = serviceRequest.completionNotes
+                        ? parseCompletionDetailRows(serviceRequest.completionNotes)
+                        : [];
+                      const hasHandoverRow = parsedRows.some(
+                        (r) => r.label.trim().toLowerCase() === "cash handover",
+                      );
+
+                      const finalRows = parsedRows.map((row) =>
+                        row.label.trim().toLowerCase() === "cash handover" && hasLiveHandover
+                          ? { ...row, value: liveHandoverText }
+                          : row,
+                      );
+
+                      if (!hasHandoverRow && hasLiveHandover && (liveHandedOver > 0 || liveVerified > 0 || liveShortfall > 0)) {
+                        finalRows.push({ label: "Cash Handover", value: liveHandoverText });
+                      }
+
+                      if (finalRows.length === 0) {
+                        return (
+                          <tr className="hover:bg-muted/20">
+                            <td className="w-44 whitespace-nowrap px-3.5 py-2 font-semibold text-muted-foreground align-top">
+                              Work Performed
+                            </td>
+                            <td className="px-3.5 py-2 text-foreground">Completed as scheduled.</td>
+                          </tr>
+                        );
+                      }
+
+                      return finalRows.map((row, idx) => (
                         <tr key={idx} className="hover:bg-muted/20">
                           <td className="w-44 whitespace-nowrap px-3.5 py-2 font-semibold text-muted-foreground align-top">
                             {row.label}
                           </td>
                           <td className="px-3.5 py-2 text-foreground">{row.value}</td>
                         </tr>
-                      ))
-                    ) : (
-                      <tr className="hover:bg-muted/20">
-                        <td className="w-44 whitespace-nowrap px-3.5 py-2 font-semibold text-muted-foreground align-top">
-                          Work Performed
-                        </td>
-                        <td className="px-3.5 py-2 text-foreground">Completed as scheduled.</td>
-                      </tr>
-                    )}
+                      ));
+                    })()}
                     {serviceRequest.verificationNotes && (
                       <tr className="hover:bg-muted/20 bg-primary/5">
                         <td className="w-44 whitespace-nowrap px-3.5 py-2 font-semibold text-primary align-top">
