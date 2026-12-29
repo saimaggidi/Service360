@@ -303,10 +303,10 @@ export function CatalogFormDrawer({
           warrantyMonths: resolvedWarrantyMonths,
           warrantyType: resolvedWarrantyType,
           warrantyTypeId: resolvedWarrantyTypeId,
-          mrp: item.mrp ?? "",
-          price: item.price ?? item.sell ?? "",
-          sell: item.price ?? item.sell ?? "",
-          cost: item.cost ?? "",
+          mrp: Number(item.mrp) > 0 ? item.mrp : "",
+          price: Number(item.price ?? item.sell) > 0 ? (item.price ?? item.sell) : "",
+          sell: Number(item.price ?? item.sell) > 0 ? (item.price ?? item.sell) : "",
+          cost: Number(item.cost) > 0 ? item.cost : "",
           stock: item.stock ?? "",
           reorder: item.reorder ?? item.reorderLevel ?? "",
           allowNegative: Boolean(item.allowNegative),
@@ -436,10 +436,22 @@ export function CatalogFormDrawer({
     }
   }, [open, item, type, colors, warranties, warrantyTypes, brands, categories, taxes, units]);
 
-  const [validationErrors, setValidationErrors] = useState<{ name?: string; sku?: string; category?: string }>({});
+  const [activeTab, setActiveTab] = useState("basics");
+  const [validationErrors, setValidationErrors] = useState<{
+    name?: string;
+    sku?: string;
+    barcode?: string;
+    brand?: string;
+    category?: string;
+    mrp?: string;
+    sellPrice?: string;
+  }>({});
 
   useEffect(() => {
-    if (open) setValidationErrors({});
+    if (open) {
+      setValidationErrors({});
+      setActiveTab("basics");
+    }
   }, [open, item?.id, type]);
 
   const generatedBarcode = useMemo(() => {
@@ -466,16 +478,55 @@ export function CatalogFormDrawer({
       toast.info("Please wait for image uploads to finish.");
       return;
     }
-    const nextErrors: { name?: string; sku?: string; category?: string } = {};
+    const nextErrors: {
+      name?: string;
+      sku?: string;
+      barcode?: string;
+      brand?: string;
+      category?: string;
+      mrp?: string;
+      sellPrice?: string;
+    } = {};
     if (!formData.name || !formData.name.trim()) {
       nextErrors.name = `${type === "spare" ? "Spare part" : "Product"} name is required`;
     }
-    if (type === "spare" && !String(formData.categoryId || formData.category || formData.categoryName || "").trim()) {
+    if (isProductish && !String(currentBarcode || "").trim()) {
+      nextErrors.barcode = "Barcode is required";
+    }
+    if (type === "product" && !String(formData.brandId || formData.brand || "").trim()) {
+      nextErrors.brand = "Brand is required";
+    }
+    if (isProductish && !String(formData.categoryId || formData.category || formData.categoryName || "").trim()) {
       nextErrors.category = "Category is required";
+    }
+    if (isProductish) {
+      if (mrp === "" || mrp === null || mrp === undefined) {
+        nextErrors.mrp = "MRP is required";
+      } else if (!Number.isFinite(Number(mrp)) || Number(mrp) <= 0) {
+        nextErrors.mrp = "Must be > 0";
+      }
+      if (sellPrice === "" || sellPrice === null || sellPrice === undefined) {
+        nextErrors.sellPrice = "Price is required";
+      } else if (!Number.isFinite(Number(sellPrice)) || Number(sellPrice) <= 0) {
+        nextErrors.sellPrice = "Must be > 0";
+      }
     }
     if (Object.keys(nextErrors).length > 0) {
       setValidationErrors(nextErrors);
-      toast.error(nextErrors.name || nextErrors.category || "Please fill all required fields");
+      if (nextErrors.name || nextErrors.barcode || nextErrors.brand || nextErrors.category) {
+        setActiveTab("basics");
+      } else if (nextErrors.mrp || nextErrors.sellPrice) {
+        setActiveTab("pricing");
+      }
+      toast.error(
+        nextErrors.name ||
+          nextErrors.barcode ||
+          nextErrors.brand ||
+          nextErrors.category ||
+          nextErrors.mrp ||
+          nextErrors.sellPrice ||
+          "Please fill all required fields"
+      );
       return;
     }
     setValidationErrors({});
@@ -592,7 +643,7 @@ export function CatalogFormDrawer({
 
         <div className="px-6 py-5">
           {isProductish ? (
-            <Tabs defaultValue="basics">
+            <Tabs value={activeTab} onValueChange={setActiveTab}>
               <TabsList className="w-full shrink-0">
                 <TabsTrigger value="basics">Basics</TabsTrigger>
                 <TabsTrigger value="media">Images</TabsTrigger>
@@ -698,16 +749,23 @@ export function CatalogFormDrawer({
                       <Field label="Barcode Value" required>
                         <Input
                           value={currentBarcode}
-                          onChange={(e) =>
-                            setFormData({ ...formData, barcode: e.target.value })
-                          }
+                          onChange={(e) => {
+                            setFormData({ ...formData, barcode: e.target.value });
+                            if (validationErrors.barcode) {
+                              setValidationErrors((p) => ({ ...p, barcode: undefined }));
+                            }
+                          }}
                           disabled={barcodeOption === "auto"}
+                          className={validationErrors.barcode ? "border-destructive focus-visible:ring-destructive" : undefined}
                           placeholder={
                             barcodeOption === "auto"
                               ? "ERP Auto-generated"
                               : "Enter manufacturer UPC/EAN"
                           }
                         />
+                        {validationErrors.barcode && (
+                          <p className="text-[11px] font-medium text-destructive mt-1">{validationErrors.barcode}</p>
+                        )}
                       </Field>
                     </div>
 
@@ -727,8 +785,14 @@ export function CatalogFormDrawer({
                               brand: val,
                               brandId: opt?.id,
                             });
+                            if (validationErrors.brand) {
+                              setValidationErrors((p) => ({ ...p, brand: undefined }));
+                            }
                           }}
                         />
+                        {validationErrors.brand && (
+                          <p className="text-[11px] font-medium text-destructive mt-1">{validationErrors.brand}</p>
+                        )}
                       </Field>
 
                       <Field label="Category" required>
@@ -780,8 +844,14 @@ export function CatalogFormDrawer({
                                   }
                                 : {}),
                             });
+                            if (validationErrors.category) {
+                              setValidationErrors((p) => ({ ...p, category: undefined }));
+                            }
                           }}
                         />
+                        {validationErrors.category && (
+                          <p className="text-[11px] font-medium text-destructive mt-1">{validationErrors.category}</p>
+                        )}
                       </Field>
 
                       <Field label="Color (Optional)">
@@ -950,16 +1020,23 @@ export function CatalogFormDrawer({
                       <Field label="Barcode Value" required>
                         <Input
                           value={currentBarcode}
-                          onChange={(e) =>
-                            setFormData({ ...formData, barcode: e.target.value })
-                          }
+                          onChange={(e) => {
+                            setFormData({ ...formData, barcode: e.target.value });
+                            if (validationErrors.barcode) {
+                              setValidationErrors((p) => ({ ...p, barcode: undefined }));
+                            }
+                          }}
                           disabled={barcodeOption === "auto"}
+                          className={validationErrors.barcode ? "border-destructive focus-visible:ring-destructive" : undefined}
                           placeholder={
                             barcodeOption === "auto"
                               ? "ERP Auto-generated"
                               : "Enter manufacturer UPC/EAN"
                           }
                         />
+                        {validationErrors.barcode && (
+                          <p className="text-[11px] font-medium text-destructive mt-1">{validationErrors.barcode}</p>
+                        )}
                       </Field>
                     </div>
 
@@ -1185,39 +1262,68 @@ export function CatalogFormDrawer({
                     <Field label="MRP (₹)" required>
                       <Input
                         type="number"
+                        min="0"
+                        step="any"
                         placeholder="e.g. 22500"
                         value={mrp}
-                        onChange={(e) =>
+                        onFocus={(e) => {
+                          if (e.currentTarget.value === "0") e.currentTarget.select();
+                        }}
+                        onChange={(e) => {
                           setFormData({
                             ...formData,
                             mrp:
                               e.target.value === ""
                                 ? ""
                                 : Number(e.target.value),
-                          })
-                        }
+                          });
+                          if (validationErrors.mrp) {
+                            setValidationErrors((p) => ({ ...p, mrp: undefined }));
+                          }
+                        }}
+                        className={validationErrors.mrp ? "border-destructive focus-visible:ring-destructive" : undefined}
                       />
+                      {validationErrors.mrp && (
+                        <p className="text-[11px] font-medium text-destructive mt-1">{validationErrors.mrp}</p>
+                      )}
                     </Field>
                     <Field label="Selling Price (₹)" required>
                       <Input
                         type="number"
+                        min="0"
+                        step="any"
                         placeholder="e.g. 18500"
                         value={sellPrice}
+                        onFocus={(e) => {
+                          if (e.currentTarget.value === "0") e.currentTarget.select();
+                        }}
                         onChange={(e) => {
                           const v =
                             e.target.value === ""
                               ? ""
                               : Number(e.target.value);
                           setFormData({ ...formData, price: v, sell: v });
+                          if (validationErrors.sellPrice) {
+                            setValidationErrors((p) => ({ ...p, sellPrice: undefined }));
+                          }
                         }}
+                        className={validationErrors.sellPrice ? "border-destructive focus-visible:ring-destructive" : undefined}
                       />
+                      {validationErrors.sellPrice && (
+                        <p className="text-[11px] font-medium text-destructive mt-1">{validationErrors.sellPrice}</p>
+                      )}
                     </Field>
                     {showCostPrice && (
                       <Field label="Cost (₹)">
                         <Input
                           type="number"
+                          min="0"
+                          step="any"
                           placeholder="e.g. 12200"
                           value={cost}
+                          onFocus={(e) => {
+                            if (e.currentTarget.value === "0") e.currentTarget.select();
+                          }}
                           onChange={(e) =>
                             setFormData({
                               ...formData,
@@ -1342,8 +1448,12 @@ export function CatalogFormDrawer({
                     <Field label="Opening stock">
                       <Input
                         type="number"
+                        min="0"
                         placeholder="0"
                         value={formData.stock ?? ""}
+                        onFocus={(e) => {
+                          if (e.currentTarget.value === "0") e.currentTarget.select();
+                        }}
                         onChange={(e) =>
                           setFormData({
                             ...formData,
@@ -1358,8 +1468,12 @@ export function CatalogFormDrawer({
                     <Field label="Reorder level">
                       <Input
                         type="number"
+                        min="0"
                         placeholder="e.g. 5"
                         value={formData.reorderLevel ?? formData.reorder ?? ""}
+                        onFocus={(e) => {
+                          if (e.currentTarget.value === "0") e.currentTarget.select();
+                        }}
                         onChange={(e) => {
                           const val = e.target.value === "" ? "" : Number(e.target.value);
                           setFormData({
