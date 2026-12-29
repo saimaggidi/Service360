@@ -47,6 +47,7 @@ export interface InvoiceTemplateLineItem {
 
 export interface InvoiceTemplateParty {
   name: string;
+  customerSegment?: "B2B" | "B2C" | null;
   address?: string;
   phone?: string;
   email?: string;

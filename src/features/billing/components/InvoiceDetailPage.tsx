@@ -42,6 +42,7 @@ import type { UnifiedInvoice } from "@/types/invoice.types";
 import type { SalesOrderDetailDto, SalesReturnDto, SalesOrderStatus } from "@/types/sales.types";
 import { SalesInvoiceDocumentCard } from "./SalesInvoiceDocumentCard";
 import { DispatchAttachmentViewer } from "@/features/media/components/DispatchAttachmentCard";
+import { InvoicePaymentHistoryDrawer } from "@/features/finance/components/InvoicePaymentHistoryDrawer";
 import {
   InvoiceTemplateRenderer,
   ScaledA4Preview,
@@ -139,6 +140,8 @@ export function InvoiceDetailPage() {
   } | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<string>("invoice");
+  const [receiptsOpen, setReceiptsOpen] = useState(false);
+  const [linkedInvoiceId, setLinkedInvoiceId] = useState<string>("");
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -156,7 +159,7 @@ export function InvoiceDetailPage() {
       try {
         let found = await salesService.getOrderById(invoiceId);
 
-        if (found && !(found as SalesOrderDetailDto & { dueDate?: string | number | null }).dueDate) {
+        if (found) {
           try {
             const linkedInvoices = await unifiedInvoiceService.getInvoices({
               search: found.code || invoiceId,
@@ -167,12 +170,31 @@ export function InvoiceDetailPage() {
                 i.invoiceNumber === found?.code ||
                 i.invoiceNumber === invoiceId
             );
-            if (matchedLinked?.dueDate) {
-              (found as SalesOrderDetailDto & { dueDate?: string | number | null }).dueDate =
-                matchedLinked.dueDate;
+            if (matchedLinked) {
+              if (matchedLinked.id && isMounted) {
+                setLinkedInvoiceId(matchedLinked.id);
+              }
+              const livePaid = Math.max(0, Number(matchedLinked.amountPaid ?? found.amountPaid ?? 0));
+              const originalTotal = Number(found.grandTotal || matchedLinked.grandTotal || 0);
+              const liveBalance = Math.max(
+                0,
+                Number(
+                  matchedLinked.balanceDue !== undefined && matchedLinked.balanceDue !== null
+                    ? matchedLinked.balanceDue
+                    : originalTotal - livePaid
+                )
+              );
+              found = {
+                ...found,
+                amountPaid: livePaid,
+                balanceDue: liveBalance,
+                ...(matchedLinked.dueDate
+                  ? { dueDate: matchedLinked.dueDate }
+                  : {}),
+              } as SalesOrderDetailDto;
             }
           } catch {
-            // Non-blocking enrichment for dueDate
+            // Non-blocking enrichment for live payment summary and dueDate
           }
         }
 
@@ -184,6 +206,9 @@ export function InvoiceDetailPage() {
               (i) => i.invoiceNumber === invoiceId || i.id === invoiceId || (i as { invoiceId?: string }).invoiceId === invoiceId
             );
             if (matchedInv) {
+              if (matchedInv.id && isMounted) {
+                setLinkedInvoiceId(matchedInv.id);
+              }
               if (
                 matchedInv.sourceType === "service_booking" &&
                 matchedInv.sourceId
@@ -529,6 +554,12 @@ export function InvoiceDetailPage() {
                 <StatusBadge tone={toneMap[order.status] ?? "muted"}>
                   {order.status || "Completed"}
                 </StatusBadge>
+                {((order as SalesOrderDetailDto & { customerSegment?: string | null }).customerSegment === "B2B" ||
+                  Boolean(order.customerGstin?.trim())) && (
+                  <span className="inline-flex items-center rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300">
+                    B2B
+                  </span>
+                )}
               </div>
               <p className="text-xs text-muted-foreground mt-0.5">
                 Manage GST tax invoice details, line items and billing terms.
@@ -582,6 +613,17 @@ export function InvoiceDetailPage() {
             >
               <Printer className="h-4 w-4" />
               Print
+            </Button>
+
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setReceiptsOpen(true)}
+              className="gap-1.5 cursor-pointer text-xs font-semibold"
+              title="View Payment Receipts"
+            >
+              <Receipt className="h-4 w-4 text-primary" />
+              Receipts
             </Button>
 
             {(hasPermission("billing:edit") || hasPermission("sales:edit")) && (
@@ -972,6 +1014,13 @@ export function InvoiceDetailPage() {
               )
             : mapSalesOrderToTemplateData(order, branding)
         }
+      />
+
+      <InvoicePaymentHistoryDrawer
+        open={receiptsOpen}
+        onOpenChange={setReceiptsOpen}
+        invoiceId={linkedInvoiceId || order.id}
+        invoiceNumber={order.code || order.id}
       />
     </AppShell>
   );

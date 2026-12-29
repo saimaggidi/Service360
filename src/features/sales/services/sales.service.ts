@@ -138,6 +138,9 @@ export function cleanCreateSalesOrderInput(input: CreateSalesOrderInput): Record
     ...(input.customerId && isUuid(input.customerId) ? { customerId: input.customerId.trim() } : {}),
     ...(input.customerPhone?.trim() ? { customerPhone: input.customerPhone.trim() } : {}),
     ...(input.customerGstin?.trim() ? { customerGstin: input.customerGstin.trim() } : {}),
+    ...(input.customerSegment === "B2B" || input.customerSegment === "B2C"
+      ? { customerSegment: input.customerSegment }
+      : {}),
     ...(input.notes?.trim() ? { notes: input.notes.trim() } : {}),
     ...(cleanPayments.length > 0 ? { payments: cleanPayments } : {}),
   };

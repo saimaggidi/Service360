@@ -516,7 +516,14 @@ export function BillingPage() {
                         </Link>
                       </td>
                       <td className="px-4 py-4">
-                        <div className="font-semibold text-foreground">{r.customerName}</div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-semibold text-foreground">{r.customerName}</span>
+                          {r.customerSegment === "B2B" && (
+                            <span className="inline-flex items-center rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0 text-[10px] font-bold text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300">
+                              B2B
+                            </span>
+                          )}
+                        </div>
                         {r.customerPhone && (
                           <div className="text-xs text-primary/90 font-medium mt-0.5 font-mono">
                             {r.customerPhone}

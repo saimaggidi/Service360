@@ -74,6 +74,7 @@ import {
   computeLineBreakdown,
   createEmptyLineItem,
   extractOptionRecords,
+  hydrateLineItemFromSavedOrder,
   mapItemSearchResultsToCatalog,
   matchesItem,
   populateItemFromCatalog,
@@ -186,6 +187,7 @@ export function NewBillingPage() {
   const [customerEmail, setCustomerEmail] = useState("");
   const [customerCity, setCustomerCity] = useState("");
   const [createCustomerProfileForSpares, setCreateCustomerProfileForSpares] = useState(false);
+  const [createB2bProfile, setCreateB2bProfile] = useState(false);
 
   // Debounced customer search state
   const [isSearchingCustomer, setIsSearchingCustomer] = useState(false);
@@ -820,37 +822,9 @@ export function NewBillingPage() {
         if (found.discountAmount) setBillDiscountValue(Number(found.discountAmount));
 
         if (Array.isArray(found.items) && found.items.length > 0) {
-          const mappedItems: LineItem[] = found.items.map((it, idx) => {
-            const price = Number(it.unitPrice || 0);
-            const qty = Math.max(1, Number(it.quantity || 1));
-            const gstRate = Number(it.gstRate || 0);
-            const subtotal = Number(it.taxableAmount || price * qty);
-            const taxAmount = Number(it.taxAmount || (subtotal * gstRate) / 100);
-            const total = Number(it.lineTotal || subtotal + taxAmount);
-            return {
-              id: `item-${Date.now()}-${idx}`,
-              salesOrderItemId: it.id || it.salesOrderItemId || undefined,
-              productId: it.productId || undefined,
-              sparePartId: it.sparePartId || undefined,
-              serviceTypeId: it.serviceTypeId || undefined,
-              name: it.itemName || "Item",
-              sku: it.sku || "",
-              hsn: it.hsn || "8421",
-              mrp: it.unitMrp || price,
-              price,
-              cost: price,
-              qty,
-              discountType: "amount",
-              discountValue: it.discountAmount || 0,
-              offerPrice: price,
-              tax: gstRate,
-              taxId: it.taxId || undefined,
-              taxAmount,
-              subtotal,
-              total,
-              itemType: it.itemType || "product",
-            };
-          });
+          const mappedItems: LineItem[] = found.items.map((it, idx) =>
+            hydrateLineItemFromSavedOrder(it, `item-${Date.now()}-${idx}`, gstOption)
+          );
           setItems(mappedItems);
         }
 
@@ -946,10 +920,10 @@ export function NewBillingPage() {
         }
       }
 
-      // Phase 3 Orchestration: Auto-create Customer Profile if New & Applicable
+      // Phase 3 Orchestration: Auto-create Customer Profile only when opted in
       const shouldCreateProfile =
         !finalCustomerId && (
-          customerSegment === "B2B" ||
+          (customerSegment === "B2B" && createB2bProfile) ||
           (customerSegment === "B2C" && (hasProducts || createCustomerProfileForSpares))
         );
 
@@ -1083,6 +1057,7 @@ export function NewBillingPage() {
         customerId: customerObj.id,
         customerName: customerObj.name,
         customerPhone: customerObj.phone,
+        customerSegment,
         ...(customerGstin.trim() ? { customerGstin: customerGstin.trim() } : {}),
         orderDate: Math.floor((toSafeDate(orderDate)?.getTime() ?? Date.now()) / 1000),
         grossAmount: discountBase,
@@ -1701,7 +1676,7 @@ export function NewBillingPage() {
                       </Badge>
                     ) : (
                       <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-300 text-[10px] font-semibold px-1.5 py-0 shadow-2xs">
-                        Auto-Create B2B
+                        New B2B
                       </Badge>
                     )}
                   </div>
@@ -1833,6 +1808,27 @@ export function NewBillingPage() {
                     className="h-10 text-xs font-medium bg-background"
                   />
                 </div>
+
+                {/* Opt-in checkbox for New B2B customer profile */}
+                {!customerId && (
+                  <div className="col-span-full pt-1">
+                    <div className="flex items-center gap-2.5 p-3 rounded-lg border border-border/80 bg-muted/20">
+                      <input
+                        type="checkbox"
+                        id="createB2bCustProfile"
+                        checked={createB2bProfile}
+                        onChange={(e) => setCreateB2bProfile(e.target.checked)}
+                        className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary cursor-pointer"
+                      />
+                      <label htmlFor="createB2bCustProfile" className="text-xs font-medium text-foreground cursor-pointer select-none">
+                        Create B2B Customer Profile for this sale?
+                        <span className="text-muted-foreground ml-1.5 block sm:inline">
+                          (If unchecked, this will be saved as a quick Guest B2B Invoice without creating a profile)
+                        </span>
+                      </label>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>

@@ -47,16 +47,20 @@ const CATEGORY_TONE_MAP: Record<string, StatusTone> = {
   "Sales Return Refund": "destructive",
 };
 
-function resolveDocumentRoute(tx: OrgUnifiedTransaction): {
-  label: string;
-  href: string;
-} | null {
+type DocRouteTarget =
+  | { label: string; to: "/billing/$id"; params: { id: string } }
+  | { label: string; to: "/purchase/$id"; params: { id: string } }
+  | { label: string; to: "/credit-notes" }
+  | { label: string; to: "/expenses" };
+
+function resolveDocumentRoute(tx: OrgUnifiedTransaction): DocRouteTarget | null {
   if (tx.documentType === "invoice" || tx.documentType === "sales_return") {
     const target = tx.allocatedInvoiceNumbers[0] || tx.documentNumber;
     if (!target) return null;
     return {
       label: "Open Invoice",
-      href: `/billing/${encodeURIComponent(target)}`,
+      to: "/billing/$id",
+      params: { id: target },
     };
   }
   if (
@@ -65,25 +69,27 @@ function resolveDocumentRoute(tx: OrgUnifiedTransaction): {
   ) {
     return {
       label: `Open ${tx.allocatedInvoiceNumbers[0]}`,
-      href: `/billing/${encodeURIComponent(tx.allocatedInvoiceNumbers[0])}`,
+      to: "/billing/$id",
+      params: { id: tx.allocatedInvoiceNumbers[0] },
     };
   }
   if (tx.documentType === "purchase_order" && tx.documentId) {
     return {
       label: "Open Purchase Order",
-      href: `/purchase/${encodeURIComponent(tx.documentId)}`,
+      to: "/purchase/$id",
+      params: { id: tx.documentId },
     };
   }
   if (tx.documentType === "credit_note" || tx.documentType === "refund") {
     return {
       label: "Open Credit Notes",
-      href: "/credit-notes",
+      to: "/credit-notes",
     };
   }
   if (tx.documentType === "expense") {
     return {
       label: "Open Expenses",
-      href: "/expenses",
+      to: "/expenses",
     };
   }
   return null;
@@ -543,10 +549,17 @@ export function PaymentsTransactionDetailModal({
                   asChild
                   className="gap-1.5 text-xs font-semibold cursor-pointer"
                 >
-                  <a href={docRoute.href}>
-                    <ExternalLink className="h-3.5 w-3.5" />
-                    {docRoute.label}
-                  </a>
+                  {docRoute.to === "/billing/$id" || docRoute.to === "/purchase/$id" ? (
+                    <Link to={docRoute.to} params={docRoute.params} onClick={onClose}>
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      {docRoute.label}
+                    </Link>
+                  ) : (
+                    <Link to={docRoute.to} onClick={onClose}>
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      {docRoute.label}
+                    </Link>
+                  )}
                 </Button>
               )
             )}

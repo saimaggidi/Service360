@@ -382,10 +382,13 @@ export function calculateLineItem(
 
   return {
     id: target.id,
+    salesOrderItemId:
+      updates.salesOrderItemId !== undefined ? updates.salesOrderItemId : target.salesOrderItemId,
     productId,
     sparePartId,
     serviceTypeId,
     itemType,
+    category: updates.category !== undefined ? updates.category : target.category,
     taxId,
     name,
     sku,
@@ -400,6 +403,81 @@ export function calculateLineItem(
     taxAmount,
     subtotal: taxableAmount,
     total,
+  };
+}
+
+export interface SavedOrderItemInput {
+  id?: string | null;
+  salesOrderItemId?: string | null;
+  productId?: string | null;
+  sparePartId?: string | null;
+  serviceTypeId?: string | null;
+  itemName?: string | null;
+  sku?: string | null;
+  hsn?: string | null;
+  itemType?: "product" | "spare_part" | "service" | string | null;
+  quantity?: number | string | null;
+  unitPrice?: number | string | null;
+  unitMrp?: number | string | null;
+  discountAmount?: number | string | null;
+  gstRate?: number | string | null;
+  taxId?: string | null;
+  taxableAmount?: number | string | null;
+  taxAmount?: number | string | null;
+  lineTotal?: number | string | null;
+}
+
+/**
+ * Hydrates a saved sales order line item (where `unitPrice` is GST-exclusive
+ * and `discountAmount` is the total line discount) into a `LineItem` matching
+ * the `gstOption` tax basis used by the billing editor.
+ */
+export function hydrateLineItemFromSavedOrder(
+  it: SavedOrderItemInput,
+  id: string,
+  gstOption: "Included" | "Excluded" = "Included"
+): LineItem {
+  const exclusiveUnitPrice = Number(it.unitPrice || 0);
+  const qty = Math.max(1, Number(it.quantity || 1));
+  const gstRate = Number(it.gstRate || 0);
+  const subtotal = Number(it.taxableAmount || exclusiveUnitPrice * qty);
+  const taxAmount = Number(it.taxAmount || (subtotal * gstRate) / 100);
+  const total = Number(it.lineTotal || subtotal + taxAmount);
+
+  const unitOfferPrice =
+    gstOption === "Included"
+      ? total > 0
+        ? round2(total / qty)
+        : gstRate > 0
+          ? round2(exclusiveUnitPrice * (1 + gstRate / 100))
+          : exclusiveUnitPrice
+      : exclusiveUnitPrice;
+
+  const savedLineDiscount = Number(it.discountAmount || 0);
+  const unitDiscount = round2(savedLineDiscount / qty);
+  const mrp = Math.max(Number(it.unitMrp || 0), unitOfferPrice);
+
+  return {
+    id,
+    salesOrderItemId: it.id || it.salesOrderItemId || undefined,
+    productId: it.productId || undefined,
+    sparePartId: it.sparePartId || undefined,
+    serviceTypeId: it.serviceTypeId || undefined,
+    name: it.itemName || "Item",
+    sku: it.sku || "",
+    hsn: it.hsn || "8421",
+    mrp,
+    cost: unitOfferPrice,
+    qty,
+    discountType: "amount",
+    discountValue: unitDiscount,
+    offerPrice: unitOfferPrice,
+    tax: gstRate,
+    taxId: it.taxId || undefined,
+    taxAmount,
+    subtotal,
+    total,
+    itemType: it.itemType || "product",
   };
 }
 

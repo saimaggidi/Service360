@@ -21,6 +21,15 @@ function formatUnixOrDate(value: number | string | null | undefined, fallback = 
   return formatDisplayDate(value);
 }
 
+export function resolvePaymentStatus(
+  paidAmount: number,
+  balanceDue: number
+): "Unpaid" | "Partially Paid" | "Fully Paid" {
+  if (balanceDue <= 0) return "Fully Paid";
+  if (paidAmount > 0) return "Partially Paid";
+  return "Unpaid";
+}
+
 function getPlaceOfSupply(branding: CompanyBranding): string {
   const state = branding.stateName || "Telangana";
   return branding.stateCode ? `${state} (${branding.stateCode})` : state;
@@ -87,18 +96,36 @@ export function mapSalesOrderToTemplateData(
   const rawDueDate = (order as SalesOrderDetailDto & { dueDate?: string | number | null }).dueDate;
   const dueDate = rawDueDate ? formatUnixOrDate(rawDueDate, "") || undefined : undefined;
 
+  const grandTotal = Number(order.grandTotal || 0);
+  const paidAmount = Math.max(0, Number(order.amountPaid || 0));
+  const balanceDue = Math.max(
+    0,
+    order.balanceDue !== undefined && order.balanceDue !== null
+      ? Number(order.balanceDue)
+      : grandTotal - paidAmount
+  );
+  const displayStatus =
+    order.status === "Draft"
+      ? "Draft"
+      : resolvePaymentStatus(paidAmount, balanceDue);
+
   return {
     kind: "sales",
     documentTitle: "TAX INVOICE",
     documentNumber: order.code || order.id,
     issueDate: formatUnixOrDate(order.orderDate, formatDisplayDate(new Date())),
     dueDate,
-    status: order.status,
+    status: displayStatus,
     placeOfSupply: getPlaceOfSupply(branding),
     isInterState,
     partyLabel: "Billed To (Customer)",
     party: {
       name: order.customerName || "Walk-in Customer",
+      customerSegment:
+        (order as SalesOrderDetailDto & { customerSegment?: string | null }).customerSegment === "B2B" ||
+        Boolean(order.customerGstin?.trim())
+          ? "B2B"
+          : undefined,
       address: order.customerAddress || undefined,
       phone: order.customerPhone || undefined,
       email: order.customerEmail || undefined,
@@ -115,9 +142,9 @@ export function mapSalesOrderToTemplateData(
     taxTotal,
     otherCharges: order.otherCharges,
     roundOff: order.roundOff,
-    grandTotal: Number(order.grandTotal || 0),
-    paidAmount: Number(order.amountPaid || 0),
-    balanceDue: Number(order.balanceDue || 0),
+    grandTotal,
+    paidAmount,
+    balanceDue,
     notes: order.notes || undefined,
   };
 }
@@ -583,14 +610,10 @@ export function mapServiceRequestToTemplateData(
 
   const paymentStatus = breakdown.isWarrantyNonBillable
     ? `Covered (${req.serviceType})`
-    : invoice?.status ||
-      (breakdown.grandTotal === 0
-        ? "Paid"
-        : breakdown.balanceDue <= 0
-          ? "Paid"
-          : breakdown.paidAmount > 0
-            ? "Partially Paid"
-            : "Pending");
+    : resolvePaymentStatus(
+        isPersistedFullCoverage ? breakdown.grandTotal : breakdown.paidAmount,
+        isPersistedFullCoverage ? 0 : breakdown.balanceDue
+      );
 
   const grossItemsTotal = items.reduce((s, i) => s + i.lineTotal, 0);
   const effectiveDiscountTotal = isPersistedFullCoverage
