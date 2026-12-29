@@ -908,18 +908,28 @@ export function ServiceListPage() {
                     <td className="px-4 py-3 align-top">
                       <div className="space-y-1.5 w-[260px]">
                         <div>
-                          <button
-                            type="button"
-                            className="text-left font-semibold text-foreground hover:text-primary hover:underline cursor-pointer"
-                            onClick={() =>
-                              router.navigate({
-                                to: "/customers/$id",
-                                params: { id: row.customerId },
-                              })
-                            }
-                          >
-                            {row.customerName}
-                          </button>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              className="text-left font-semibold text-foreground hover:text-primary hover:underline cursor-pointer"
+                              onClick={() =>
+                                router.navigate({
+                                  to: "/customers/$id",
+                                  params: { id: row.customerId },
+                                })
+                              }
+                            >
+                              {row.customerName}
+                            </button>
+                            {row.isGuest && (
+                              <Badge
+                                variant="outline"
+                                className="text-[9px] px-1.5 py-0 font-bold uppercase bg-amber-500/10 text-amber-700 border-amber-300"
+                              >
+                                Guest
+                              </Badge>
+                            )}
+                          </div>
                           {row.customerPhone && (
                             <div className="mt-0.5 flex items-center gap-1 text-[11px] font-medium text-muted-foreground font-mono">
                               <Phone className="h-3 w-3 shrink-0 text-primary/70" />

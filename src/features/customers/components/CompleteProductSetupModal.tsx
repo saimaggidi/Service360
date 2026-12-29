@@ -181,7 +181,9 @@ export function CompleteProductSetupModal({
     const isInstReq = product.installationRequired ?? true;
     setInstallationRequired(isInstReq);
     setInstallationDate(product.installationDate || todayStr);
-    setInstallationTimeSlot(product.installationTimeSlot || "Morning (09:00 - 12:00)");
+    setInstallationTimeSlot(
+      (product.installationTimeSlot || "").trim() || "Morning (09:00 - 12:00)"
+    );
     setTechnicianId(product.installationTechnicianId || "");
     setTechnicianName(product.installationTechnicianName || "");
     setInstallationStatus(
@@ -194,7 +196,7 @@ export function CompleteProductSetupModal({
     // Registration fields
     setSerialNumber(product.serialNumber || "");
     setBrand(product.brand || "");
-    setModelName(product.modelName || "");
+    setModelName(product.modelName || product.productName || "");
     setWarrantyCode(product.warrantyCode || "");
 
     const isNoWarranty =
@@ -535,8 +537,22 @@ export function CompleteProductSetupModal({
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="Morning (09:00 - 12:00)">Morning (09:00 - 12:00)</SelectItem>
+                      <SelectItem value="Afternoon (12:00 - 15:00)">Afternoon (12:00 - 15:00)</SelectItem>
                       <SelectItem value="Afternoon (12:00 - 16:00)">Afternoon (12:00 - 16:00)</SelectItem>
+                      <SelectItem value="Evening (15:00 - 18:00)">Evening (15:00 - 18:00)</SelectItem>
                       <SelectItem value="Evening (16:00 - 20:00)">Evening (16:00 - 20:00)</SelectItem>
+                      {installationTimeSlot &&
+                        ![
+                          "Morning (09:00 - 12:00)",
+                          "Afternoon (12:00 - 15:00)",
+                          "Afternoon (12:00 - 16:00)",
+                          "Evening (15:00 - 18:00)",
+                          "Evening (16:00 - 20:00)",
+                        ].includes(installationTimeSlot) && (
+                          <SelectItem value={installationTimeSlot}>
+                            {installationTimeSlot}
+                          </SelectItem>
+                        )}
                     </SelectContent>
                   </Select>
                 </div>
@@ -832,8 +848,11 @@ export function CompleteProductSetupModal({
                         setWarrantyStartDate(e.target.value);
                         if (e.target.value) {
                           const base = new Date(e.target.value);
-                          base.setFullYear(base.getFullYear() + 1);
-                          setWarrantyEndDate(formatDateISO(base));
+                          if (!isNaN(base.getTime())) {
+                            const months = parseDurationMonths(warrantyTimeline) || 12;
+                            base.setMonth(base.getMonth() + months);
+                            setWarrantyEndDate(formatDateISO(base));
+                          }
                         }
                       }}
                       className="text-xs h-9"

@@ -257,7 +257,7 @@ describe("invoice-tax.utils & invoice-template.mappers", () => {
       updatedDate: 1700000100,
     };
     const amcMapped = mapServiceRequestToTemplateData(amcReq, MOCK_BRANDING);
-    assert.equal(amcMapped.status, "Covered (AMC)");
+    assert.equal(amcMapped.status, "AMC Covered");
     assert.equal(amcMapped.taxTotal, 0);
     assert.equal(amcMapped.grandTotal, 0);
 
@@ -457,7 +457,9 @@ describe("invoice-tax.utils & invoice-template.mappers", () => {
     assert.equal(mapped.items.length, 1);
     assert.equal(mapped.items[0].name, 'RO Sediment Filter 10"');
     assert.equal(mapped.items[0].lineTotal, 250);
-    assert.equal(mapped.discountTotal, 250);
+    assert.equal(mapped.discountTotal, 0);
+    assert.equal(mapped.coverageWaiverAmount, 250);
+    assert.equal(mapped.coverageLabel, "AMC Covered");
     assert.equal(mapped.taxTotal, 0);
     assert.equal(mapped.grandTotal, 0);
     assert.equal(mapped.balanceDue, 0);
@@ -499,7 +501,9 @@ describe("invoice-tax.utils & invoice-template.mappers", () => {
     assert.equal(mapped.items[0].lineTotal, 250);
     assert.equal(mapped.items[1].lineTotal, 300);
     assert.equal(mapped.items[2].lineTotal, 500);
-    assert.equal(mapped.discountTotal, 1050);
+    assert.equal(mapped.discountTotal, 0);
+    assert.equal(mapped.coverageWaiverAmount, 1050);
+    assert.equal(mapped.coverageLabel, "AMC Covered");
     assert.equal(mapped.grandTotal, 0);
   });
 
@@ -592,7 +596,9 @@ describe("invoice-tax.utils & invoice-template.mappers", () => {
     assert.equal(mapped.items[0].gstRate, 18);
     assert.equal(mapped.items[0].taxAmount, 45);
     assert.equal(mapped.items[0].lineTotal, 295);
-    assert.equal(mapped.discountTotal, 295);
+    assert.equal(mapped.discountTotal, 0);
+    assert.equal(mapped.coverageWaiverAmount, 295);
+    assert.equal(mapped.coverageLabel, "AMC Covered");
     assert.equal(mapped.taxTotal, 0);
     assert.equal(mapped.grandTotal, 0);
     assert.equal(mapped.balanceDue, 0);

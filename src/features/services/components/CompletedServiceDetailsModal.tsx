@@ -776,8 +776,26 @@ export function CompletedServiceDetailsModal({
                   <span className="font-mono font-bold text-foreground">{formatInr(breakdown.sparePartsCost)}</span>
                 </div>
                 <div className="rounded-lg border bg-background p-2">
-                  <span className="text-[10px] text-muted-foreground block">Discount</span>
-                  <span className="font-mono font-bold text-emerald-700">{formatInr(breakdown.discountAmount)}</span>
+                  <span className="text-[10px] text-muted-foreground block">
+                    {breakdown.isWarrantyNonBillable
+                      ? serviceRequest.serviceType === "AMC"
+                        ? "AMC Covered"
+                        : "Warranty Covered"
+                      : "Discount"}
+                  </span>
+                  <span
+                    className={
+                      breakdown.isWarrantyNonBillable
+                        ? serviceRequest.serviceType === "AMC"
+                          ? "font-mono font-bold text-indigo-700"
+                          : "font-mono font-bold text-emerald-700"
+                        : "font-mono font-bold text-emerald-700"
+                    }
+                  >
+                    {breakdown.isWarrantyNonBillable
+                      ? formatInr(Number(serviceRequest.coverageWaiverAmount ?? 0))
+                      : formatInr(breakdown.discountAmount)}
+                  </span>
                 </div>
                 <div className="rounded-lg border bg-background p-2">
                   <span className="text-[10px] text-muted-foreground block">GST Breakdown</span>

@@ -43,6 +43,7 @@ export interface CustomerOptionItem {
   address?: string;
   city?: string;
   label?: string;
+  isGuest?: boolean;
   customerId?: string;
   isActive?: boolean;
 }
@@ -162,6 +163,7 @@ export interface CreateCustomerApiInput {
   status?: "Active" | "Inactive" | "Blocked" | string;
   sourceLeadId?: string | null;
   sourceLeadCode?: string | null;
+  isGuest?: boolean;
 }
 
 export type UpdateCustomerApiInput = Partial<CreateCustomerApiInput>;

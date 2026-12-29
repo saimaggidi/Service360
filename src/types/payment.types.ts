@@ -391,6 +391,9 @@ export interface OrgUnifiedTransaction {
   serviceRequestId?: string | null;
   serviceScheduledDate?: string | null;
   serviceCompletedDate?: string | null;
+  coverageType?: "AMC" | "Warranty" | null;
+  coverageWaiverAmount?: number | null;
+  isFullCoverage?: boolean;
   agentHandover?: ServiceAgentHandover | null;
   channelSplit?: Array<{ channel: NormalizedPaymentChannel; amount: number }> | null;
 }
@@ -413,6 +416,7 @@ export interface OrgPaymentsOverview {
   monthOutflow: number;
   monthNetCashflow: number;
   dueClearedCount: number;
+  totalCoveredValueGiven?: number;
   dueClearedAmount: number;
   pendingCustomerDueAmount: number;
   pendingCustomerDueCount: number;

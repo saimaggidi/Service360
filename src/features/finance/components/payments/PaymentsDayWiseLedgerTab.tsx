@@ -50,7 +50,12 @@ import {
 import { PaginationBar, StatusBadge } from "@/components/data-primitives";
 import { formatDisplayDate, formatDisplayDateTime } from "@/lib/date-utils";
 import { cn } from "@/lib/utils";
-import { getCategoryTone, getTxStatusTone } from "./payment-badge-meta";
+import {
+  getCategoryTone,
+  getCoverageBadgeClass,
+  getCoverageBadgeLabel,
+  getTxStatusTone,
+} from "./payment-badge-meta";
 import type {
   NormalizedPaymentChannel,
   OrgDayWiseLedgerRow,
@@ -558,14 +563,40 @@ export function PaymentsDayWiseLedgerTab({
                                           )}
                                         </td>
                                         <td className="px-3 py-2">
-                                          <StatusBadge tone={getCategoryTone(tx.category)}>
-                                            {tx.category}
-                                          </StatusBadge>
+                                          <div className="flex flex-wrap items-center gap-1">
+                                            <StatusBadge tone={getCategoryTone(tx.category)}>
+                                              {tx.category}
+                                            </StatusBadge>
+                                            {getCoverageBadgeLabel(tx.coverageType) && (
+                                              <span
+                                                className={cn(
+                                                  "inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10px] font-bold leading-none whitespace-nowrap",
+                                                  getCoverageBadgeClass(tx.coverageType),
+                                                )}
+                                              >
+                                                {getCoverageBadgeLabel(tx.coverageType)}
+                                              </span>
+                                            )}
+                                          </div>
                                         </td>
                                         <td className="px-3 py-2 text-right font-mono text-xs font-semibold text-foreground whitespace-nowrap">
-                                          {tx.documentTotal !== undefined && tx.documentTotal !== null
-                                            ? formatInrAmount(tx.documentTotal, true)
-                                            : formatInrAmount(tx.amount, true)}
+                                          <div>
+                                            {tx.documentTotal !== undefined && tx.documentTotal !== null
+                                              ? formatInrAmount(tx.documentTotal, true)
+                                              : formatInrAmount(tx.amount, true)}
+                                          </div>
+                                          {tx.coverageType && (tx.coverageWaiverAmount ?? 0) > 0 && (
+                                            <div
+                                              className={cn(
+                                                "text-[10px] font-medium",
+                                                tx.coverageType === "AMC"
+                                                  ? "text-indigo-600 dark:text-indigo-400"
+                                                  : "text-emerald-600 dark:text-emerald-400",
+                                              )}
+                                            >
+                                              Covered: {formatInrAmount(tx.coverageWaiverAmount ?? 0, true)}
+                                            </div>
+                                          )}
                                         </td>
                                         <td className="px-3 py-2 text-right whitespace-nowrap">
                                           <span

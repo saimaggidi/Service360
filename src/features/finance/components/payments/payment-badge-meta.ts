@@ -82,3 +82,20 @@ export function getTxStatusTone(
 export function getSourceLabel(source: OrgTransactionSourceModule): string {
   return SOURCE_MODULE_LABEL[source] || source;
 }
+
+export function getCoverageBadgeClass(
+  coverageType?: "AMC" | "Warranty" | null,
+): string {
+  if (coverageType === "AMC") {
+    return "border-indigo-200 bg-indigo-50 text-indigo-700";
+  }
+  return "border-emerald-200 bg-emerald-50 text-emerald-700";
+}
+
+export function getCoverageBadgeLabel(
+  coverageType?: "AMC" | "Warranty" | null,
+): string | null {
+  if (coverageType === "AMC") return "AMC Covered";
+  if (coverageType === "Warranty") return "Warranty Covered";
+  return null;
+}

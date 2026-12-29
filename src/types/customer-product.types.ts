@@ -195,6 +195,7 @@ export interface ServiceScheduleItem {
   categoryName: string;
   customerTypeId: string | null;
   customerTypeName: string;
+  isGuest?: boolean;
   productId: string | null;
   productCategoryId?: string | null;
   productCategoryName?: string | null;
