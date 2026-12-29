@@ -44,6 +44,7 @@ export interface CreateSalesOrderInput {
   customerName: string;
   customerPhone?: string | null;
   customerGstin?: string | null;
+  customerSegment?: "B2B" | "B2C" | null;
   orderDate: number; // Unix seconds
   grossAmount?: number;
   discountAmount?: number;
@@ -70,6 +71,7 @@ export interface SalesOrderListDto {
   customerId: string | null;
   customerName: string;
   customerPhone: string | null;
+  customerSegment?: "B2B" | "B2C";
   orderDate: number; // Unix seconds
   taxableAmount: number;
   taxAmount: number;

@@ -1326,8 +1326,15 @@ export function PaymentsPage() {
                                 </div>
                               </td>
                               <td className="px-3 py-2.5">
-                                <div className="text-xs font-semibold text-foreground max-w-[160px] truncate">
-                                  {tx.partyName}
+                                <div className="flex items-center gap-1.5 max-w-[180px]">
+                                  <span className="text-xs font-semibold text-foreground truncate">
+                                    {tx.partyName}
+                                  </span>
+                                  {tx.customerSegment === "B2B" && (
+                                    <span className="inline-flex shrink-0 items-center rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0 text-[10px] font-bold text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300">
+                                      B2B
+                                    </span>
+                                  )}
                                 </div>
                                 {tx.partyPhone && (
                                   <div className="text-[11px] font-mono text-muted-foreground">
@@ -1390,84 +1397,12 @@ export function PaymentsPage() {
                                     variant="outline"
                                     size="sm"
                                     onClick={() => setSelectedTx(tx)}
-                                    className="h-7 px-2 text-xs cursor-pointer"
+                                    className="h-8 text-xs font-semibold gap-1 cursor-pointer hover:bg-primary hover:text-primary-foreground"
                                     title="View Transaction Details"
                                   >
                                     <Eye className="h-3.5 w-3.5" />
+                                    View
                                   </Button>
-                                  {(() => {
-                                    const canReceipt = Boolean(
-                                      tx.receiptNumber &&
-                                        tx.sourceModule === "payment_transaction",
-                                    );
-                                    const isServicePaymentEdit =
-                                      tx.category === "Service Payment" &&
-                                      Boolean(tx.serviceRequestId || tx.documentId);
-                                    const editTarget = !isServicePaymentEdit
-                                      ? getTransactionEditRoute(tx)
-                                      : null;
-                                    if (!canReceipt && !editTarget && !isServicePaymentEdit)
-                                      return null;
-                                    return (
-                                      <DropdownMenu>
-                                        <DropdownMenuTrigger asChild>
-                                          <Button
-                                            variant="outline"
-                                            size="sm"
-                                            className="h-7 w-7 p-0 text-xs cursor-pointer"
-                                            title="More actions"
-                                          >
-                                            <MoreVertical className="h-3.5 w-3.5" />
-                                          </Button>
-                                        </DropdownMenuTrigger>
-                                        <DropdownMenuContent align="end" className="w-44">
-                                          {canReceipt && (
-                                            <DropdownMenuItem
-                                              onClick={() =>
-                                                setActiveReceiptNumber(tx.receiptNumber)
-                                              }
-                                              className="text-xs gap-2 cursor-pointer"
-                                            >
-                                              <Receipt className="h-3.5 w-3.5 text-primary" />
-                                              <span>View Receipt</span>
-                                            </DropdownMenuItem>
-                                          )}
-                                          {isServicePaymentEdit && (
-                                            <DropdownMenuItem
-                                              onClick={() => void handleOpenServiceInvoice(tx)}
-                                              className="text-xs gap-2 cursor-pointer"
-                                            >
-                                              <FileText className="h-3.5 w-3.5 text-primary" />
-                                              <span>View Service Invoice</span>
-                                            </DropdownMenuItem>
-                                          )}
-                                          {editTarget &&
-                                            ((editTarget.to === "/billing/new" &&
-                                              (hasPermission("billing:edit") ||
-                                                hasPermission("sales:edit"))) ||
-                                              (editTarget.to === "/purchase/new" &&
-                                                hasPermission("purchase:edit")) ||
-                                              (editTarget.to === "/expenses" &&
-                                                hasPermission("expenses:edit")) ||
-                                              (editTarget.to === "/credit-notes" &&
-                                                hasPermission("billing:edit"))) && (
-                                            <DropdownMenuItem
-                                              onClick={() =>
-                                                router.navigate({
-                                                  to: editTarget.to,
-                                                  search: editTarget.search,
-                                                })
-                                              }
-                                              className="text-xs gap-2 cursor-pointer"
-                                            >
-                                              <Pencil className="h-3.5 w-3.5" />
-                                              <span>{editTarget.label || "Edit"}</span>
-                                            </DropdownMenuItem>
-                                          )}
-                                        </DropdownMenuContent>
-                                      </DropdownMenu>
-                                    );
-                                  })()}
                                 </div>
                               </td>
                             </tr>
@@ -1503,8 +1438,15 @@ export function PaymentsPage() {
 
                             <div className="flex items-baseline justify-between gap-2">
                               <div className="min-w-0">
-                                <div className="text-sm font-semibold text-foreground truncate">
-                                  {tx.partyName}
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span className="text-sm font-semibold text-foreground truncate">
+                                    {tx.partyName}
+                                  </span>
+                                  {tx.customerSegment === "B2B" && (
+                                    <span className="inline-flex shrink-0 items-center rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0 text-[10px] font-bold text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300">
+                                      B2B
+                                    </span>
+                                  )}
                                 </div>
                                 <div className="text-[11px] font-mono text-muted-foreground truncate">
                                   {tx.documentNumber}

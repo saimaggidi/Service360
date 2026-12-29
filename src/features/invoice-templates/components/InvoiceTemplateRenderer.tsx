@@ -41,6 +41,78 @@ function TaxBreakdownRows({
   );
 }
 
+function PaymentSummaryRows({
+  data,
+  paidLabel = "Total Amount Paid",
+  balanceLabel = "Balance Due",
+  paidClassName = "flex justify-between text-emerald-700 font-semibold pt-0.5",
+  balancePositiveClassName = "flex justify-between font-bold text-amber-700",
+  balanceClearedClassName = "flex justify-between font-bold text-emerald-700",
+  statusClassName = "flex justify-between text-[10px] font-semibold pt-0.5",
+  valueClassName = "font-mono",
+}: {
+  data: InvoiceTemplateData;
+  paidLabel?: string;
+  balanceLabel?: string;
+  paidClassName?: string;
+  balancePositiveClassName?: string;
+  balanceClearedClassName?: string;
+  statusClassName?: string;
+  valueClassName?: string;
+}) {
+  if (data.kind === "quotation" || data.balanceDue === undefined) return null;
+  const paid = Math.max(0, Number(data.paidAmount ?? 0));
+  const balance = Math.max(0, Number(data.balanceDue ?? 0));
+  const statusLabel =
+    data.status && /^covered\b/i.test(data.status)
+      ? data.status
+      : balance <= 0
+        ? "Fully Paid"
+        : paid > 0
+          ? "Partially Paid"
+          : "Unpaid";
+  const statusToneClass =
+    balance <= 0
+      ? "text-emerald-700"
+      : paid > 0
+        ? "text-amber-700"
+        : "text-rose-600";
+
+  return (
+    <>
+      {data.paidAmount !== undefined && (
+        <div className={paidClassName}>
+          <span>{paidLabel}</span>
+          <span className={valueClassName}>{formatInr(paid)}</span>
+        </div>
+      )}
+      <div className={balance <= 0 ? balanceClearedClassName : balancePositiveClassName}>
+        <span>{balanceLabel}</span>
+        <span className={valueClassName}>{formatInr(balance)}</span>
+      </div>
+      <div className={statusClassName}>
+        <span className="text-slate-500">Payment Status</span>
+        <span className={statusToneClass}>{statusLabel}</span>
+      </div>
+      {balance > 0 && data.dueDate && (
+        <div className="flex justify-between text-[10px] text-slate-600">
+          <span>Due Date</span>
+          <span className={cn(valueClassName, "font-semibold")}>{data.dueDate}</span>
+        </div>
+      )}
+    </>
+  );
+}
+
+function PartySegmentTag({ party }: { party: InvoiceTemplateData["party"] }) {
+  if (party.customerSegment !== "B2B") return null;
+  return (
+    <span className="inline-flex items-center rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0 text-[9px] font-bold uppercase tracking-wide text-indigo-700 align-middle">
+      B2B
+    </span>
+  );
+}
+
 function BrandLogo({
   branding,
   darkBg = false,
@@ -305,7 +377,10 @@ function ProfessionalCorporateTemplate({ data, branding }: { data: InvoiceTempla
         <div className="grid grid-cols-2 gap-4 text-[11px]">
           <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 space-y-1">
             <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500">{data.partyLabel}</span>
-            <p className="text-sm font-bold text-slate-900">{data.party.name}</p>
+            <p className="text-sm font-bold text-slate-900 flex items-center gap-1.5 flex-wrap">
+              <span>{data.party.name}</span>
+              <PartySegmentTag party={data.party} />
+            </p>
             {data.party.address && <p className="text-slate-600">{data.party.address}</p>}
             <p className="text-slate-600">
               {[data.party.phone, data.party.email].filter(Boolean).join(" · ")}
@@ -388,12 +463,12 @@ function ProfessionalCorporateTemplate({ data, branding }: { data: InvoiceTempla
               <span>Grand Total</span>
               <span className="font-mono">{formatInr(data.grandTotal)}</span>
             </div>
-            {data.balanceDue !== undefined && data.balanceDue > 0 && (
-              <div className="flex justify-between text-[11px] font-bold text-amber-700 pt-0.5">
-                <span>Balance Due</span>
-                <span className="font-mono">{formatInr(data.balanceDue)}</span>
-              </div>
-            )}
+            <PaymentSummaryRows
+              data={data}
+              paidClassName="flex justify-between text-[11px] font-semibold text-emerald-700 pt-0.5"
+              balancePositiveClassName="flex justify-between text-[11px] font-bold text-amber-700"
+              balanceClearedClassName="flex justify-between text-[11px] font-bold text-emerald-700"
+            />
           </div>
         </div>
 
@@ -443,7 +518,10 @@ function ModernMinimalTemplate({ data, branding }: { data: InvoiceTemplateData; 
         </div>
         <div className="space-y-1">
           <span className="text-[9px] font-bold uppercase tracking-widest text-slate-400">{data.partyLabel}</span>
-          <p className="font-semibold text-slate-900">{data.party.name}</p>
+          <p className="font-semibold text-slate-900 flex items-center gap-1.5 flex-wrap">
+            <span>{data.party.name}</span>
+            <PartySegmentTag party={data.party} />
+          </p>
           {data.party.address && <p className="text-slate-500">{data.party.address}</p>}
           {data.party.gstin && <p className="font-mono text-[10px] text-slate-600">GSTIN: {data.party.gstin}</p>}
         </div>
@@ -507,6 +585,12 @@ function ModernMinimalTemplate({ data, branding }: { data: InvoiceTemplateData; 
             <span>Payable</span>
             <span className="font-mono">{formatInr(data.grandTotal)}</span>
           </div>
+          <PaymentSummaryRows
+            data={data}
+            paidClassName="flex justify-between text-[11px] font-semibold text-emerald-700 pt-1"
+            balancePositiveClassName="flex justify-between text-[11px] font-bold text-amber-700"
+            balanceClearedClassName="flex justify-between text-[11px] font-bold text-emerald-700"
+          />
         </div>
       </div>
 
@@ -574,7 +658,10 @@ function GstTaxInvoiceTemplate({ data, branding }: { data: InvoiceTemplateData; 
       {/* Buyer Details Box */}
       <div className="border border-slate-700 p-3 space-y-0.5 text-[10px]">
         <span className="font-bold uppercase tracking-wider text-slate-500 text-[9px]">{data.partyLabel}</span>
-        <p className="text-xs font-bold text-slate-900">{data.party.name}</p>
+        <p className="text-xs font-bold text-slate-900 flex items-center gap-1.5 flex-wrap">
+          <span>{data.party.name}</span>
+          <PartySegmentTag party={data.party} />
+        </p>
         {data.party.address && <p className="text-slate-600">{data.party.address}</p>}
         <p className="font-semibold">
           GSTIN/UIN: <span className="font-mono">{data.party.gstin || "Unregistered"}</span>
@@ -641,18 +728,7 @@ function GstTaxInvoiceTemplate({ data, branding }: { data: InvoiceTemplateData; 
             <span>Invoice Total</span>
             <span className="font-mono">{formatInr(data.grandTotal)}</span>
           </div>
-          {data.paidAmount !== undefined && data.paidAmount > 0 && (
-            <div className="flex justify-between text-emerald-700 font-semibold pt-0.5">
-              <span>Amount Paid</span>
-              <span className="font-mono">{formatInr(data.paidAmount)}</span>
-            </div>
-          )}
-          {data.balanceDue !== undefined && data.balanceDue > 0 && (
-            <div className="flex justify-between font-bold text-amber-700">
-              <span>Balance Due</span>
-              <span className="font-mono">{formatInr(data.balanceDue)}</span>
-            </div>
-          )}
+          <PaymentSummaryRows data={data} />
         </div>
       </div>
 
@@ -758,7 +834,10 @@ function PosThermalReceiptTemplate({
         {data.party.name && (
           <div className="flex justify-between gap-2">
             <span>Customer:</span>
-            <span className="text-right truncate">{data.party.name}</span>
+            <span className="text-right truncate inline-flex items-center gap-1">
+              <span>{data.party.name}</span>
+              <PartySegmentTag party={data.party} />
+            </span>
           </div>
         )}
         <div className="flex justify-between gap-2">
@@ -823,18 +902,15 @@ function PosThermalReceiptTemplate({
           <span>{formatInr(data.grandTotal)}</span>
         </div>
 
-        {data.paidAmount !== undefined && (
-          <div className="flex justify-between text-[9px]">
-            <span>Paid ({data.paymentMethod || "Counter"})</span>
-            <span>{formatInr(data.paidAmount)}</span>
-          </div>
-        )}
-        {data.balanceDue !== undefined && data.balanceDue > 0 && (
-          <div className="flex justify-between text-[9px] font-bold">
-            <span>Balance Due</span>
-            <span>{formatInr(data.balanceDue)}</span>
-          </div>
-        )}
+        <PaymentSummaryRows
+          data={data}
+          paidLabel={`Paid (${data.paymentMethod || "Counter"})`}
+          paidClassName="flex justify-between text-[9px]"
+          balancePositiveClassName="flex justify-between text-[9px] font-bold"
+          balanceClearedClassName="flex justify-between text-[9px] font-bold text-emerald-700"
+          statusClassName="flex justify-between text-[9px] font-semibold"
+          valueClassName=""
+        />
       </div>
 
       {/* QR & Barcode */}
@@ -936,7 +1012,10 @@ function ServiceClassicTemplate({ data, branding }: { data: InvoiceTemplateData;
         <div className="grid grid-cols-2 gap-4 text-[11px]">
           <div className="rounded-lg border border-slate-200 p-3 space-y-0.5">
             <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">{data.partyLabel}</span>
-            <p className="font-bold text-slate-900 text-xs">{data.party.name}</p>
+            <p className="font-bold text-slate-900 text-xs flex items-center gap-1.5 flex-wrap">
+              <span>{data.party.name}</span>
+              <PartySegmentTag party={data.party} />
+            </p>
             {data.party.address && <p className="text-slate-600">{data.party.address}</p>}
             <p className="text-slate-500">{[data.party.phone, data.party.email].filter(Boolean).join(" · ")}</p>
           </div>
@@ -1014,24 +1093,12 @@ function ServiceClassicTemplate({ data, branding }: { data: InvoiceTemplateData;
               <span>Net Payable</span>
               <span className="font-mono">{formatInr(data.grandTotal)}</span>
             </div>
-            {data.paidAmount !== undefined && data.paidAmount > 0 && (
-              <div className="flex justify-between text-[10px] text-emerald-700">
-                <span>Amount Paid</span>
-                <span className="font-mono">{formatInr(data.paidAmount)}</span>
-              </div>
-            )}
-            {data.balanceDue !== undefined && data.balanceDue > 0 && (
-              <div className="flex justify-between text-[11px] font-bold text-amber-700">
-                <span>Balance Due</span>
-                <span className="font-mono">{formatInr(data.balanceDue)}</span>
-              </div>
-            )}
-            {data.balanceDue !== undefined && data.balanceDue > 0 && data.dueDate && (
-              <div className="flex justify-between text-[10px] text-slate-600">
-                <span>Due Date</span>
-                <span className="font-mono font-semibold">{data.dueDate}</span>
-              </div>
-            )}
+            <PaymentSummaryRows
+              data={data}
+              paidClassName="flex justify-between text-[10px] font-semibold text-emerald-700 pt-0.5"
+              balancePositiveClassName="flex justify-between text-[11px] font-bold text-amber-700"
+              balanceClearedClassName="flex justify-between text-[11px] font-bold text-emerald-700"
+            />
           </div>
         </div>
 
@@ -1084,7 +1151,10 @@ function ServiceModernTemplate({ data, branding }: { data: InvoiceTemplateData; 
         <div className="grid grid-cols-2 gap-4 text-[11px]">
           <div className="rounded-lg bg-slate-50 border border-slate-200 p-3.5 space-y-1">
             <span className="text-[9px] font-bold uppercase tracking-wider text-indigo-600">{data.partyLabel}</span>
-            <p className="font-bold text-slate-900 text-xs">{data.party.name}</p>
+            <p className="font-bold text-slate-900 text-xs flex items-center gap-1.5 flex-wrap">
+              <span>{data.party.name}</span>
+              <PartySegmentTag party={data.party} />
+            </p>
             {data.party.address && <p className="text-slate-600">{data.party.address}</p>}
             <p className="text-slate-500">{[data.party.phone, data.party.email].filter(Boolean).join(" · ")}</p>
             {data.party.gstin && <p className="font-mono text-[10px] text-slate-700">GSTIN: {data.party.gstin}</p>}
@@ -1176,24 +1246,12 @@ function ServiceModernTemplate({ data, branding }: { data: InvoiceTemplateData; 
               <span>Grand Total</span>
               <span className="font-mono">{formatInr(data.grandTotal)}</span>
             </div>
-            {data.paidAmount !== undefined && data.paidAmount > 0 && (
-              <div className="flex justify-between text-[10px] font-semibold text-emerald-700 pt-0.5">
-                <span>Amount Paid</span>
-                <span className="font-mono">{formatInr(data.paidAmount)}</span>
-              </div>
-            )}
-            {data.balanceDue !== undefined && data.balanceDue > 0 && (
-              <div className="flex justify-between text-[11px] font-bold text-amber-700">
-                <span>Balance Due</span>
-                <span className="font-mono">{formatInr(data.balanceDue)}</span>
-              </div>
-            )}
-            {data.balanceDue !== undefined && data.balanceDue > 0 && data.dueDate && (
-              <div className="flex justify-between text-[10px] text-slate-600">
-                <span>Due Date</span>
-                <span className="font-mono font-semibold">{data.dueDate}</span>
-              </div>
-            )}
+            <PaymentSummaryRows
+              data={data}
+              paidClassName="flex justify-between text-[10px] font-semibold text-emerald-700 pt-0.5"
+              balancePositiveClassName="flex justify-between text-[11px] font-bold text-amber-700"
+              balanceClearedClassName="flex justify-between text-[11px] font-bold text-emerald-700"
+            />
           </div>
         </div>
 
@@ -1254,7 +1312,10 @@ function ServiceTechnicalTemplate({ data, branding }: { data: InvoiceTemplateDat
         </div>
         <div className="p-2 border-r border-slate-300 col-span-2">
           <span className="text-[8.5px] font-bold uppercase text-slate-500 block">{data.partyLabel}</span>
-          <span className="font-bold text-[11px]">{data.party.name}</span>
+          <span className="font-bold text-[11px] inline-flex items-center gap-1.5 flex-wrap">
+            <span>{data.party.name}</span>
+            <PartySegmentTag party={data.party} />
+          </span>
           {data.party.address && <p className="text-slate-600">{data.party.address}</p>}
         </div>
         <div className="p-2 border-r border-slate-300">
@@ -1329,24 +1390,12 @@ function ServiceTechnicalTemplate({ data, branding }: { data: InvoiceTemplateDat
             <span>Total Payable</span>
             <span className="font-mono">{formatInr(data.grandTotal)}</span>
           </div>
-          {data.paidAmount !== undefined && data.paidAmount > 0 && (
-            <div className="flex justify-between text-[10px] font-semibold text-emerald-700 pt-0.5">
-              <span>Amount Paid</span>
-              <span className="font-mono">{formatInr(data.paidAmount)}</span>
-            </div>
-          )}
-          {data.balanceDue !== undefined && data.balanceDue > 0 && (
-            <div className="flex justify-between text-[10.5px] font-bold text-amber-700">
-              <span>Balance Due</span>
-              <span className="font-mono">{formatInr(data.balanceDue)}</span>
-            </div>
-          )}
-          {data.balanceDue !== undefined && data.balanceDue > 0 && data.dueDate && (
-            <div className="flex justify-between text-[10px] text-slate-600">
-              <span>Due Date</span>
-              <span className="font-mono font-semibold">{data.dueDate}</span>
-            </div>
-          )}
+          <PaymentSummaryRows
+            data={data}
+            paidClassName="flex justify-between text-[10px] font-semibold text-emerald-700 pt-0.5"
+            balancePositiveClassName="flex justify-between text-[10.5px] font-bold text-amber-700"
+            balanceClearedClassName="flex justify-between text-[10.5px] font-bold text-emerald-700"
+          />
         </div>
       </div>
 

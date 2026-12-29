@@ -641,4 +641,59 @@ describe("invoice-html.utils & URL sanitization", () => {
     assert.equal((source.match(/\ba4-sheet\b/g) || []).length >= 6, true);
     assert.equal((source.match(/<SheetFooterSlot\b/g) || []).length >= 6, true);
   });
+
+  it("maps Unpaid, Partially Paid, and Fully Paid statuses without altering original Grand Total", () => {
+    const baseOrder = {
+      id: "so-pay-1",
+      code: "INV-1001",
+      customerId: null,
+      customerName: "Test Customer",
+      customerPhone: "9999999999",
+      customerEmail: null,
+      customerAddress: null,
+      customerGstin: null,
+      orderDate: 1796659757,
+      grossAmount: 1000,
+      discountAmount: 0,
+      taxableAmount: 847.46,
+      taxAmount: 152.54,
+      cgstAmount: 76.27,
+      sgstAmount: 76.27,
+      otherCharges: 0,
+      grandTotal: 1000,
+      status: "Completed" as const,
+      completedAt: 1796659757,
+      itemsCount: 1,
+      createdAt: 1796659757,
+      items: [],
+      notes: null,
+    };
+
+    const unpaid = mapSalesOrderToTemplateData(
+      { ...baseOrder, amountPaid: 0, balanceDue: 1000 },
+      MOCK_BRANDING,
+    );
+    assert.equal(unpaid.grandTotal, 1000);
+    assert.equal(unpaid.paidAmount, 0);
+    assert.equal(unpaid.balanceDue, 1000);
+    assert.equal(unpaid.status, "Unpaid");
+
+    const partial = mapSalesOrderToTemplateData(
+      { ...baseOrder, amountPaid: 400, balanceDue: 600 },
+      MOCK_BRANDING,
+    );
+    assert.equal(partial.grandTotal, 1000);
+    assert.equal(partial.paidAmount, 400);
+    assert.equal(partial.balanceDue, 600);
+    assert.equal(partial.status, "Partially Paid");
+
+    const paid = mapSalesOrderToTemplateData(
+      { ...baseOrder, amountPaid: 1000, balanceDue: 0 },
+      MOCK_BRANDING,
+    );
+    assert.equal(paid.grandTotal, 1000);
+    assert.equal(paid.paidAmount, 1000);
+    assert.equal(paid.balanceDue, 0);
+    assert.equal(paid.status, "Fully Paid");
+  });
 });
