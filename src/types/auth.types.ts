@@ -53,6 +53,21 @@ export interface RegisterInput {
   password?: string;
   organizationName: string;
   mobileNumber?: string;
+  /** 6-digit code emailed by `requestRegistrationOtp`. */
+  otp: string;
+}
+
+export interface RegistrationOtpInput {
+  email: string;
+  fullName: string;
+  mobileNumber?: string;
+}
+
+export interface RegistrationOtpResult {
+  expiresInSeconds: number;
+  resendAfterSeconds: number;
+  /** Emails still allowed for this address in the current hour. */
+  sendsLeft: number;
 }
 
 export interface LoginInput {

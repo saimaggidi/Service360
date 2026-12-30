@@ -4,7 +4,15 @@ import { getActiveUser, setActiveUser } from "@/lib/permissions";
 import { clearPersistedNavigationState } from "@/lib/navigation-history";
 import { detachPushOnLogout, syncPushSubscription } from "@/lib/push-notifications";
 import { clearOrganizationScopedCaches } from "@/services/storage/repository.service";
-import type { RegisterInput, LoginInput, AuthResponse, AuthUser, UserSession } from "@/types/auth.types";
+import type {
+  RegisterInput,
+  RegistrationOtpInput,
+  RegistrationOtpResult,
+  LoginInput,
+  AuthResponse,
+  AuthUser,
+  UserSession,
+} from "@/types/auth.types";
 
 const INACTIVITY_TIMEOUT_MS = 3 * 60 * 60 * 1000; // 3 hours default
 const STORAGE_KEYS = {
@@ -16,7 +24,26 @@ const STORAGE_KEYS = {
 
 class AuthService {
   /**
-   * Registers a new organization and primary Administrator account
+   * Emails a 6-digit code to the address being registered
+   * POST /api/auth/register/request-otp
+   */
+  public async requestRegistrationOtp(
+    payload: RegistrationOtpInput,
+  ): Promise<RegistrationOtpResult> {
+    const response = await apiClient.post<{ data: RegistrationOtpResult }>(
+      "/api/auth/register/request-otp",
+      {
+        email: payload.email.trim().toLowerCase(),
+        fullName: payload.fullName.trim(),
+        mobileNumber: payload.mobileNumber?.trim() || undefined,
+      },
+    );
+    return response.data;
+  }
+
+  /**
+   * Registers a new organization and primary Administrator account.
+   * Needs the code from `requestRegistrationOtp`.
    * POST /api/auth/register
    */
   public async register(payload: RegisterInput): Promise<AuthResponse> {
@@ -27,6 +54,7 @@ class AuthService {
       password: payload.password,
       organizationName: payload.organizationName.trim(),
       mobileNumber: payload.mobileNumber?.trim() || undefined,
+      otp: payload.otp,
     });
 
     this.saveSession(response, {
