@@ -281,7 +281,7 @@ export function RaiseComplaintDrawer({
 
         // 1. Live customer API search
         const apiResults = await customerService.getOptions(
-          { search: trimmed },
+          { search: trimmed, includeGuests: true },
           { signal: abortCtrl.signal }
         );
 
@@ -378,7 +378,7 @@ export function RaiseComplaintDrawer({
       searchAbortRef.current = abortCtrl;
       try {
         const apiResults = await customerService.getOptions(
-          { search: trimmed },
+          { search: trimmed, includeGuests: true },
           { signal: abortCtrl.signal }
         );
 
@@ -414,9 +414,9 @@ export function RaiseComplaintDrawer({
     }, 300);
   };
 
-  // Select an existing customer: auto-populates name, mobile, and loads optional registered products
+  // Select an existing customer (regular or Guest): auto-populates name, mobile, and loads optional registered products
   const selectExistingCustomer = (c: CustomerOptionItem) => {
-    setCustomerType("Existing");
+    setCustomerType(c.isGuest ? "Guest" : "Existing");
     setCustomerId(c.id);
     setCustomerName(c.name || "");
     if (c.phone) {
@@ -721,7 +721,17 @@ export function RaiseComplaintDrawer({
                             {(c.name || "C").charAt(0).toUpperCase()}
                           </div>
                           <div className="min-w-0">
-                            <p className="text-xs font-semibold text-foreground truncate">{c.name}</p>
+                            <div className="flex items-center gap-1.5">
+                              <p className="text-xs font-semibold text-foreground truncate">{c.name}</p>
+                              {c.isGuest && (
+                                <Badge
+                                  variant="outline"
+                                  className="text-[9px] px-1.5 py-0 font-bold uppercase bg-amber-500/10 text-amber-700 border-amber-300 shrink-0"
+                                >
+                                  Guest
+                                </Badge>
+                              )}
+                            </div>
                             <p className="text-[11px] text-muted-foreground font-mono">
                               {c.phone || "No phone"}
                             </p>
@@ -1020,37 +1030,6 @@ export function RaiseComplaintDrawer({
               />
             </Field>
           </FormSection>
-
-          {/* Bottom Action Footer */}
-          <div className="flex items-center justify-end gap-2 pt-4 border-t">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={isSubmitting}
-              onClick={() => {
-                onOpenChange(false);
-                resetForm();
-              }}
-              className="cursor-pointer"
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              disabled={isSubmitting}
-              onClick={() => handleSubmit()}
-              className="gap-1.5 font-semibold bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer shadow-xs disabled:opacity-60"
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Submitting...</span>
-                </>
-              ) : (
-                "Submit Complaint"
-              )}
-            </Button>
-          </div>
         </div>
       </SheetContent>
     </Sheet>

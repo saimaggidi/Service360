@@ -91,6 +91,7 @@ export interface InvoiceTemplateData {
   discountTotal: number;
   coverageLabel?: "AMC Covered" | "Warranty Covered" | null;
   coverageWaiverAmount?: number;
+  complaintNumber?: string | null;
   taxableAmount: number;
   cgstAmount: number;
   sgstAmount: number;

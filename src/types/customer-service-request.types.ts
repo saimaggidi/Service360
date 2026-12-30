@@ -25,6 +25,8 @@ export interface CustomerServiceRequest {
   requestNumber: string;
   customerType?: 'Existing' | 'Guest';
   isGuest?: boolean;
+  complaintId?: string | null;
+  complaintNumber?: string | null;
   customerId: string;
   customerName?: string;
   customerPhone?: string | null;

@@ -24,6 +24,7 @@ import {
   PhoneCall,
   Receipt,
   ReceiptText,
+  RotateCcw,
   Settings,
   ShieldCheck,
   ShoppingCart,
@@ -125,6 +126,7 @@ export const ERP_NAV_SECTIONS: NavSection[] = [
       { title: "AMC", url: "/amc", icon: ShieldCheck, permission: "amc:view" },
       { title: "Warranty", url: "/warranty", icon: BadgeCheck, permission: "warranty:view" },
       { title: "Complaints", url: "/complaints", icon: MessageSquareWarning, permission: "complaints:view" },
+      { title: "Remarks", url: "/remarks", icon: RotateCcw, permission: "complaints:view" },
     ],
   },
   {

@@ -50,6 +50,8 @@ export interface WorkQueueItemDto {
   customerName: string;
   customerPhone: string | null;
   isGuest?: boolean;
+  complaintId?: string | null;
+  complaintNumber?: string | null;
   serviceCategory: string;
   warrantyType: string;
   equipment: string | null;

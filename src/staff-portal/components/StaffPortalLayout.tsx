@@ -14,6 +14,7 @@ import {
   LogOut,
   Menu,
   Package,
+  RotateCcw,
   Target,
   Wallet,
   Wrench,
@@ -178,7 +179,8 @@ export function StaffPortalLayout({
       return (
         pathname.startsWith("/staff-portal/attendance") ||
         pathname.startsWith("/staff-portal/payroll") ||
-        pathname.startsWith("/staff-portal/targets")
+        pathname.startsWith("/staff-portal/targets") ||
+        pathname.startsWith("/staff-portal/remarks")
       );
     }
     return pathname === to || pathname.startsWith(`${to}/`);
@@ -261,7 +263,8 @@ export function StaffPortalLayout({
                 (isFieldAgent &&
                   (pathname.startsWith("/staff-portal/attendance") ||
                     pathname.startsWith("/staff-portal/payroll") ||
-                    pathname.startsWith("/staff-portal/targets"))) ||
+                    pathname.startsWith("/staff-portal/targets") ||
+                    pathname.startsWith("/staff-portal/remarks"))) ||
                 pathname.startsWith("/staff-portal/support");
               return (
                 <button
@@ -344,6 +347,7 @@ export function StaffPortalLayout({
                   { label: "Attendance", to: "/staff-portal/attendance", icon: CalendarDays },
                   { label: "Payrolls", to: "/staff-portal/payroll", icon: IndianRupee },
                   { label: "Targets", to: "/staff-portal/targets", icon: Target },
+                  { label: "Remarks", to: "/staff-portal/remarks", icon: RotateCcw },
                 ].map((entry) => {
                   const EntryIcon = entry.icon;
                   const active = pathname === entry.to || pathname.startsWith(`${entry.to}/`);

@@ -9,6 +9,13 @@ export type ComplaintStatus =
   | "Resolved"
   | "Cancelled";
 
+export type RemarkResolutionType =
+  | "general_inquiry"
+  | "general_problem"
+  | "previous_agent_work_fault";
+
+export type RemarkPeriod = "day" | "week" | "month" | "all";
+
 export interface ComplaintHistoryLog {
   status: ComplaintStatus;
   note: string;
@@ -36,6 +43,15 @@ export interface ComplaintDto {
   serviceRequestId?: string | null;
   serviceRequestNumber?: string | null;
   productCategoryName?: string | null;
+  isRemark?: boolean;
+  previousServiceRequestId?: string | null;
+  previousAgentId?: string | null;
+  previousAgentName?: string | null;
+  daysSinceLastService?: number | null;
+  remarkResolutionType?: RemarkResolutionType | null;
+  remarkClosedAt?: number | null;
+  remarkClosedBy?: string | null;
+  remarkNotes?: string | null;
   history: ComplaintHistoryLog[];
   createdDate: number;
   updatedDate: number;
@@ -68,6 +84,15 @@ export interface ComplaintItem {
   timeSlot?: string;
   sla?: string;
   remarks?: string;
+  isRemark?: boolean;
+  previousServiceRequestId?: string | null;
+  previousAgentId?: string | null;
+  previousAgentName?: string | null;
+  daysSinceLastService?: number | null;
+  remarkResolutionType?: RemarkResolutionType | null;
+  remarkClosedAt?: number | null;
+  remarkClosedBy?: string | null;
+  remarkNotes?: string | null;
   history?: ComplaintHistoryLog[];
 }
 
@@ -123,4 +148,37 @@ export interface ListComplaintsQueryParams {
   customerId?: string;
   sortBy?: "createdDate" | "complaintNumber" | "priority" | "status";
   sortOrder?: "ASC" | "DESC";
+}
+
+export interface RemarksSummary {
+  total: number;
+  openCount: number;
+  workFaults: number;
+  generalInquiry: number;
+  generalProblem: number;
+  dayCount: number;
+  weekCount: number;
+  monthCount: number;
+}
+
+export interface ListRemarksResponse {
+  items: ComplaintItem[];
+  summary: RemarksSummary;
+  remarkRecycleDays?: number;
+  pagination: ListComplaintsPagination;
+}
+
+export interface ListRemarksQueryParams {
+  period?: RemarkPeriod;
+  agentId?: string;
+  resolutionType?: string;
+  status?: string;
+  search?: string;
+  page?: number;
+  limit?: number;
+}
+
+export interface CloseRemarkPayload {
+  remarkResolutionType: RemarkResolutionType;
+  remarkNotes?: string | null;
 }

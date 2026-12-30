@@ -35,6 +35,7 @@ import { Route as PurchaseRouteImport } from './routes/purchase'
 import { Route as QuotationsRouteImport } from './routes/quotations'
 import { Route as ReferralsRouteImport } from './routes/referrals'
 import { Route as RegisterRouteImport } from './routes/register'
+import { Route as RemarksRouteImport } from './routes/remarks'
 import { Route as ReportsRouteImport } from './routes/reports'
 import { Route as RequestOrderRouteImport } from './routes/request-order'
 import { Route as RoutePlanningRouteImport } from './routes/route-planning'
@@ -81,6 +82,7 @@ import { Route as StaffPortalIndexRouteImport } from './routes/staff-portal.inde
 import { Route as StaffPortalAttendanceRouteImport } from './routes/staff-portal.attendance'
 import { Route as StaffPortalPaymentsRouteImport } from './routes/staff-portal.payments'
 import { Route as StaffPortalPayrollRouteImport } from './routes/staff-portal.payroll'
+import { Route as StaffPortalRemarksRouteImport } from './routes/staff-portal.remarks'
 import { Route as StaffPortalServicesRouteImport } from './routes/staff-portal.services'
 import { Route as StaffPortalSparesRouteImport } from './routes/staff-portal.spares'
 import { Route as StaffPortalSupportRouteImport } from './routes/staff-portal.support'
@@ -241,6 +243,11 @@ const ReferralsRoute = ReferralsRouteImport.update({
 const RegisterRoute = RegisterRouteImport.update({
   id: '/register',
   path: '/register',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RemarksRoute = RemarksRouteImport.update({
+  id: '/remarks',
+  path: '/remarks',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ReportsRoute = ReportsRouteImport.update({
@@ -473,6 +480,11 @@ const StaffPortalPayrollRoute = StaffPortalPayrollRouteImport.update({
   path: '/staff-portal/payroll',
   getParentRoute: () => rootRouteImport,
 } as any)
+const StaffPortalRemarksRoute = StaffPortalRemarksRouteImport.update({
+  id: '/staff-portal/remarks',
+  path: '/staff-portal/remarks',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const StaffPortalServicesRoute = StaffPortalServicesRouteImport.update({
   id: '/staff-portal/services',
   path: '/staff-portal/services',
@@ -667,6 +679,7 @@ export interface FileRoutesByFullPath {
   '/quotations': typeof QuotationsRoute
   '/referrals': typeof ReferralsRoute
   '/register': typeof RegisterRoute
+  '/remarks': typeof RemarksRoute
   '/reports': typeof ReportsRoute
   '/request-order': typeof RequestOrderRoute
   '/route-planning': typeof RoutePlanningRoute
@@ -711,6 +724,7 @@ export interface FileRoutesByFullPath {
   '/staff-portal/attendance': typeof StaffPortalAttendanceRoute
   '/staff-portal/payments': typeof StaffPortalPaymentsRoute
   '/staff-portal/payroll': typeof StaffPortalPayrollRoute
+  '/staff-portal/remarks': typeof StaffPortalRemarksRoute
   '/staff-portal/services': typeof StaffPortalServicesRoute
   '/staff-portal/spares': typeof StaffPortalSparesRoute
   '/staff-portal/support': typeof StaffPortalSupportRoute
@@ -772,6 +786,7 @@ export interface FileRoutesByTo {
   '/quotations': typeof QuotationsRoute
   '/referrals': typeof ReferralsRoute
   '/register': typeof RegisterRoute
+  '/remarks': typeof RemarksRoute
   '/reports': typeof ReportsRoute
   '/request-order': typeof RequestOrderRoute
   '/route-planning': typeof RoutePlanningRoute
@@ -815,6 +830,7 @@ export interface FileRoutesByTo {
   '/staff-portal/attendance': typeof StaffPortalAttendanceRoute
   '/staff-portal/payments': typeof StaffPortalPaymentsRoute
   '/staff-portal/payroll': typeof StaffPortalPayrollRoute
+  '/staff-portal/remarks': typeof StaffPortalRemarksRoute
   '/staff-portal/services': typeof StaffPortalServicesRoute
   '/staff-portal/spares': typeof StaffPortalSparesRoute
   '/staff-portal/support': typeof StaffPortalSupportRoute
@@ -878,6 +894,7 @@ export interface FileRoutesById {
   '/quotations': typeof QuotationsRoute
   '/referrals': typeof ReferralsRoute
   '/register': typeof RegisterRoute
+  '/remarks': typeof RemarksRoute
   '/reports': typeof ReportsRoute
   '/request-order': typeof RequestOrderRoute
   '/route-planning': typeof RoutePlanningRoute
@@ -922,6 +939,7 @@ export interface FileRoutesById {
   '/staff-portal/attendance': typeof StaffPortalAttendanceRoute
   '/staff-portal/payments': typeof StaffPortalPaymentsRoute
   '/staff-portal/payroll': typeof StaffPortalPayrollRoute
+  '/staff-portal/remarks': typeof StaffPortalRemarksRoute
   '/staff-portal/services': typeof StaffPortalServicesRoute
   '/staff-portal/spares': typeof StaffPortalSparesRoute
   '/staff-portal/support': typeof StaffPortalSupportRoute
@@ -985,6 +1003,7 @@ export interface FileRouteTypes {
     | '/quotations'
     | '/referrals'
     | '/register'
+    | '/remarks'
     | '/reports'
     | '/request-order'
     | '/route-planning'
@@ -1029,6 +1048,7 @@ export interface FileRouteTypes {
     | '/staff-portal/attendance'
     | '/staff-portal/payments'
     | '/staff-portal/payroll'
+    | '/staff-portal/remarks'
     | '/staff-portal/services'
     | '/staff-portal/spares'
     | '/staff-portal/support'
@@ -1090,6 +1110,7 @@ export interface FileRouteTypes {
     | '/quotations'
     | '/referrals'
     | '/register'
+    | '/remarks'
     | '/reports'
     | '/request-order'
     | '/route-planning'
@@ -1133,6 +1154,7 @@ export interface FileRouteTypes {
     | '/staff-portal/attendance'
     | '/staff-portal/payments'
     | '/staff-portal/payroll'
+    | '/staff-portal/remarks'
     | '/staff-portal/services'
     | '/staff-portal/spares'
     | '/staff-portal/support'
@@ -1195,6 +1217,7 @@ export interface FileRouteTypes {
     | '/quotations'
     | '/referrals'
     | '/register'
+    | '/remarks'
     | '/reports'
     | '/request-order'
     | '/route-planning'
@@ -1239,6 +1262,7 @@ export interface FileRouteTypes {
     | '/staff-portal/attendance'
     | '/staff-portal/payments'
     | '/staff-portal/payroll'
+    | '/staff-portal/remarks'
     | '/staff-portal/services'
     | '/staff-portal/spares'
     | '/staff-portal/support'
@@ -1302,6 +1326,7 @@ export interface RootRouteChildren {
   QuotationsRoute: typeof QuotationsRoute
   ReferralsRoute: typeof ReferralsRoute
   RegisterRoute: typeof RegisterRoute
+  RemarksRoute: typeof RemarksRoute
   ReportsRoute: typeof ReportsRoute
   RequestOrderRoute: typeof RequestOrderRoute
   RoutePlanningRoute: typeof RoutePlanningRoute
@@ -1339,6 +1364,7 @@ export interface RootRouteChildren {
   StaffPortalAttendanceRoute: typeof StaffPortalAttendanceRoute
   StaffPortalPaymentsRoute: typeof StaffPortalPaymentsRoute
   StaffPortalPayrollRoute: typeof StaffPortalPayrollRoute
+  StaffPortalRemarksRoute: typeof StaffPortalRemarksRoute
   StaffPortalServicesRoute: typeof StaffPortalServicesRoute
   StaffPortalSparesRoute: typeof StaffPortalSparesRoute
   StaffPortalSupportRoute: typeof StaffPortalSupportRoute
@@ -1540,6 +1566,13 @@ declare module '@tanstack/react-router' {
       path: '/register'
       fullPath: '/register'
       preLoaderRoute: typeof RegisterRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/remarks': {
+      id: '/remarks'
+      path: '/remarks'
+      fullPath: '/remarks'
+      preLoaderRoute: typeof RemarksRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reports': {
@@ -1864,6 +1897,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffPortalPayrollRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/staff-portal/remarks': {
+      id: '/staff-portal/remarks'
+      path: '/staff-portal/remarks'
+      fullPath: '/staff-portal/remarks'
+      preLoaderRoute: typeof StaffPortalRemarksRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/staff-portal/services': {
       id: '/staff-portal/services'
       path: '/staff-portal/services'
@@ -2186,6 +2226,7 @@ const rootRouteChildren: RootRouteChildren = {
   QuotationsRoute: QuotationsRoute,
   ReferralsRoute: ReferralsRoute,
   RegisterRoute: RegisterRoute,
+  RemarksRoute: RemarksRoute,
   ReportsRoute: ReportsRoute,
   RequestOrderRoute: RequestOrderRoute,
   RoutePlanningRoute: RoutePlanningRoute,
@@ -2223,6 +2264,7 @@ const rootRouteChildren: RootRouteChildren = {
   StaffPortalAttendanceRoute: StaffPortalAttendanceRoute,
   StaffPortalPaymentsRoute: StaffPortalPaymentsRoute,
   StaffPortalPayrollRoute: StaffPortalPayrollRoute,
+  StaffPortalRemarksRoute: StaffPortalRemarksRoute,
   StaffPortalServicesRoute: StaffPortalServicesRoute,
   StaffPortalSparesRoute: StaffPortalSparesRoute,
   StaffPortalSupportRoute: StaffPortalSupportRoute,

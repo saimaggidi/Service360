@@ -676,6 +676,7 @@ export function mapServiceRequestToTemplateData(
     discountTotal: effectiveDiscountTotal,
     coverageLabel,
     coverageWaiverAmount,
+    complaintNumber: req.complaintNumber ?? null,
     taxableAmount: isPersistedFullCoverage ? 0 : taxableAmount,
     cgstAmount: effectiveCgst,
     sgstAmount: effectiveSgst,

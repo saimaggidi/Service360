@@ -333,6 +333,14 @@ export function WorkQueueListView({
                           Guest Customer
                         </Badge>
                       )}
+                      {item.complaintNumber && (
+                        <Badge
+                          variant="outline"
+                          className="bg-rose-50 text-rose-700 border-rose-300 text-[10px] font-semibold px-1.5 py-0 shadow-2xs whitespace-nowrap"
+                        >
+                          Complaint · {item.complaintNumber}
+                        </Badge>
+                      )}
                       {(() => {
                         const cov = coverageBadgeMeta(item.warrantyType);
                         return cov ? (
@@ -512,6 +520,14 @@ export function WorkQueueListView({
                     className="text-[9px] px-1.5 py-0 font-bold uppercase bg-amber-500/10 text-amber-700 border-amber-300"
                   >
                     Guest
+                  </Badge>
+                )}
+                {item.complaintNumber && (
+                  <Badge
+                    variant="outline"
+                    className="text-[9px] px-1.5 py-0 font-bold uppercase bg-rose-50 text-rose-700 border-rose-300"
+                  >
+                    Complaint · {item.complaintNumber}
                   </Badge>
                 )}
                 {(() => {
