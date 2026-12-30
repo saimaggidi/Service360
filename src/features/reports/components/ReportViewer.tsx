@@ -70,8 +70,12 @@ function getGranularityLabel(reportKey: string, opt: ReportGranularity): string 
   if (reportKey === "purchase-register") return "All Purchase Orders";
   if (reportKey === "stock-damages") return "All Adjustments";
   if (reportKey === "service-calls") return "All Service Calls";
-  if (reportKey === "expense-summary") return "All Expenses";
+  if (reportKey === "expense-summary") return "All Outflows";
   if (reportKey === "payments-collection") return "All Payments";
+  if (reportKey === "payment-mode-ledger") return "All Transactions";
+  if (reportKey === "service-billing-coverage") return "All Service Invoices";
+  if (reportKey === "sales-segment-category-report") return "All Sales Invoices";
+  if (reportKey === "credit-note-advance-ledger") return "All Advance Entries";
   if (reportKey === "receivables-aging") return "All Due Invoices";
   if (reportKey === "credit-notes-returns") return "All Returns";
   if (reportKey === "amc-renewal-pipeline") return "All Contracts";

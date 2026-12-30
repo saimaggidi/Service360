@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "@tanstack/react-router";
 import {
   Dialog,
   DialogContent,
@@ -13,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import {
   Calendar,
   Download,
+  ExternalLink,
   Info,
   Loader2,
   ShieldCheck,
@@ -49,6 +51,7 @@ export function TodayBreakdownModal({
   defaultOverview,
 }: TodayBreakdownModalProps) {
   const { branding } = useCompanyBranding();
+  const router = useRouter();
   const todayISO = useMemo(() => getOffsetDateISO(0), []);
   const yesterdayISO = useMemo(() => getOffsetDateISO(-1), []);
 
@@ -105,6 +108,16 @@ export function TodayBreakdownModal({
     selectedRange.fromDate === selectedRange.toDate
       ? selectedRange.fromDate
       : `${selectedRange.fromDate} → ${selectedRange.toDate}`;
+
+  const openFullReport = (reportKey: string) => {
+    onOpenChange(false);
+    const qs = new URLSearchParams({
+      report: reportKey,
+      fromDate: selectedRange.fromDate,
+      toDate: selectedRange.toDate,
+    }).toString();
+    void router.navigate({ to: `/reports?${qs}` as never });
+  };
 
   const handleDownloadPdf = () => {
     if (!bd) {
@@ -231,6 +244,17 @@ export function TodayBreakdownModal({
 
             {/* TAB 1: Overview & Payment Modes */}
             <TabsContent value="overview" className="space-y-4 mt-3">
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 gap-1 text-[11px] font-semibold text-primary hover:text-primary cursor-pointer"
+                  onClick={() => openFullReport("payment-mode-ledger")}
+                >
+                  Open Full Report <ExternalLink className="h-3 w-3" />
+                </Button>
+              </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
                 <div className="rounded-lg border bg-emerald-50/50 dark:bg-emerald-950/20 p-3">
                   <div className="flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
@@ -372,6 +396,17 @@ export function TodayBreakdownModal({
 
             {/* TAB 2: Services & Warranty / AMC Coverage */}
             <TabsContent value="services" className="space-y-4 mt-3">
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 gap-1 text-[11px] font-semibold text-primary hover:text-primary cursor-pointer"
+                  onClick={() => openFullReport("service-billing-coverage")}
+                >
+                  Open Full Report <ExternalLink className="h-3 w-3" />
+                </Button>
+              </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
                 <div className="rounded-lg border bg-muted/30 p-3">
                   <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
@@ -649,6 +684,17 @@ export function TodayBreakdownModal({
 
             {/* TAB 3: Sales (B2B / B2C & Category-wise) */}
             <TabsContent value="sales" className="space-y-4 mt-3">
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 gap-1 text-[11px] font-semibold text-primary hover:text-primary cursor-pointer"
+                  onClick={() => openFullReport("sales-segment-category-report")}
+                >
+                  Open Full Report <ExternalLink className="h-3 w-3" />
+                </Button>
+              </div>
               <div className="overflow-x-auto border rounded-lg">
                 <div className="border-b bg-muted/40 px-3 py-2 text-[11px] font-semibold uppercase text-muted-foreground">
                   B2B vs B2C Billing Summary
@@ -766,6 +812,26 @@ export function TodayBreakdownModal({
 
             {/* TAB 4: Advances, Credit Notes, Dues & Expenses */}
             <TabsContent value="advances" className="space-y-4 mt-3">
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 gap-1 text-[11px] font-semibold text-primary hover:text-primary cursor-pointer"
+                  onClick={() => openFullReport("credit-note-advance-ledger")}
+                >
+                  Advances &amp; CN Report <ExternalLink className="h-3 w-3" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 gap-1 text-[11px] font-semibold text-primary hover:text-primary cursor-pointer"
+                  onClick={() => openFullReport("payments-collection")}
+                >
+                  Due Clearance Report <ExternalLink className="h-3 w-3" />
+                </Button>
+              </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <div className="rounded-lg border bg-emerald-50/40 dark:bg-emerald-950/20 p-3">
                   <div className="text-[11px] text-muted-foreground">Product Credit Notes Received</div>
@@ -863,6 +929,17 @@ export function TodayBreakdownModal({
 
             {/* TAB 5: Expenses, Product Purchases & All Outflows */}
             <TabsContent value="expenses" className="space-y-4 mt-3">
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 gap-1 text-[11px] font-semibold text-primary hover:text-primary cursor-pointer"
+                  onClick={() => openFullReport("expense-summary")}
+                >
+                  Open Full Report <ExternalLink className="h-3 w-3" />
+                </Button>
+              </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 <div className="rounded-lg border bg-rose-50/50 dark:bg-rose-950/20 p-3">
                   <div className="text-[11px] text-muted-foreground">Operating Expenses</div>

@@ -4,9 +4,12 @@ import type { CalendarEvent } from "../../types/calendar.types.ts";
 import type { MasterOptionItem } from "../../types/masters.types.ts";
 import type { StaffOption } from "../../types/staff.types.ts";
 import {
+  countEventsByStatusFilter,
   filterCalendarEventsForDay,
   formatHourLabel,
   layoutDayEvents,
+  layoutWeekDayEvents,
+  matchesCalendarStatusFilter,
   normalizeCalendarCategoryKey,
   normalizeCalendarTechKey,
   resolveEditingCategoryLabel,
@@ -135,5 +138,56 @@ describe("Calendar Grid, Filtering & Edit Matching Helpers", () => {
       "Complaints",
     );
     assert.equal(resolveEditingTechId(evtNoId, technicians), "tech-2");
+  });
+
+  it("filters events by status toggle (hiding Completed/Cancelled in Active)", () => {
+    assert.equal(matchesCalendarStatusFilter("Assigned", "active"), true);
+    assert.equal(matchesCalendarStatusFilter("In Progress", "active"), true);
+    assert.equal(matchesCalendarStatusFilter("Scheduled", "active"), true);
+    assert.equal(matchesCalendarStatusFilter("Upcoming", "active"), true);
+    assert.equal(matchesCalendarStatusFilter("Pending", "active"), true);
+    assert.equal(matchesCalendarStatusFilter("Completed", "active"), false);
+    assert.equal(matchesCalendarStatusFilter("Resolved", "active"), false);
+    assert.equal(matchesCalendarStatusFilter("Cancelled", "active"), false);
+
+    assert.equal(matchesCalendarStatusFilter("Completed", "completed"), true);
+    assert.equal(matchesCalendarStatusFilter("Resolved", "completed"), true);
+    assert.equal(matchesCalendarStatusFilter("Assigned", "completed"), false);
+    assert.equal(matchesCalendarStatusFilter("Cancelled", "all"), true);
+
+    const events: CalendarEvent[] = [
+      makeEvent({ id: "1", status: "Assigned" }),
+      makeEvent({ id: "2", status: "In Progress" }),
+      makeEvent({ id: "3", status: "Scheduled" }),
+      makeEvent({ id: "4", status: "Completed" }),
+      makeEvent({ id: "5", status: "Cancelled" }),
+    ];
+    const counts = countEventsByStatusFilter(events, {}, {});
+    assert.deepEqual(counts, {
+      active: 3,
+      assigned: 2,
+      upcoming: 1,
+      completed: 1,
+      all: 5,
+    });
+  });
+
+  it("caps overlapping Week View clusters at 2 readable cards and groups the rest into +N more", () => {
+    const busyEvents: CalendarEvent[] = [
+      makeEvent({ id: "c1", status: "Completed", start: 13, dur: 2 }),
+      makeEvent({ id: "c2", status: "Completed", start: 13, dur: 2 }),
+      makeEvent({ id: "a1", status: "Assigned", start: 13, dur: 2 }),
+      makeEvent({ id: "ip", status: "In Progress", start: 13, dur: 2 }),
+      makeEvent({ id: "s1", status: "Scheduled", start: 13, dur: 2 }),
+    ];
+    const { visible, overflows } = layoutWeekDayEvents(busyEvents, 2);
+    assert.equal(visible.length, 2);
+    // In Progress & Assigned win priority over Completed
+    assert.deepEqual(
+      visible.map((v) => v.event.id),
+      ["ip", "a1"],
+    );
+    assert.equal(overflows.length, 1);
+    assert.equal(overflows[0].hiddenEvents.length, 3);
   });
 });

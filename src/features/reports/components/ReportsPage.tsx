@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
@@ -71,6 +71,25 @@ export function ReportsPage({ initialReportKey }: { initialReportKey?: ReportKey
   } = useReports(initialReportKey ?? null);
 
   const isPinned = activeMeta ? pinnedKeys.includes(activeMeta.key) : false;
+
+  // Support deep links from TodayBreakdownModal: /reports?report=<key>&fromDate=YYYY-MM-DD&toDate=YYYY-MM-DD
+  const appliedDeepLinkRef = useRef(false);
+  useEffect(() => {
+    if (appliedDeepLinkRef.current || typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const repParam = params.get("report") as ReportKey | null;
+    const fromParam = params.get("fromDate");
+    const toParam = params.get("toDate");
+    if (repParam) {
+      appliedDeepLinkRef.current = true;
+      openReport(repParam);
+      if (fromParam) {
+        setCustomFromDate(fromParam);
+        setCustomToDate(toParam && toParam >= fromParam ? toParam : fromParam);
+        setPreset("custom");
+      }
+    }
+  }, [openReport, setCustomFromDate, setCustomToDate, setPreset]);
 
   return (
     <AppShell

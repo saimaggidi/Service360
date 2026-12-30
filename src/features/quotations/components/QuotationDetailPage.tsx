@@ -246,7 +246,9 @@ export function QuotationDetailPage() {
             roundOff: live.roundOff,
             status: live.status?.name || "Draft",
             statusId: live.status?.id,
-            leadSource: live.leadSource?.name,
+            leadSource: live.referral?.name
+              ? `Referral: ${live.referral.name}`
+              : live.leadSource?.name,
             leadSourceId: live.leadSource?.id,
             leadId: live.leadId || undefined,
             referrerName: live.referrerName || undefined,

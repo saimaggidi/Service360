@@ -1806,6 +1806,19 @@ export function LeadDetailPage({ id }: { id?: string }) {
                               meta && typeof meta.note === "string" && meta.note.trim()
                                 ? meta.note.trim()
                                 : null;
+                            const metaFeedback =
+                              meta &&
+                              ((typeof meta.outcomeRemarks === "string" && meta.outcomeRemarks.trim()) ||
+                                (typeof meta.outcomeNotes === "string" && meta.outcomeNotes.trim()) ||
+                                (typeof meta.outcome === "string" && meta.outcome.trim()) ||
+                                (!metaNote && typeof meta.notes === "string" && meta.notes.trim()))
+                                ? (
+                                    (typeof meta.outcomeRemarks === "string" && meta.outcomeRemarks.trim()) ||
+                                    (typeof meta.outcomeNotes === "string" && meta.outcomeNotes.trim()) ||
+                                    (typeof meta.outcome === "string" && meta.outcome.trim()) ||
+                                    (typeof meta.notes === "string" ? meta.notes.trim() : "")
+                                  )
+                                : null;
 
                             return (
                               <div
@@ -1864,7 +1877,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
                                     {item.message}
                                   </p>
 
-                                  {(metaReason || metaNote) && (
+                                  {(metaReason || metaNote || metaFeedback) && (
                                     <div className="pt-1.5 space-y-1.5 border-t border-border/50 text-xs">
                                       {metaReason && (
                                         <div className="flex items-center gap-1.5 flex-wrap">
@@ -1874,6 +1887,14 @@ export function LeadDetailPage({ id }: { id?: string }) {
                                           <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
                                             {metaReason}
                                           </span>
+                                        </div>
+                                      )}
+                                      {metaFeedback && (
+                                        <div className="bg-muted/40 border border-border/60 rounded-md p-2 text-foreground font-normal leading-relaxed whitespace-pre-line text-xs">
+                                          <span className="text-[10px] uppercase font-bold text-muted-foreground block mb-0.5">
+                                            Feedback:
+                                          </span>
+                                          {metaFeedback}
                                         </div>
                                       )}
                                       {metaNote && (

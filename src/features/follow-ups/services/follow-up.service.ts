@@ -12,7 +12,8 @@ import type {
 
 function formatEpochToDateTime(epochSec: number): string {
   if (!Number.isFinite(epochSec) || epochSec <= 0) return "";
-  const d = new Date(epochSec * 1000);
+  const normalizedSec = epochSec > 99_999_999_999 ? Math.floor(epochSec / 1000) : epochSec;
+  const d = new Date(normalizedSec * 1000);
   const datePart = formatDateISO(d);
   const hh = String(d.getHours()).padStart(2, "0");
   const mm = String(d.getMinutes()).padStart(2, "0");

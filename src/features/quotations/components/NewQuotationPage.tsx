@@ -2,6 +2,7 @@ import { Link, useRouter, useSearch } from "@tanstack/react-router";
 import { useState, useMemo, useCallback, useRef, useEffect } from "react";
 import { AppShell } from "@/components/app-shell";
 import { BackButton } from "@/components/shared";
+import { CombinedLeadSourceSelect } from "@/components/shared/CombinedLeadSourceSelect";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -460,6 +461,9 @@ export function NewQuotationPage() {
   const [linkedLeadId, setLinkedLeadId] = useState<string>(search.leadId || "");
   const [matchedLead, setMatchedLead] = useState<LeadApiItem | null>(null);
   const [checkingLeadPhone, setCheckingLeadPhone] = useState(false);
+  const [sourceType, setSourceType] = useState<"lead_source" | "referral">("lead_source");
+  const [referralId, setReferralId] = useState<string>("");
+  const [referralLabel, setReferralLabel] = useState<string>("");
   const [leadSource, setLeadSource] = useState<string>(() => {
     if (search.source) {
       if (search.source.startsWith("Referral:")) return "Reference Person";
@@ -653,7 +657,24 @@ export function NewQuotationPage() {
               const nameVal = extractSafeString((r.name || r.code) as StringOrRecord, "Product");
               const codeVal = extractSafeString((r.code || r.sku) as StringOrRecord, "") || undefined;
               const hsnVal = extractSafeString(r.hsn as StringOrRecord, "8421") || "8421";
-              const categoryVal = extractSafeString((r.category || r.categoryId) as StringOrRecord, "") || undefined;
+              const rawCategoryVal =
+                extractSafeString((r.categoryName || r.category) as StringOrRecord, "") || "";
+              const categoryVal =
+                rawCategoryVal && !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(rawCategoryVal)
+                  ? rawCategoryVal
+                  : undefined;
+              const stockVal =
+                r.stock !== undefined && r.stock !== null && !Number.isNaN(Number(r.stock))
+                  ? Number(r.stock)
+                  : undefined;
+              const storeStockVal =
+                r.storeStock !== undefined && r.storeStock !== null && !Number.isNaN(Number(r.storeStock))
+                  ? Number(r.storeStock)
+                  : undefined;
+              const fieldStockVal =
+                r.fieldStock !== undefined && r.fieldStock !== null && !Number.isNaN(Number(r.fieldStock))
+                  ? Number(r.fieldStock)
+                  : undefined;
               let gstRateVal = 18;
               if (r.rate !== undefined && r.rate !== null && !isNaN(Number(r.rate))) {
                 gstRateVal = Number(r.rate);
@@ -677,8 +698,13 @@ export function NewQuotationPage() {
                 price: priceVal,
                 hsn: hsnVal,
                 category: categoryVal,
+                categoryName: categoryVal,
                 gstRate: gstRateVal,
                 taxId: r.taxId ? String(r.taxId) : undefined,
+                stock: stockVal,
+                storeStock: storeStockVal,
+                fieldStock: fieldStockVal,
+                negativeStockAllowed: Boolean(r.negativeStockAllowed),
               };
             });
           setProducts(mappedProducts);
@@ -787,7 +813,14 @@ export function NewQuotationPage() {
             const matchedCustomer = allCustomers.find((c) => c.id === existing.customerId);
             if (matchedCustomer) setSelectedCustomer(matchedCustomer);
           }
-          if (existing.leadSource?.id) {
+          if (existing.sourceType === "referral" && existing.referral?.id) {
+            setSourceType("referral");
+            setReferralId(existing.referral.id);
+            setReferralLabel(existing.referral.name || "");
+            setLeadSource("");
+          } else if (existing.leadSource?.id) {
+            setSourceType("lead_source");
+            setReferralId("");
             setLeadSource(existing.leadSource.id);
           }
           if (existing.referrerName) setReferrerName(existing.referrerName);
@@ -908,12 +941,13 @@ export function NewQuotationPage() {
     );
   }, [leadSources, leadSource]);
 
-  // Check if current lead source indicates reference / referral
+  // Check if current lead source indicates reference / referral (only when using a generic lead source)
   const isReferenceLeadSource = useMemo(() => {
+    if (sourceType === "referral") return false;
     const name = selectedLeadSourceObj?.name || leadSource;
     const lower = name.toLowerCase();
     return lower.includes("reference") || lower.includes("referral");
-  }, [selectedLeadSourceObj, leadSource]);
+  }, [sourceType, selectedLeadSourceObj, leadSource]);
 
   // Close dropdown on click outside
   useEffect(() => {
@@ -1259,8 +1293,13 @@ export function NewQuotationPage() {
       return toast.error("Validity date cannot be earlier than Quotation date");
     }
 
-    const leadSourceId = selectedLeadSourceObj?.id || leadSource;
-    if (!leadSourceId) {
+    const effLeadSourceId =
+      sourceType === "lead_source" ? (selectedLeadSourceObj?.id || leadSource) : null;
+    if (sourceType === "referral") {
+      if (!referralId) {
+        return toast.error("Please select a Referral");
+      }
+    } else if (!effLeadSourceId) {
       return toast.error("Please select a Lead Source");
     }
 
@@ -1302,7 +1341,9 @@ export function NewQuotationPage() {
       customerName: customerName.trim(),
       customerPhone: customerPhone.trim(),
       address: address.trim() || null,
-      leadSourceId,
+      sourceType,
+      leadSourceId: sourceType === "lead_source" ? effLeadSourceId : null,
+      referralId: sourceType === "referral" ? referralId : null,
       referrerName: isReferenceLeadSource && referrerName.trim() ? referrerName.trim() : null,
       referrerPhone: isReferenceLeadSource && referrerPhone.trim() ? referrerPhone.trim() : null,
       leadId: linkedLeadId || (search.leadId as string) || null,
@@ -1343,8 +1384,11 @@ export function NewQuotationPage() {
           customerId: savedQuotation.customerId || undefined,
           phone: savedQuotation.customerPhone,
           customerPhone: savedQuotation.customerPhone,
-          source: savedQuotation.leadSource?.name || selectedLeadSourceObj?.name || leadSource,
-          leadSourceId: payload.leadSourceId,
+          source:
+            sourceType === "referral"
+              ? (savedQuotation.referral?.name || referralLabel || "Referral")
+              : (savedQuotation.leadSource?.name || selectedLeadSourceObj?.name || leadSource),
+          leadSourceId: payload.leadSourceId ?? undefined,
           leadId: savedQuotation.leadId || undefined,
           referrerName: savedQuotation.referrerName || undefined,
           referrerPhone: savedQuotation.referrerPhone || undefined,
@@ -1710,34 +1754,26 @@ export function NewQuotationPage() {
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <Field label="Lead Source" required>
-                  <Select
-                    value={selectedLeadSourceObj?.id || leadSource || undefined}
-                    onValueChange={(val) => setLeadSource(val)}
-                    disabled={loadingMasters && leadSources.length === 0}
-                  >
-                    <SelectTrigger className="h-10 text-sm bg-background">
-                      <SelectValue placeholder={loadingMasters ? "Loading lead sources..." : "Select Lead Source"} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {loadingMasters && leadSources.length === 0 ? (
-                        <div className="flex items-center justify-center p-2 text-xs text-muted-foreground">
-                          <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                          Loading lead sources...
-                        </div>
-                      ) : leadSources.length === 0 ? (
-                        <div className="p-2 text-center text-xs text-muted-foreground">
-                          No lead sources found
-                        </div>
-                      ) : (
-                        leadSources.map((source) => (
-                          <SelectItem key={source.id} value={source.id}>
-                            {source.name}
-                          </SelectItem>
-                        ))
-                      )}
-                    </SelectContent>
-                  </Select>
+                <Field label="Lead Source / Referral" required>
+                  <CombinedLeadSourceSelect
+                    sourceType={sourceType}
+                    leadSourceId={sourceType === "lead_source" ? (selectedLeadSourceObj?.id || leadSource || null) : null}
+                    referralId={sourceType === "referral" ? (referralId || null) : null}
+                    fallbackLabel={sourceType === "referral" ? (referralLabel || null) : (selectedLeadSourceObj?.name || null)}
+                    onChange={(sel) => {
+                      setSourceType(sel.sourceType);
+                      if (sel.sourceType === "referral" && sel.referralId) {
+                        setReferralId(sel.referralId);
+                        setReferralLabel(sel.label || "");
+                        setLeadSource("");
+                      } else {
+                        setReferralId("");
+                        setReferralLabel("");
+                        setLeadSource(sel.leadSourceId || "");
+                      }
+                    }}
+                    className="h-10 text-sm bg-background"
+                  />
                 </Field>
 
                 <Field label="Quotation Date" required>

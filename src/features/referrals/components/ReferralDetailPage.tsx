@@ -46,6 +46,7 @@ import {
   ChevronLeft,
   CreditCard,
   Edit3,
+  FileText,
   IndianRupee,
   LayoutGrid,
   Loader2,
@@ -197,12 +198,7 @@ export function ReferralDetailPage() {
       toast.error("Please enter a valid redeem amount greater than 0.");
       return;
     }
-    if (amt > maxAvail) {
-      toast.error(
-        `Redeem amount cannot exceed available balance (${formatInr(maxAvail)}).`,
-      );
-      return;
-    }
+    const isManualPayout = amt > maxAvail;
 
     setIsRedeeming(true);
     try {
@@ -213,10 +209,11 @@ export function ReferralDetailPage() {
           paymentMode: redeemMode,
           paymentReference: redeemReference.trim() || null,
           notes: redeemNotes.trim() || null,
+          ...(isManualPayout ? { allowManualPayout: true } : {}),
         },
       );
       toast.success(
-        `Redeemed ${formatInr(payout.amount)} (${payout.payoutCode}) and recorded in Payments.`,
+        `${isManualPayout ? "Manual payout" : "Redeemed"} ${formatInr(payout.amount)} (${payout.payoutCode}) recorded in Payments.`,
       );
       setRedeemOpen(false);
       await loadPerformance();
@@ -314,6 +311,7 @@ export function ReferralDetailPage() {
     productSales,
     commissionHistory,
     payoutHistory = [],
+    quotations = [],
   } = performance;
 
   const handleOpenEditCommission = (sale: {
@@ -468,7 +466,7 @@ export function ReferralDetailPage() {
         <StatCard
           label="Leads Generated"
           value={String(overview.totalLeadsGenerated)}
-          hint={`${overview.convertedLeads} converted • ${overview.pendingLeads} active`}
+          hint={`${overview.convertedLeads} converted • ${overview.pendingLeads} active • ${quotations.length} quotes`}
           icon={Users}
           tone="primary"
         />
@@ -482,7 +480,13 @@ export function ReferralDetailPage() {
         <StatCard
           label="Business Generated"
           value={formatInr(overview.totalBusinessGenerated)}
-          hint="Attributed taxable sales"
+          hint={
+            Number(overview.totalBalanceDue || 0) > 0
+              ? `Incl. GST • Due ${formatInr(overview.totalBalanceDue)}`
+              : overview.totalBusinessGenerated > 0
+                ? "Incl. GST • All cleared"
+                : "Incl. GST billed sales"
+          }
           icon={ShoppingBag}
           tone="success"
         />
@@ -541,7 +545,11 @@ export function ReferralDetailPage() {
 
             <Button
               size="sm"
-              disabled={redeemableBalance <= 0}
+              disabled={
+                redeemableBalance <= 0 &&
+                productSales.length === 0 &&
+                overview.totalBusinessGenerated <= 0
+              }
               onClick={handleOpenRedeem}
               className="gap-1.5 font-semibold cursor-pointer"
             >
@@ -575,6 +583,13 @@ export function ReferralDetailPage() {
           >
             <CheckCircle2 className="h-4 w-4" />
             Acquired Customers ({acquiredCustomers.length})
+          </TabsTrigger>
+          <TabsTrigger
+            value="quotations"
+            className="gap-2 text-xs font-semibold px-3 shrink-0"
+          >
+            <FileText className="h-4 w-4" />
+            Quotations ({quotations.length})
           </TabsTrigger>
           <TabsTrigger
             value="sales"
@@ -707,57 +722,89 @@ export function ReferralDetailPage() {
                       <TableHead>Status</TableHead>
                       <TableHead className="text-right">Est. Value</TableHead>
                       <TableHead>Converted Customer</TableHead>
-                      <TableHead className="text-right">Closed Sales</TableHead>
+                      <TableHead className="text-right">Closed Sales (Incl. GST)</TableHead>
+                      <TableHead className="text-right">Payment Status</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {referredLeads.map((lead) => (
-                      <TableRow key={lead.leadId}>
-                        <TableCell>
-                          <Link
-                            to="/leads/$id"
-                            params={{ id: lead.leadId }}
-                            className="font-semibold text-primary hover:underline"
-                          >
-                            {lead.customerName}
-                          </Link>
-                          <div className="text-xs font-mono text-muted-foreground">
-                            {lead.code}
-                          </div>
-                        </TableCell>
-                        <TableCell className="text-xs">{lead.phone}</TableCell>
-                        <TableCell className="text-xs">
-                          {formatDisplayDate(lead.createdDate)}
-                        </TableCell>
-                        <TableCell className="text-xs">
-                          {lead.assignedEmployee || "Unassigned"}
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant="outline" className="text-xs">
-                            {lead.status}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-right font-medium">
-                          {formatInr(lead.estimatedDealValue)}
-                        </TableCell>
-                        <TableCell className="text-xs">
-                          {lead.convertedCustomerId ? (
+                    {referredLeads.map((lead) => {
+                      const dueAmt = Number(lead.balanceDue || 0);
+                      const paidAmt = Number(lead.paidAmount || 0);
+                      const pStatus =
+                        lead.paymentStatus ??
+                        (lead.actualClosedSalesValue <= 0
+                          ? "No Billing"
+                          : dueAmt <= 0
+                            ? "Cleared"
+                            : paidAmt > 0
+                              ? "Partial"
+                              : "Due");
+                      return (
+                        <TableRow key={lead.leadId}>
+                          <TableCell>
                             <Link
-                              to="/customers/$id"
-                              params={{ id: lead.convertedCustomerId }}
-                              className="text-primary hover:underline font-medium"
+                              to="/leads/$id"
+                              params={{ id: lead.leadId }}
+                              className="font-semibold text-primary hover:underline"
                             >
-                              {lead.convertedCustomerName || "View Customer"}
+                              {lead.customerName}
                             </Link>
-                          ) : (
-                            "—"
-                          )}
-                        </TableCell>
-                        <TableCell className="text-right font-semibold">
-                          {formatInr(lead.actualClosedSalesValue)}
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                            <div className="text-xs font-mono text-muted-foreground">
+                              {lead.code}
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-xs">{lead.phone}</TableCell>
+                          <TableCell className="text-xs">
+                            {formatDisplayDate(lead.createdDate)}
+                          </TableCell>
+                          <TableCell className="text-xs">
+                            {lead.assignedEmployee || "Unassigned"}
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant="outline" className="text-xs">
+                              {lead.status}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-right font-medium">
+                            {formatInr(lead.estimatedDealValue)}
+                          </TableCell>
+                          <TableCell className="text-xs">
+                            {lead.convertedCustomerId ? (
+                              <Link
+                                to="/customers/$id"
+                                params={{ id: lead.convertedCustomerId }}
+                                className="text-primary hover:underline font-medium"
+                              >
+                                {lead.convertedCustomerName || "View Customer"}
+                              </Link>
+                            ) : (
+                              "—"
+                            )}
+                          </TableCell>
+                          <TableCell className="text-right font-semibold tabular-nums">
+                            {formatInr(lead.actualClosedSalesValue)}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            {pStatus === "No Billing" ? (
+                              <span className="text-xs text-muted-foreground">—</span>
+                            ) : pStatus === "Cleared" ? (
+                              <StatusBadge tone="success">Cleared</StatusBadge>
+                            ) : (
+                              <div className="inline-flex flex-col items-end gap-0.5">
+                                <StatusBadge tone={pStatus === "Partial" ? "warning" : "destructive"}>
+                                  {`Due ${formatInr(dueAmt)}`}
+                                </StatusBadge>
+                                {paidAmt > 0 && (
+                                  <span className="text-[10px] text-muted-foreground tabular-nums">
+                                    Paid {formatInr(paidAmt)}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
                   </TableBody>
                 </Table>
               )}
@@ -783,51 +830,174 @@ export function ReferralDetailPage() {
                       <TableHead>Joined</TableHead>
                       <TableHead className="text-right">Purchases</TableHead>
                       <TableHead className="text-right">
-                        Total Business
+                        Total Billing (Incl. GST)
                       </TableHead>
+                      <TableHead className="text-right">Due / Status</TableHead>
                       <TableHead>Last Purchase</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {acquiredCustomers.map((cust) => (
-                      <TableRow key={cust.customerId}>
+                    {acquiredCustomers.map((cust) => {
+                      const dueAmt = Number(cust.totalBalanceDue || 0);
+                      const paidAmt = Number(cust.totalPaidAmount || 0);
+                      const pStatus =
+                        cust.paymentStatus ??
+                        (cust.totalPurchases === 0
+                          ? "No Billing"
+                          : dueAmt <= 0
+                            ? "Cleared"
+                            : paidAmt > 0
+                              ? "Partial"
+                              : "Due");
+                      return (
+                        <TableRow key={cust.customerId}>
+                          <TableCell>
+                            <Link
+                              to="/customers/$id"
+                              params={{ id: cust.customerId }}
+                              className="font-semibold text-primary hover:underline"
+                            >
+                              {cust.name}
+                            </Link>
+                            <div className="text-xs font-mono text-muted-foreground">
+                              {cust.code}
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-xs">{cust.phone}</TableCell>
+                          <TableCell className="text-xs">
+                            {cust.sourceLeadCode ? (
+                              <Badge variant="secondary" className="text-[11px]">
+                                Lead {cust.sourceLeadCode}
+                              </Badge>
+                            ) : (
+                              <Badge variant="outline" className="text-[11px]">
+                                Direct Acquisition
+                              </Badge>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-xs">
+                            {formatDisplayDate(cust.createdDate)}
+                          </TableCell>
+                          <TableCell className="text-right font-medium">
+                            {cust.totalPurchases}
+                          </TableCell>
+                          <TableCell className="text-right font-semibold tabular-nums">
+                            {formatInr(cust.totalBusinessGenerated)}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            {pStatus === "No Billing" ? (
+                              <span className="text-xs text-muted-foreground">—</span>
+                            ) : pStatus === "Cleared" ? (
+                              <StatusBadge tone="success">Cleared</StatusBadge>
+                            ) : (
+                              <div className="inline-flex flex-col items-end gap-0.5">
+                                <StatusBadge tone={pStatus === "Partial" ? "warning" : "destructive"}>
+                                  {`Due ${formatInr(dueAmt)}`}
+                                </StatusBadge>
+                                {paidAmt > 0 && (
+                                  <span className="text-[10px] text-muted-foreground tabular-nums">
+                                    Paid {formatInr(paidAmt)}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-xs">
+                            {cust.lastPurchaseDate
+                              ? formatDisplayDate(cust.lastPurchaseDate)
+                              : "—"}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* 3.5 QUOTATIONS TAB */}
+        <TabsContent value="quotations" className="mt-4">
+          <Card className="overflow-hidden border-border/70 shadow-[var(--shadow-elegant)] bg-card">
+            <CardContent className="p-0 overflow-x-auto">
+              {quotations.length === 0 ? (
+                <div className="py-12 text-center text-sm text-muted-foreground">
+                  No quotations attributed to this referral yet.
+                </div>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Quotation</TableHead>
+                      <TableHead>Customer</TableHead>
+                      <TableHead>Linked Lead / Status</TableHead>
+                      <TableHead>Phone</TableHead>
+                      <TableHead>Quote Date</TableHead>
+                      <TableHead>Valid Until</TableHead>
+                      <TableHead className="text-right">Total (Incl. GST)</TableHead>
+                      <TableHead className="text-right">Quote Status</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {quotations.map((q) => (
+                      <TableRow key={q.quotationId}>
                         <TableCell>
                           <Link
-                            to="/customers/$id"
-                            params={{ id: cust.customerId }}
-                            className="font-semibold text-primary hover:underline"
+                            to="/quotations/$id"
+                            params={{ id: q.quotationId }}
+                            className="font-mono text-xs font-semibold text-primary hover:underline"
                           >
-                            {cust.name}
+                            {q.code}
                           </Link>
-                          <div className="text-xs font-mono text-muted-foreground">
-                            {cust.code}
-                          </div>
                         </TableCell>
-                        <TableCell className="text-xs">{cust.phone}</TableCell>
-                        <TableCell className="text-xs">
-                          {cust.sourceLeadCode ? (
-                            <Badge variant="secondary" className="text-[11px]">
-                              Lead {cust.sourceLeadCode}
-                            </Badge>
+                        <TableCell className="text-xs font-medium">
+                          {q.customerId ? (
+                            <Link
+                              to="/customers/$id"
+                              params={{ id: q.customerId }}
+                              className="text-primary hover:underline"
+                            >
+                              {q.customerName}
+                            </Link>
                           ) : (
-                            <Badge variant="outline" className="text-[11px]">
-                              Direct Acquisition
-                            </Badge>
+                            q.customerName
                           )}
                         </TableCell>
                         <TableCell className="text-xs">
-                          {formatDisplayDate(cust.createdDate)}
+                          {q.leadId ? (
+                            <div className="flex flex-col items-start gap-1">
+                              <Link
+                                to="/leads/$id"
+                                params={{ id: q.leadId }}
+                                className="font-mono text-[11px] font-semibold text-primary hover:underline"
+                              >
+                                {q.leadCode || "View Lead"}
+                              </Link>
+                              {q.leadStatus && (
+                                <Badge variant="secondary" className="text-[10px]">
+                                  {q.leadStatus}
+                                </Badge>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-muted-foreground">—</span>
+                          )}
                         </TableCell>
-                        <TableCell className="text-right font-medium">
-                          {cust.totalPurchases}
-                        </TableCell>
-                        <TableCell className="text-right font-semibold">
-                          {formatInr(cust.totalBusinessGenerated)}
+                        <TableCell className="text-xs">{q.customerPhone}</TableCell>
+                        <TableCell className="text-xs">
+                          {formatDisplayDate(q.quoteDate)}
                         </TableCell>
                         <TableCell className="text-xs">
-                          {cust.lastPurchaseDate
-                            ? formatDisplayDate(cust.lastPurchaseDate)
-                            : "—"}
+                          {formatDisplayDate(q.validUntil)}
+                        </TableCell>
+                        <TableCell className="text-right font-semibold tabular-nums">
+                          {formatInr(q.grandTotal)}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Badge variant="outline" className="text-xs">
+                            {q.status}
+                          </Badge>
                         </TableCell>
                       </TableRow>
                     ))}
@@ -872,16 +1042,37 @@ export function ReferralDetailPage() {
                         </TableCell>
                         <TableCell className="font-mono text-xs">
                           <div>{sale.invoiceNumber || "—"}</div>
-                          {Number(sale.invoiceBalanceDue || 0) > 0 && (
-                            <div className="mt-1 font-sans">
-                              <Badge
-                                variant="outline"
-                                className="bg-amber-500/10 text-amber-700 border-amber-500/30 text-[10px] font-semibold"
-                              >
-                                This invoice due {formatInr(sale.invoiceBalanceDue)}
-                              </Badge>
-                            </div>
-                          )}
+                          {sale.invoiceNumber && (() => {
+                            const invDue = Number(sale.invoiceBalanceDue || 0);
+                            const invStatus =
+                              sale.invoicePaymentStatus ??
+                              (invDue > 0 ? "Due" : "Cleared");
+                            if (invStatus === "Cleared") {
+                              return (
+                                <div className="mt-1 font-sans">
+                                  <Badge
+                                    variant="outline"
+                                    className="bg-emerald-500/10 text-emerald-700 border-emerald-500/30 text-[10px] font-semibold"
+                                  >
+                                    Cleared
+                                  </Badge>
+                                </div>
+                              );
+                            }
+                            if (invStatus === "No Billing") return null;
+                            return (
+                              <div className="mt-1 font-sans">
+                                <Badge
+                                  variant="outline"
+                                  className="bg-amber-500/10 text-amber-700 border-amber-500/30 text-[10px] font-semibold"
+                                >
+                                  {invStatus === "Partial"
+                                    ? `Partial • Due ${formatInr(invDue)}`
+                                    : `Due ${formatInr(invDue)}`}
+                                </Badge>
+                              </div>
+                            );
+                          })()}
                         </TableCell>
                         <TableCell className="text-xs">
                           {sale.customerId ? (
@@ -1087,6 +1278,15 @@ export function ReferralDetailPage() {
               </div>
             </div>
 
+            {(redeemableBalance <= 0 ||
+              (Number.isFinite(parsedRedeem) && parsedRedeem > redeemableBalance)) && (
+              <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px] text-amber-800 dark:text-amber-300">
+                No pre-declared commission balance covers this amount. Proceeding
+                will record a <strong>manual payout</strong> against{" "}
+                {profile.name}&apos;s referral sales.
+              </div>
+            )}
+
             <div className="space-y-1.5">
               <Label htmlFor="redeem-amt" className="text-xs font-semibold">
                 Redeem Amount (₹) <span className="text-destructive">*</span>
@@ -1096,7 +1296,6 @@ export function ReferralDetailPage() {
                 type="number"
                 step="0.01"
                 min="1"
-                max={redeemableBalance}
                 value={redeemAmount}
                 onChange={(e) => setRedeemAmount(e.target.value)}
                 required
