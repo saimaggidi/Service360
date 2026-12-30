@@ -21,6 +21,31 @@ function formatUnixOrDate(value: number | string | null | undefined, fallback = 
   return formatDisplayDate(value);
 }
 
+export function hasGstTax(data: InvoiceTemplateData): boolean {
+  const hasHeaderTax =
+    Number(data.taxTotal || 0) > 0 ||
+    Number(data.cgstAmount || 0) > 0 ||
+    Number(data.sgstAmount || 0) > 0 ||
+    Number(data.igstAmount || 0) > 0;
+  const hasLineGst = (data.items || []).some(
+    (item) => Number(item.gstRate || 0) > 0 || Number(item.taxAmount || 0) > 0,
+  );
+  return hasHeaderTax || hasLineGst;
+}
+
+export function resolveInvoiceTitle(
+  data: InvoiceTemplateData,
+  fallbackTitle?: string,
+): string {
+  const raw = (fallbackTitle || data.documentTitle || "INVOICE").trim();
+  if (hasGstTax(data)) return raw;
+  const upper = raw.toUpperCase();
+  if (upper.includes("SERVICE")) return "SERVICE INVOICE";
+  if (upper.includes("QUOTATION") || upper.includes("ESTIMATE")) return raw;
+  if (upper.includes("PURCHASE")) return raw;
+  return "INVOICE";
+}
+
 export function resolvePaymentStatus(
   paidAmount: number,
   balanceDue: number
@@ -54,7 +79,7 @@ export function mapSalesOrderToTemplateData(
             gstRate:
               order.taxableAmount > 0 && order.taxAmount > 0
                 ? Math.round((order.taxAmount / order.taxableAmount) * 100)
-                : defaultGst,
+                : 0,
             taxableAmount: order.taxableAmount || Math.round((order.grandTotal || 0) / 1.18),
             taxAmount: order.taxAmount || 0,
             lineTotal: order.grandTotal || 0,

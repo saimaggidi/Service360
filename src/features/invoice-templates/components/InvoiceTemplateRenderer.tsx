@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { UpiPaymentQrBox } from "@/features/settings/components/UpiPaymentQrBox";
 import type { CompanyBranding } from "@/types/branding.types";
 import { formatInr, numberToWordsINR, sanitizeRenderUrl } from "../invoice-tax.utils";
+import { hasGstTax, resolveInvoiceTitle } from "../invoice-template.mappers";
 import type {
   InvoiceTemplateData,
   InvoiceTemplateRendererProps,
@@ -83,6 +84,10 @@ function TaxBreakdownRows({
         <span className={valueClassName}>-{formatInr(waived)}</span>
       </div>
     ) : null;
+
+  if (!hasGstTax(data)) {
+    return coverageRow;
+  }
 
   if (data.isInterState) {
     return (
@@ -422,14 +427,14 @@ function ProfessionalCorporateTemplate({ data, branding }: { data: InvoiceTempla
             )}
             {contactLine && <p>{contactLine}</p>}
             <p className="font-semibold text-amber-300">
-              GSTIN: {branding.gstin || "—"}
-              {branding.panNumber ? ` | PAN: ${branding.panNumber}` : ""}
+              {hasGstTax(data) ? `GSTIN: ${branding.gstin || "—"}` : ""}
+              {branding.panNumber ? `${hasGstTax(data) ? " | " : ""}PAN: ${branding.panNumber}` : ""}
             </p>
           </div>
         </div>
         <div className="text-right space-y-1">
           <div className="inline-block rounded bg-amber-500 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-widest text-slate-950">
-            {data.documentTitle}
+            {resolveInvoiceTitle(data)}
           </div>
           <div className="font-mono text-lg font-bold text-white">{data.documentNumber}</div>
           <div className="text-[10px] text-slate-300 space-y-0.5">
@@ -480,7 +485,7 @@ function ProfessionalCorporateTemplate({ data, branding }: { data: InvoiceTempla
                 <th className="p-2.5 text-center w-14">Qty</th>
                 <th className="p-2.5 text-right w-24">Rate</th>
                 <th className="p-2.5 text-right w-20">Disc.</th>
-                <th className="p-2.5 text-right w-16">GST</th>
+                {hasGstTax(data) && <th className="p-2.5 text-right w-16">GST</th>}
                 <th className="p-2.5 text-right w-28">Amount</th>
               </tr>
             </thead>
@@ -496,7 +501,7 @@ function ProfessionalCorporateTemplate({ data, branding }: { data: InvoiceTempla
                   <td className="p-2.5 text-center font-semibold">{item.quantity}</td>
                   <td className="p-2.5 text-right font-mono">{formatInr(item.unitPrice)}</td>
                   <td className="p-2.5 text-right font-mono text-slate-500">{item.discountAmount ? formatInr(item.discountAmount) : "—"}</td>
-                  <td className="p-2.5 text-right">{item.gstRate}%</td>
+                  {hasGstTax(data) && <td className="p-2.5 text-right">{item.gstRate}%</td>}
                   <td className="p-2.5 text-right font-mono font-bold text-slate-900">{formatInr(item.lineTotal)}</td>
                 </tr>
               ))}
@@ -567,7 +572,7 @@ function ModernMinimalTemplate({ data, branding }: { data: InvoiceTemplateData; 
           <p className="text-[10px] text-slate-400">{contactLine}</p>
         </div>
         <div className="text-right space-y-1.5">
-          <p className="text-2xl font-light tracking-tight text-slate-900">{data.documentTitle}</p>
+          <p className="text-2xl font-light tracking-tight text-slate-900">{resolveInvoiceTitle(data)}</p>
           <div className="inline-flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1 text-xs font-mono font-semibold text-slate-800">
             <span>{data.documentNumber}</span>
             {data.status && <span className="text-[10px] font-sans text-slate-500">· {data.status}</span>}
@@ -611,7 +616,7 @@ function ModernMinimalTemplate({ data, branding }: { data: InvoiceTemplateData; 
               <th className="py-2.5 px-2 text-center w-14">Qty</th>
               <th className="py-2.5 px-2 text-right w-24">Rate</th>
               <th className="py-2.5 px-2 text-right w-20">Disc.</th>
-              <th className="py-2.5 px-2 text-right w-16">Tax</th>
+              {hasGstTax(data) && <th className="py-2.5 px-2 text-right w-16">Tax</th>}
               <th className="py-2.5 pl-2 text-right w-28">Total</th>
             </tr>
           </thead>
@@ -625,7 +630,7 @@ function ModernMinimalTemplate({ data, branding }: { data: InvoiceTemplateData; 
                 <td className="py-3 px-2 text-center text-slate-700">{item.quantity}</td>
                 <td className="py-3 px-2 text-right font-mono text-slate-700">{formatInr(item.unitPrice)}</td>
                 <td className="py-3 px-2 text-right font-mono text-slate-400">{item.discountAmount ? formatInr(item.discountAmount) : "—"}</td>
-                <td className="py-3 px-2 text-right text-slate-500">{item.gstRate}%</td>
+                {hasGstTax(data) && <td className="py-3 px-2 text-right text-slate-500">{item.gstRate}%</td>}
                 <td className="py-3 pl-2 text-right font-mono font-semibold text-slate-900">{formatInr(item.lineTotal)}</td>
               </tr>
             ))}
@@ -683,7 +688,7 @@ function GstTaxInvoiceTemplate({ data, branding }: { data: InvoiceTemplateData; 
         <span className="text-[10px] font-bold uppercase tracking-widest text-slate-600">
           {branding.invoiceCopyType || "Original for Recipient"}
         </span>
-        <h2 className="text-base font-black uppercase tracking-wider text-slate-900">{data.documentTitle}</h2>
+        <h2 className="text-base font-black uppercase tracking-wider text-slate-900">{resolveInvoiceTitle(data)}</h2>
         <span className="font-mono text-xs font-bold">{data.documentNumber}</span>
       </div>
 
@@ -750,7 +755,7 @@ function GstTaxInvoiceTemplate({ data, branding }: { data: InvoiceTemplateData; 
               <th className="p-1.5 border-r border-slate-300 text-right w-20">Rate</th>
               <th className="p-1.5 border-r border-slate-300 text-right w-16">Disc.</th>
               <th className="p-1.5 border-r border-slate-300 text-right w-20">Taxable</th>
-              <th className="p-1.5 border-r border-slate-300 text-right w-12">GST %</th>
+              {hasGstTax(data) && <th className="p-1.5 border-r border-slate-300 text-right w-12">GST %</th>}
               <th className="p-1.5 text-right w-24">Total</th>
             </tr>
           </thead>
@@ -764,7 +769,7 @@ function GstTaxInvoiceTemplate({ data, branding }: { data: InvoiceTemplateData; 
                 <td className="p-1.5 border-r border-slate-300 text-right font-mono">{formatInr(item.unitPrice)}</td>
                 <td className="p-1.5 border-r border-slate-300 text-right font-mono">{item.discountAmount ? formatInr(item.discountAmount) : "0.00"}</td>
                 <td className="p-1.5 border-r border-slate-300 text-right font-mono">{formatInr(item.taxableAmount)}</td>
-                <td className="p-1.5 border-r border-slate-300 text-right">{item.gstRate}%</td>
+                {hasGstTax(data) && <td className="p-1.5 border-r border-slate-300 text-right">{item.gstRate}%</td>}
                 <td className="p-1.5 text-right font-mono font-bold">{formatInr(item.lineTotal)}</td>
               </tr>
             ))}
@@ -783,7 +788,7 @@ function GstTaxInvoiceTemplate({ data, branding }: { data: InvoiceTemplateData; 
         </div>
         <div className="col-span-5 pdf-avoid-break p-3 space-y-1 text-[10px]">
           <div className="flex justify-between">
-            <span>Taxable Value</span>
+            <span>{hasGstTax(data) ? "Taxable Value" : "Subtotal"}</span>
             <span className="font-mono font-semibold">{formatInr(data.taxableAmount)}</span>
           </div>
           {data.discountTotal !== undefined && data.discountTotal > 0 && (
@@ -876,11 +881,11 @@ function PosThermalReceiptTemplate({
         )}
         {storeAddress && <p className="text-[9px] text-slate-700">{storeAddress}</p>}
         {branding.companyPhone && <p className="text-[9px] text-slate-700">Tel: {branding.companyPhone}</p>}
-        {branding.gstin && (
+        {hasGstTax(data) && branding.gstin && (
           <p className="text-[9px] font-bold text-slate-800">GSTIN: {branding.gstin}</p>
         )}
         <p className="pt-0.5 text-[9.5px] font-extrabold uppercase tracking-widest">
-          *** TAX INVOICE / POS BILL ***
+          {hasGstTax(data) ? "*** TAX INVOICE / POS BILL ***" : "*** POS RECEIPT ***"}
         </p>
       </div>
 
@@ -960,10 +965,12 @@ function PosThermalReceiptTemplate({
         )}
         <div className="border-t border-dashed border-slate-300 pt-1 space-y-0.5 text-[8.5px] text-slate-700">
           <TaxBreakdownRows data={data} valueClassName="" />
-          <div className="flex justify-between font-semibold text-slate-800">
-            <span>Total GST</span>
-            <span>{formatInr(data.taxTotal)}</span>
-          </div>
+          {hasGstTax(data) && (
+            <div className="flex justify-between font-semibold text-slate-800">
+              <span>Total GST</span>
+              <span>{formatInr(data.taxTotal)}</span>
+            </div>
+          )}
         </div>
 
         <div className="flex justify-between items-center border-y border-dashed border-slate-600 py-1.5 text-xs font-black text-slate-950">
@@ -1037,7 +1044,7 @@ function ServiceClassicTemplate({ data, branding }: { data: InvoiceTemplateData;
         </div>
         <div className="text-right">
           <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400/20 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-200">
-            <Wrench className="h-3 w-3" /> {data.documentTitle}
+            <Wrench className="h-3 w-3" /> {resolveInvoiceTitle(data)}
           </span>
           <div className="font-mono text-base font-bold text-white mt-1">{data.documentNumber}</div>
           <p className="text-[10px] text-emerald-200">
@@ -1107,7 +1114,7 @@ function ServiceClassicTemplate({ data, branding }: { data: InvoiceTemplateData;
                 <th className="p-2.5">Part / Service Description</th>
                 <th className="p-2.5 text-center w-14">Qty</th>
                 <th className="p-2.5 text-right w-24">Rate</th>
-                <th className="p-2.5 text-right w-16">GST</th>
+                {hasGstTax(data) && <th className="p-2.5 text-right w-16">GST</th>}
                 <th className="p-2.5 text-right w-28">Total</th>
               </tr>
             </thead>
@@ -1132,7 +1139,7 @@ function ServiceClassicTemplate({ data, branding }: { data: InvoiceTemplateData;
                     </td>
                     <td className="p-2.5 text-center">{item.quantity}</td>
                     <td className="p-2.5 text-right font-mono">{formatInr(item.unitPrice)}</td>
-                    <td className="p-2.5 text-right">{item.gstRate}%</td>
+                    {hasGstTax(data) && <td className="p-2.5 text-right">{item.gstRate}%</td>}
                     <td className="p-2.5 text-right font-mono font-bold text-slate-900">{formatInr(item.lineTotal)}</td>
                   </tr>
                 );
@@ -1262,7 +1269,7 @@ function ServiceModernTemplate({ data, branding }: { data: InvoiceTemplateData; 
                 <th className="p-2.5">Service / Spare Description</th>
                 <th className="p-2.5 text-center w-14">Qty</th>
                 <th className="p-2.5 text-right w-24">Rate</th>
-                <th className="p-2.5 text-right w-16">GST %</th>
+                {hasGstTax(data) && <th className="p-2.5 text-right w-16">GST %</th>}
                 <th className="p-2.5 text-right w-28">Amount</th>
               </tr>
             </thead>
@@ -1287,7 +1294,7 @@ function ServiceModernTemplate({ data, branding }: { data: InvoiceTemplateData; 
                   </td>
                   <td className="p-2.5 text-center">{item.quantity}</td>
                   <td className="p-2.5 text-right font-mono">{formatInr(item.unitPrice)}</td>
-                  <td className="p-2.5 text-right">{item.gstRate}%</td>
+                  {hasGstTax(data) && <td className="p-2.5 text-right">{item.gstRate}%</td>}
                   <td className="p-2.5 text-right font-mono font-bold text-slate-900">{formatInr(item.lineTotal)}</td>
                 </tr>
               ))}
@@ -1345,7 +1352,7 @@ function ServiceTechnicalTemplate({ data, branding }: { data: InvoiceTemplateDat
         </div>
         <div className="text-right">
           <div className="inline-block border-2 border-slate-800 px-3 py-1 text-[11px] font-black uppercase tracking-widest">
-            TECHNICAL JOB SHEET & TAX INVOICE
+            {hasGstTax(data) ? "TECHNICAL JOB SHEET & TAX INVOICE" : "TECHNICAL JOB SHEET"}
           </div>
           <p className="font-mono text-sm font-black mt-1.5">{data.documentNumber}</p>
           <p className="text-[10px] text-slate-600">
@@ -1408,7 +1415,7 @@ function ServiceTechnicalTemplate({ data, branding }: { data: InvoiceTemplateDat
               <th className="p-2 border-r border-slate-300 text-center w-16">HSN/SAC</th>
               <th className="p-2 border-r border-slate-300 text-center w-12">Qty</th>
               <th className="p-2 border-r border-slate-300 text-right w-20">Rate</th>
-              <th className="p-2 border-r border-slate-300 text-right w-14">GST%</th>
+              {hasGstTax(data) && <th className="p-2 border-r border-slate-300 text-right w-14">GST%</th>}
               <th className="p-2 text-right w-24">Total</th>
             </tr>
           </thead>
@@ -1426,7 +1433,7 @@ function ServiceTechnicalTemplate({ data, branding }: { data: InvoiceTemplateDat
                 <td className="p-2 border-r border-slate-200 text-center font-mono">{item.hsn || "9987"}</td>
                 <td className="p-2 border-r border-slate-200 text-center">{item.quantity}</td>
                 <td className="p-2 border-r border-slate-200 text-right font-mono">{formatInr(item.unitPrice)}</td>
-                <td className="p-2 border-r border-slate-200 text-right">{item.gstRate}%</td>
+                {hasGstTax(data) && <td className="p-2 border-r border-slate-200 text-right">{item.gstRate}%</td>}
                 <td className="p-2 text-right font-mono font-bold">{formatInr(item.lineTotal)}</td>
               </tr>
             ))}
