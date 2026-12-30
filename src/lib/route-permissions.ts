@@ -74,7 +74,7 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
   { pattern: "/amc", permissions: ["amc:view"] },
   { pattern: "/warranty", permissions: ["warranty:view"] },
   { pattern: "/complaints", permissions: ["complaints:view"] },
-  { pattern: "/remarks", permissions: ["complaints:view"] },
+  { pattern: "/remarks", permissions: ["remarks:view", "complaints:view"] },
 
   // Finance
   { pattern: "/billing/new", permissions: ["billing:create"], editPermissions: ["billing:edit", "sales:edit"] },

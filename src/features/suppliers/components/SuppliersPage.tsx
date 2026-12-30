@@ -55,7 +55,7 @@ export function SuppliersPage() {
   const [supplierTypeFilter, setSupplierTypeFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
   const [showFilters, setShowFilters] = useState(false);
-  const [viewMode, setViewMode] = useState<"card" | "table">("card");
+  const [viewMode, setViewMode] = useState<"card" | "table">("table");
 
   // Pagination
   const [currentPage, setCurrentPage] = useState(1);

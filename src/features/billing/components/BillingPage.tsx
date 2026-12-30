@@ -5,7 +5,7 @@ import { StatCard, StatusBadge, type StatusTone } from "@/components/data-primit
 import { salesService } from "@/features/sales/services/sales.service";
 import { mastersService } from "@/features/masters/services/masters.service";
 import type { SalesOrderListDto } from "@/types/sales.types";
-import { formatDisplayDate } from "@/lib/date-utils";
+import { formatDateTimeParts, formatDisplayDate } from "@/lib/date-utils";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -500,6 +500,11 @@ export function BillingPage() {
                 sortedOrders.map((r, idx) => {
                   const serialNo = String((currentPage - 1) * pageSize + idx + 1).padStart(2, "0");
                   const dateDisplay = r.orderDate ? formatDisplayDate(r.orderDate * 1000) : "—";
+                  const timeDisplay = r.createdAt
+                    ? formatDateTimeParts(r.createdAt).time
+                    : r.orderDate
+                    ? formatDateTimeParts(r.orderDate).time
+                    : null;
                   return (
                     <tr
                       key={r.id || idx}
@@ -530,7 +535,14 @@ export function BillingPage() {
                           </div>
                         )}
                       </td>
-                      <td className="px-4 py-4 tabular-nums text-xs text-muted-foreground">{dateDisplay}</td>
+                      <td className="px-4 py-4 tabular-nums text-xs text-muted-foreground whitespace-nowrap">
+                        <div>{dateDisplay}</div>
+                        {timeDisplay && (
+                          <div className="text-[11px] text-muted-foreground/80 mt-0.5">
+                            {timeDisplay}
+                          </div>
+                        )}
+                      </td>
                       <td className="px-4 py-4 text-right">
                         <div className="font-semibold text-foreground">₹{r.grandTotal.toLocaleString("en-IN")}</div>
                       </td>

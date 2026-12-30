@@ -897,7 +897,14 @@ export function StaffDetailPage() {
   return (
     <AppShell>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <BackButton fallbackTo="/staff-list" variant="link" label="Back to staff list" />
+        <button
+          type="button"
+          onClick={() => void router.navigate({ to: "/staff-list" })}
+          className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
+        >
+          <ChevronLeft className="h-4 w-4 shrink-0" />
+          <span>Back to staff list</span>
+        </button>
       </div>
 
       {/* hero */}
@@ -998,7 +1005,9 @@ export function StaffDetailPage() {
           <TabsTrigger value="payroll" className="cursor-pointer shrink-0">Payroll & Allowances</TabsTrigger>
           {isField && <TabsTrigger value="collections" className="cursor-pointer shrink-0">Payment Submission</TabsTrigger>}
           {isField && <TabsTrigger value="spareparts" className="cursor-pointer shrink-0">Spare Parts Handling</TabsTrigger>}
-          <TabsTrigger value="remarks" className="cursor-pointer shrink-0">Remarks</TabsTrigger>
+          {(hasPermission("remarks:view") || hasPermission("complaints:view")) && (
+            <TabsTrigger value="remarks" className="cursor-pointer shrink-0">Remarks</TabsTrigger>
+          )}
         </TabsList>
 
         {/* ---------------- overview ---------------- */}
@@ -1676,9 +1685,11 @@ export function StaffDetailPage() {
           </TabsContent>
         )}
 
-        <TabsContent value="remarks">
-          <StaffRemarksTab staffId={member.id} />
-        </TabsContent>
+        {(hasPermission("remarks:view") || hasPermission("complaints:view")) && (
+          <TabsContent value="remarks">
+            <StaffRemarksTab staffId={member.id} />
+          </TabsContent>
+        )}
       </Tabs>
 
       {/* service detail sheet */}

@@ -213,7 +213,7 @@ export function RemarksPage() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {hasPermission("complaints:edit") && (
+            {(hasPermission("remarks:edit") || hasPermission("complaints:edit")) && (
               <div className="flex items-center gap-2 rounded-md border bg-background px-2.5 h-8">
                 <span className="text-xs font-medium text-muted-foreground whitespace-nowrap">
                   Recycle window
@@ -407,7 +407,7 @@ export function RemarksPage() {
                             </StatusBadge>
                           </TableCell>
                           <TableCell className="text-right">
-                            {hasPermission("complaints:edit") ? (
+                            {(hasPermission("remarks:edit") || hasPermission("complaints:edit")) ? (
                               <Button
                                 size="sm"
                                 variant={isClosed ? "outline" : "default"}

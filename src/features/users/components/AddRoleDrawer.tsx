@@ -44,10 +44,21 @@ const MODULE_LABELS: Record<string, string> = {
   operations: "Operations & Inventory",
   contracts: "Contracts & Support",
   finance: "Billing, Procurement & Finance",
+  users: "Users Management",
+  roles: "Security Roles & Permissions",
   admin: "Administration & Security",
 };
 
-const MODULE_ORDER = ["overview", "crm_sales", "operations", "contracts", "finance", "admin"];
+const MODULE_ORDER = [
+  "overview",
+  "crm_sales",
+  "operations",
+  "contracts",
+  "finance",
+  "users",
+  "roles",
+  "admin",
+];
 
 /**
  * Side drawer for creating a custom security role with micro-level permission
