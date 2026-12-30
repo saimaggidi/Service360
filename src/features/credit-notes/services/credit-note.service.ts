@@ -1,6 +1,7 @@
 import { apiClient } from "@/services/api/api-client";
 import { ApiError } from "@/services/api/api-error";
 import type {
+  AddCreditNotePaymentPayload,
   ApplyCreditNotePayload,
   ApplyCreditNoteResponse,
   ConvertCreditNotePayload,
@@ -8,6 +9,7 @@ import type {
   CreateCreditNotePayload,
   CreditNoteListParams,
   CreditNoteListResponse,
+  CreditNotePayment,
   CreditNoteRecord,
   CreditNoteStats,
   CustomerCreditNotesResult,
@@ -189,6 +191,25 @@ class CreditNoteService {
       `/api/credit-notes/${encodeURIComponent(idOrCode)}/cancel`,
       {}
     );
+    return unwrapData(res);
+  }
+
+  async getPayments(idOrCode: string): Promise<CreditNotePayment[]> {
+    const res = await apiClient.get<ApiEnvelope<CreditNotePayment[]> | CreditNotePayment[]>(
+      `/api/credit-notes/${encodeURIComponent(idOrCode)}/payments`
+    );
+    const data = unwrapData(res);
+    return Array.isArray(data) ? data : [];
+  }
+
+  async addPayment(
+    idOrCode: string,
+    payload: AddCreditNotePaymentPayload
+  ): Promise<{ creditNote: CreditNoteRecord; payment: CreditNotePayment }> {
+    const res = await apiClient.post<
+      | ApiEnvelope<{ creditNote: CreditNoteRecord; payment: CreditNotePayment }>
+      | { creditNote: CreditNoteRecord; payment: CreditNotePayment }
+    >(`/api/credit-notes/${encodeURIComponent(idOrCode)}/payments`, payload);
     return unwrapData(res);
   }
 

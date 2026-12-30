@@ -160,6 +160,18 @@ function PaymentSummaryRows({
           <span className={valueClassName}>{formatInr(paid)}</span>
         </div>
       )}
+      {Number(data.advanceAppliedAmount || 0) > 0 && (
+        <div className="flex justify-between text-sky-700 font-semibold pt-0.5">
+          <span>Advance Applied</span>
+          <span className={valueClassName}>-{formatInr(Number(data.advanceAppliedAmount))}</span>
+        </div>
+      )}
+      {Number(data.refundedAmount || 0) > 0 && (
+        <div className="flex justify-between text-rose-700 font-semibold pt-0.5">
+          <span>Refunded to Customer</span>
+          <span className={valueClassName}>-{formatInr(Number(data.refundedAmount))}</span>
+        </div>
+      )}
       <div className={balance <= 0 ? balanceClearedClassName : balancePositiveClassName}>
         <span>{balanceLabel}</span>
         <span className={valueClassName}>{formatInr(balance)}</span>

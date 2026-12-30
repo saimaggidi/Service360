@@ -5275,15 +5275,15 @@ export function CustomerDetailPage() {
                                   <div className="flex flex-col gap-1">
                                     <StatusBadge
                                       tone={
-                                        cnNote.status === "Invoiced" ||
-                                          cnNote.status === "Refunded" ||
-                                          cnNote.status === "Refund Issued"
+                                        cnNote.status === "Invoiced"
                                           ? "success"
                                           : cnNote.status === "Adjusted" ||
                                             cnNote.status === "Partially Refunded" ||
                                             cnNote.status === "Partially Settled"
                                             ? "warning"
-                                            : cnNote.status === "Cancelled"
+                                            : cnNote.status === "Cancelled" ||
+                                              cnNote.status === "Refunded" ||
+                                              cnNote.status === "Refund Issued"
                                               ? "destructive"
                                               : cnNote.status === "Issued"
                                                 ? "info"

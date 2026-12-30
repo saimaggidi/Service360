@@ -56,6 +56,7 @@ export interface CreateSalesOrderInput {
   otherCharges?: number;
   roundOff?: number;
   grandTotal: number;
+  advanceAppliedAmount?: number;
   status: SalesOrderStatus;
   notes?: string | null;
   items: SalesOrderItemInput[];
@@ -78,6 +79,7 @@ export interface SalesOrderListDto {
   otherCharges: number;
   grandTotal: number;
   amountPaid: number;
+  advanceAppliedAmount?: number;
   balanceDue: number;
   status: SalesOrderStatus;
   completedAt: number | null;

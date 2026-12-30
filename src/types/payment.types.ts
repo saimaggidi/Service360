@@ -13,6 +13,7 @@ export interface CollectPaymentPayload {
   paymentMode: PaymentMode;
   transactionReference?: string | null;
   totalAmount: number;
+  advanceAppliedAmount?: number;
   allowUnallocatedAdvance?: boolean;
   allocations: PaymentAllocationItem[];
   nextPromisedDate?: number | string | null;
@@ -445,7 +446,119 @@ export interface OrgPaymentsOverview {
     staffCashHoldingList?: StaffCashHoldingSummary[];
   };
   todayChannels?: OrgChannelSummary[];
+  todayBreakdown?: OrgTodayBreakdownDto;
   channels: OrgChannelSummary[];
+}
+
+export interface OrgTodayBreakdownDto {
+  fromDateKey: string;
+  toDateKey: string;
+  netToday: number;
+  receivedToday: number;
+  paidOutToday: number;
+  officeCollectedToday: number;
+  channels: OrgChannelSummary[];
+  services: {
+    completedCount: number;
+    billedAmount: number;
+    customerPaidAmount: number;
+    customerDueAmount: number;
+    staffHeldAmount: number;
+    officeCollectedAmount: number;
+    paidServiceCount: number;
+    zeroBillingCount: number;
+    warrantyCount: number;
+    warrantyValueGiven: number;
+    amcCount: number;
+    amcValueGiven: number;
+    openInvoiceCount?: number;
+    openInvoiceDueAmount?: number;
+    complaintsCount?: number;
+    remarksCount?: number;
+    byProductCategory?: Array<{
+      category: string;
+      callCount: number;
+      paidCount: number;
+      zeroBillingCount: number;
+      billedAmount: number;
+      collectedAmount: number;
+      dueAmount: number;
+      coveredValue: number;
+    }>;
+    byCategory?: Array<{
+      category: string;
+      callCount: number;
+      paidCount: number;
+      zeroBillingCount: number;
+      billedAmount: number;
+      collectedAmount: number;
+      dueAmount: number;
+      coveredValue: number;
+    }>;
+    items?: Array<{
+      id: string;
+      requestNumber: string | null;
+      invoiceNumber: string;
+      customerName: string;
+      category: string;
+      serviceType: "Warranty" | "AMC" | "Paid" | "Open";
+      billedAmount: number;
+      paidAmount: number;
+      dueAmount: number;
+      coveredValue: number;
+    }>;
+  };
+  salesBySegment: {
+    b2b: { count: number; billedAmount: number; collectedAmount: number; dueAmount: number };
+    b2c: { count: number; billedAmount: number; collectedAmount: number; dueAmount: number };
+  };
+  salesByProductCategory?: Array<{
+    category: string;
+    count: number;
+    billedAmount: number;
+    collectedAmount: number;
+    dueAmount: number;
+  }>;
+  salesByCategory: Array<{
+    category: string;
+    count: number;
+    billedAmount: number;
+    collectedAmount: number;
+    dueAmount: number;
+  }>;
+  advancesAndDues: {
+    productCreditNoteCount: number;
+    productCreditNoteAmount: number;
+    directAdvanceCount: number;
+    directAdvanceAmount: number;
+    refundReturnCount: number;
+    refundReturnAmount: number;
+    dueClearedCount: number;
+    dueClearedAmount: number;
+    dueCollectionCount: number;
+    dueCollectionAmount: number;
+  };
+  outflows: {
+    expenseCount: number;
+    expenseAmount: number;
+    purchaseOrderCount: number;
+    purchaseOrderAmount: number;
+    refundAmount: number;
+    salesReturnRefundAmount: number;
+    referralPayoutAmount: number;
+    totalOutflowAmount: number;
+    items?: Array<{
+      id: string;
+      code: string;
+      category: string;
+      partyName: string;
+      documentNumber: string;
+      paymentMode: string;
+      amount: number;
+      remarks: string | null;
+      transactionDate: number;
+    }>;
+  };
 }
 
 export interface OrgDayWiseLedgerRow {

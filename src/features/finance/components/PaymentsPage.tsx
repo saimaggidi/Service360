@@ -48,6 +48,7 @@ import {
   type TableSortOrder,
   type ActiveFilterChipItem,
 } from "@/components/shared";
+import { TodayBreakdownModal } from "./TodayBreakdownModal";
 import {
   AlertTriangle,
   ArrowDownLeft,
@@ -770,10 +771,10 @@ export function PaymentsPage() {
                 size="sm"
                 onClick={() => setTodayBreakdownOpen(true)}
                 className="h-7 px-2.5 text-[11px] font-semibold gap-1 cursor-pointer"
-                title="View today's payment mode breakdown (Cash, UPI, Card, Bank Transfer, Cheque)"
+                title="View detailed breakdown (Modes, Services, Warranty/AMC, B2B/B2C, Categories, Credit Notes, Advances, Dues & PDF export)"
               >
                 <Info className="h-3.5 w-3.5 text-primary" />
-                <span>Mode Breakdown</span>
+                <span>Today Breakdown</span>
               </Button>
             </div>
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-7">
@@ -1626,81 +1627,12 @@ export function PaymentsPage() {
         initialMode="invoice"
       />
 
-      {/* Today's Payment Mode Breakdown Dialog */}
-      <Dialog open={todayBreakdownOpen} onOpenChange={setTodayBreakdownOpen}>
-        <DialogContent className="sm:max-w-[460px]">
-          <DialogHeader>
-            <DialogTitle className="text-base font-bold flex items-center gap-2">
-              <Info className="h-4 w-4 text-primary" />
-              <span>Today&apos;s Payment Mode Breakdown</span>
-            </DialogTitle>
-            <DialogDescription className="text-xs">
-              Realized collections and outflows today across Cash, UPI, Card, Bank Transfer, and Cheque.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="overflow-x-auto border rounded-lg">
-            <table className="w-full text-xs">
-              <thead>
-                <tr className="border-b bg-muted/40 text-left text-[11px] uppercase text-muted-foreground font-semibold">
-                  <th className="px-3 py-2">Payment Mode</th>
-                  <th className="px-3 py-2 text-right">Received (+)</th>
-                  <th className="px-3 py-2 text-right">Paid Out (-)</th>
-                  <th className="px-3 py-2 text-right">Net</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/50">
-                {(overview?.todayChannels ?? []).map((ch) => (
-                  <tr key={ch.channel}>
-                    <td className="px-3 py-2 font-semibold text-foreground">
-                      {ch.channel}
-                      <span className="ml-1.5 text-[10px] font-normal text-muted-foreground">
-                        ({ch.count})
-                      </span>
-                    </td>
-                    <td className="px-3 py-2 text-right font-mono text-emerald-600 font-semibold">
-                      +{formatInrAmount(ch.creditAmount)}
-                    </td>
-                    <td className="px-3 py-2 text-right font-mono text-destructive font-semibold">
-                      -{formatInrAmount(ch.debitAmount)}
-                    </td>
-                    <td className="px-3 py-2 text-right font-mono font-bold text-foreground">
-                      {formatInrAmount(ch.netAmount)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-              {(() => {
-                const list = overview?.todayChannels ?? [];
-                const totCount = list.reduce((s, c) => s + Number(c.count || 0), 0);
-                const totCredit = list.reduce((s, c) => s + Number(c.creditAmount || 0), 0);
-                const totDebit = list.reduce((s, c) => s + Number(c.debitAmount || 0), 0);
-                const totNet = list.reduce((s, c) => s + Number(c.netAmount || 0), 0);
-                return (
-                  <tfoot>
-                    <tr className="border-t-2 bg-muted/40 font-bold text-foreground">
-                      <td className="px-3 py-2.5">
-                        Total
-                        <span className="ml-1.5 text-[10px] font-normal text-muted-foreground">
-                          ({totCount})
-                        </span>
-                      </td>
-                      <td className="px-3 py-2.5 text-right font-mono text-emerald-600">
-                        +{formatInrAmount(totCredit)}
-                      </td>
-                      <td className="px-3 py-2.5 text-right font-mono text-destructive">
-                        -{formatInrAmount(totDebit)}
-                      </td>
-                      <td className="px-3 py-2.5 text-right font-mono">
-                        {formatInrAmount(totNet)}
-                      </td>
-                    </tr>
-                  </tfoot>
-                );
-              })()}
-            </table>
-          </div>
-        </DialogContent>
-      </Dialog>
+      {/* Detailed Daily / Period Financial Breakdown Modal */}
+      <TodayBreakdownModal
+        open={todayBreakdownOpen}
+        onOpenChange={setTodayBreakdownOpen}
+        defaultOverview={overview}
+      />
 
       {/* Expense Claim Drawer */}
       <ExpenseClaimDrawer

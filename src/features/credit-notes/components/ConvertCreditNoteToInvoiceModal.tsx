@@ -297,6 +297,29 @@ export function ConvertCreditNoteToInvoiceModal({
             </div>
           </div>
 
+          {/* Prior Deposit Installments Breakdown */}
+          {creditNote.payments && creditNote.payments.length > 0 && (
+            <div className="rounded-lg border border-emerald-200/80 bg-emerald-50/40 p-3 dark:border-emerald-900/50 dark:bg-emerald-950/20">
+              <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
+                <span>Prior Deposits Recorded ({creditNote.payments.length})</span>
+                <span>Total: {formatInr(preview.appliedCredit)}</span>
+              </div>
+              <div className="space-y-1 text-xs">
+                {creditNote.payments.map((p) => (
+                  <div key={p.paymentId} className="flex items-center justify-between gap-2 text-muted-foreground">
+                    <span className="truncate">
+                      <span className="font-medium text-foreground">{p.receiptNumber}</span> ·{" "}
+                      {p.paymentMode} · {formatDisplayDate(p.paymentDate)}
+                    </span>
+                    <span className="shrink-0 font-semibold text-emerald-700 tabular-nums dark:text-emerald-400">
+                      +{formatInr(p.amount)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Remaining Payment Collection */}
           {preview.remainingBeforeCollection > 0 ? (
             <div className="space-y-3 rounded-lg border border-border/80 bg-card p-3.5">

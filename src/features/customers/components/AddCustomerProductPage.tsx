@@ -90,6 +90,7 @@ import {
   type StringOrRecord,
 } from "@/features/quotations/components/NewQuotationPage";
 import type { AppliedPayment, BillingPaymentMode } from "@/features/billing/components/NewBillingPage";
+import { CustomerAdvanceBalanceCard } from "@/features/billing/components/CustomerAdvanceBalanceCard";
 import { mastersService } from "@/features/masters/services/masters.service";
 import { staffService } from "@/features/staff/services/staff.service";
 import type { MasterRecord, MasterListResult, MasterOptionItem } from "@/types/masters.types";
@@ -979,11 +980,16 @@ export function AddCustomerProductPage() {
   }, [items, extraDiscountValue, extraDiscountType, billDiscountType, billDiscountValue, otherCharges, supplyType, gstOption, isExchangeOpen, exchangeName, offerPrice]);
 
   const grandTotal = calculations.grandTotal;
+  const [useAdvanceBalance, setUseAdvanceBalance] = useState(false);
+  const [advanceAppliedAmount, setAdvanceAppliedAmount] = useState(0);
   const totalPaid = useMemo(
     () => appliedPayments.reduce((s, p) => s + p.amount, 0),
     [appliedPayments]
   );
-  const duePayment = Math.max(0, calculations.grandTotal - totalPaid);
+  const duePayment = Math.max(
+    0,
+    calculations.grandTotal - totalPaid - (useAdvanceBalance ? advanceAppliedAmount : 0)
+  );
   const [isDueModalOpen, setIsDueModalOpen] = useState(false);
 
   // Handle step transitions
@@ -1270,6 +1276,7 @@ export function AddCustomerProductPage() {
           newProductId: registeredProducts[0]?.productId || null,
         } : null,
         grandTotal: grandTotal,
+        ...(useAdvanceBalance && advanceAppliedAmount > 0 ? { advanceAppliedAmount } : {}),
         amountPaid: totalPaid,
         initialPayment: totalPaid,
         paymentMode: activePayMethod || "Cash",
@@ -2740,6 +2747,13 @@ export function AddCustomerProductPage() {
               <div className="lg:col-span-3">
                 <SectionCard icon={CreditCard} title="Payment Processing" accentClass="bg-blue-500/5 text-blue-700">
                   <div className="space-y-4">
+                    <CustomerAdvanceBalanceCard
+                      customerId={customer?.id || null}
+                      grandTotal={grandTotal}
+                      checked={useAdvanceBalance}
+                      onCheckedChange={setUseAdvanceBalance}
+                      onAppliedAmountChange={setAdvanceAppliedAmount}
+                    />
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <FL label="Select Method">
                         <Select value={activePayMethod} onValueChange={setPayMethod}>

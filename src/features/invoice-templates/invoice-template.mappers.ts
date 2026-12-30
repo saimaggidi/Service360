@@ -169,6 +169,7 @@ export function mapSalesOrderToTemplateData(
     roundOff: order.roundOff,
     grandTotal,
     paidAmount,
+    advanceAppliedAmount: Number(order.advanceAppliedAmount || 0) || undefined,
     balanceDue,
     notes: order.notes || undefined,
   };

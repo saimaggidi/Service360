@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useCompanyBranding } from "@/features/settings";
 import { hasPermission } from "@/lib/permissions";
 import { Link, useSearch, useRouterState } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
@@ -62,6 +63,7 @@ import type { CreditNoteRecord, CreditNoteStatus } from "@/types/credit-note.typ
 import { creditNoteService } from "../services/credit-note.service";
 import { useCreditNotes } from "../hooks/useCreditNotes";
 import { GenerateCreditNoteDrawer } from "./GenerateCreditNoteDrawer";
+import { AddCreditNoteDepositModal } from "./AddCreditNoteDepositModal";
 import { ConvertCreditNoteToInvoiceModal } from "./ConvertCreditNoteToInvoiceModal";
 import { RefundCreditNoteModal } from "./RefundCreditNoteModal";
 
@@ -70,9 +72,9 @@ const tone = (s: CreditNoteStatus): StatusTone =>
     ? "info"
     : s === "Adjusted" || s === "Partially Refunded" || s === "Partially Settled"
       ? "warning"
-      : s === "Invoiced" || s === "Refunded" || s === "Refund Issued"
+      : s === "Invoiced"
         ? "success"
-        : s === "Cancelled"
+        : s === "Cancelled" || s === "Refunded" || s === "Refund Issued"
           ? "destructive"
           : "muted";
 
@@ -151,6 +153,8 @@ export function CreditNotesPage() {
   const handledEditIdRef = useRef<string | null>(null);
   const [open, setOpen] = useState(false);
   const [editingNote, setEditingNote] = useState<CreditNoteRecord | null>(null);
+  const { branding } = useCompanyBranding();
+  const [depositTarget, setDepositTarget] = useState<CreditNoteRecord | null>(null);
   const [convertTarget, setConvertTarget] = useState<CreditNoteRecord | null>(null);
   const [refundTarget, setRefundTarget] = useState<CreditNoteRecord | null>(null);
   const [deleteDraftTarget, setDeleteDraftTarget] = useState<CreditNoteRecord | null>(null);
@@ -947,6 +951,41 @@ export function CreditNotesPage() {
                   </CardContent>
                 </Card>
 
+                {detail.payments && detail.payments.length > 0 && (
+                  <Card>
+                    <CardContent className="space-y-2 p-4 text-xs">
+                      <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                        <span>Deposit Installments ({detail.payments.length})</span>
+                        <span className="text-emerald-600 dark:text-emerald-400">
+                          Total: {inr(detail.creditAmount)}
+                        </span>
+                      </div>
+                      {detail.payments.map((p) => (
+                        <div
+                          key={p.paymentId}
+                          className="flex items-center justify-between gap-2 border-b border-border/50 pb-1.5 last:border-b-0 last:pb-0"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 font-mono font-semibold text-foreground">
+                              <span>{p.receiptNumber}</span>
+                              <Badge variant="outline" className="text-[10px] font-normal">
+                                {p.paymentMode}
+                              </Badge>
+                            </div>
+                            <div className="text-[11px] text-muted-foreground">
+                              {formatDisplayDate(p.paymentDate)}
+                              {p.referenceNo ? ` · Ref: ${p.referenceNo}` : ""}
+                            </div>
+                          </div>
+                          <span className="shrink-0 font-semibold text-emerald-600 tabular-nums dark:text-emerald-400">
+                            +{inr(p.amount)}
+                          </span>
+                        </div>
+                      ))}
+                    </CardContent>
+                  </Card>
+                )}
+
                 {detail.refundHistory && detail.refundHistory.length > 0 && (
                   <Card>
                     <CardContent className="space-y-2 p-4 text-xs">
@@ -1068,6 +1107,22 @@ export function CreditNotesPage() {
                     </Button>
                   )}
                   {detail.noteType !== "direct" &&
+                    detail.status !== "Draft" &&
+                    detail.status !== "Invoiced" &&
+                    detail.status !== "Cancelled" &&
+                    detail.status !== "Refunded" &&
+                    detail.status !== "Refund Issued" &&
+                    Number(detail.grandTotal || 0) - Number(detail.creditAmount || 0) > 0 && (
+                      <Button
+                        variant="outline"
+                        className="flex-1 cursor-pointer border-emerald-500/50 text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-300"
+                        onClick={() => setDepositTarget(detail)}
+                      >
+                        <BadgeIndianRupee className="h-4 w-4" />
+                        Add Deposit
+                      </Button>
+                    )}
+                  {detail.noteType !== "direct" &&
                     detail.status !== "Invoiced" &&
                     detail.status !== "Cancelled" &&
                     detail.status !== "Refunded" &&
@@ -1087,6 +1142,20 @@ export function CreditNotesPage() {
           )}
         </SheetContent>
       </Sheet>
+
+      <AddCreditNoteDepositModal
+        open={!!depositTarget}
+        onOpenChange={(v) => {
+          if (!v) setDepositTarget(null);
+        }}
+        creditNote={depositTarget}
+        companyName={branding?.companyName}
+        companyPhone={branding?.companyPhone}
+        onSuccess={async (updatedCn) => {
+          setDetail(updatedCn);
+          await refresh();
+        }}
+      />
 
       <ConvertCreditNoteToInvoiceModal
         open={!!convertTarget}
