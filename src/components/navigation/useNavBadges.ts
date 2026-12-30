@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { authService } from "@/features/auth/services/auth.service";
 import { serviceWorkQueueService } from "@/features/services/services/service-work-queue.service";
 import { hasPermission } from "@/lib/permissions";
 
@@ -37,7 +38,7 @@ export function useNavBadges(enabled: boolean): NavBadgeMap {
 
     void loadBadges();
     const interval = window.setInterval(() => {
-      void loadBadges();
+      if (authService.canPoll()) void loadBadges();
     }, 120_000);
 
     return () => {

@@ -1,4 +1,9 @@
 import { apiClient, unwrapApiData } from "@/services/api/api-client";
+import {
+  ACCESS_TOKEN_KEY,
+  REFRESH_TOKEN_KEY,
+  isTokenExpired as isJwtExpired,
+} from "@/services/api/token-refresh";
 import { APP_CONFIG } from "@/app/config/app.config";
 import { getActiveUser, setActiveUser } from "@/lib/permissions";
 import { clearPersistedNavigationState } from "@/lib/navigation-history";
@@ -14,9 +19,13 @@ import type {
   UserSession,
 } from "@/types/auth.types";
 
-const INACTIVITY_TIMEOUT_MS = 3 * 60 * 60 * 1000; // 3 hours default
+/** Users who stay away longer than this must log in again (same limit as the API session). */
+const INACTIVITY_TIMEOUT_MS = 7 * 24 * 60 * 60 * 1000;
+/** Without user input for this long, background polling no longer renews the session. */
+const POLLING_IDLE_MS = 15 * 60 * 1000;
 const STORAGE_KEYS = {
-  TOKEN: "service360_auth_token",
+  TOKEN: ACCESS_TOKEN_KEY,
+  REFRESH_TOKEN: REFRESH_TOKEN_KEY,
   IS_LOGGED_IN: "service360_is_logged_in",
   ACTIVE_USER: "service360_active_user",
   LAST_ACTIVITY: "service360_last_activity",
@@ -120,6 +129,11 @@ class AuthService {
     if (typeof window !== "undefined") {
       clearOrganizationScopedCaches(user.organizationId);
       localStorage.setItem(STORAGE_KEYS.TOKEN, token);
+      if (authResponse.refreshToken) {
+        localStorage.setItem(STORAGE_KEYS.REFRESH_TOKEN, authResponse.refreshToken);
+      } else {
+        localStorage.removeItem(STORAGE_KEYS.REFRESH_TOKEN);
+      }
       localStorage.setItem(STORAGE_KEYS.IS_LOGGED_IN, "true");
       this.recordActivity();
       setActiveUser(userSession);
@@ -143,13 +157,33 @@ class AuthService {
    */
   public isAuthenticated(): boolean {
     if (typeof window === "undefined") return false;
-    const isLoggedIn = localStorage.getItem(STORAGE_KEYS.IS_LOGGED_IN) === "true";
-    if (!isLoggedIn) return false;
-    if (this.isSessionTimedOut() || this.isTokenExpired()) {
+    if (!this.isMarkedLoggedIn()) return false;
+    if (this.isSessionTimedOut() || this.isSessionExpired()) {
       this.logout();
       return false;
     }
     return true;
+  }
+
+  /** True from login until logout, even if the session has since expired. */
+  public isMarkedLoggedIn(): boolean {
+    if (typeof window === "undefined") return false;
+    return localStorage.getItem(STORAGE_KEYS.IS_LOGGED_IN) === "true";
+  }
+
+  /** The access token has expired and there is no refresh token to replace it. */
+  public isSessionExpired(): boolean {
+    if (typeof window === "undefined") return false;
+    return this.isTokenExpired() && !localStorage.getItem(STORAGE_KEYS.REFRESH_TOKEN);
+  }
+
+  /**
+   * Whether a background timer may call the API. A tab left open unattended must
+   * not renew its session: that would keep it signed in forever and count the
+   * user as active every day.
+   */
+  public canPoll(): boolean {
+    return !this.isTokenExpired() || !this.isSessionTimedOut(POLLING_IDLE_MS);
   }
 
   /**
@@ -187,23 +221,7 @@ class AuthService {
     const token = tokenOverride || this.getToken();
     if (!token) return true;
 
-    try {
-      const parts = token.split(".");
-      if (parts.length !== 3) return false;
-      // Decode JWT payload base64url
-      const payloadBase64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
-      const decodedJson = atob(payloadBase64);
-      const payload = JSON.parse(decodedJson);
-
-      if (payload && typeof payload.exp === "number") {
-        // exp is in seconds, Date.now() is in ms
-        const expirationTimeMs = payload.exp * 1000;
-        return Date.now() >= expirationTimeMs;
-      }
-      return false;
-    } catch {
-      return false;
-    }
+    return isJwtExpired(token);
   }
 
   private lastRefreshAt = 0;
@@ -259,31 +277,53 @@ class AuthService {
   }
 
   /**
+   * Tells the server about a logout. Runs in the background with the tokens captured
+   * before they were cleared, and never fails the logout itself.
+   */
+  private async endServerSession(token: string, refreshToken: string | null): Promise<void> {
+    const base = (
+      import.meta.env?.DEV ? import.meta.env?.VITE_API_BASE_URL || "" : APP_CONFIG.apiBaseUrl
+    ).replace(/\/+$/, "");
+    const post = (path: string, body: unknown, accessToken?: string) =>
+      fetch(`${base}${path}`, {
+        method: "POST",
+        keepalive: true,
+        headers: {
+          "Content-Type": "application/json",
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        },
+        body: JSON.stringify(body),
+      });
+
+    try {
+      if (refreshToken && isJwtExpired(token)) {
+        // Detaching push below needs a valid access token.
+        const response = await post("/api/auth/refresh", { refreshToken });
+        if (!response.ok) return;
+        const next = (await response.json()) as AuthResponse;
+        token = next.token;
+        refreshToken = next.refreshToken ?? null;
+      }
+      // First, because the access token stops working once the session is closed.
+      await detachPushOnLogout(token, base);
+      await post("/api/auth/logout", refreshToken ? { refreshToken } : {}, token);
+    } catch {
+      // ignore network errors
+    }
+  }
+
+  /**
    * Clears session and logs out cleanly
    */
   public logout(): void {
     if (typeof window !== "undefined") {
       const token = localStorage.getItem(STORAGE_KEYS.TOKEN);
       if (token) {
-        try {
-          const logoutBase = (
-            import.meta.env?.DEV
-              ? import.meta.env?.VITE_API_BASE_URL || ""
-              : APP_CONFIG.apiBaseUrl
-          ).replace(/\/+$/, "");
-          // Stop push alerts for this user on this device (token is still available here).
-          detachPushOnLogout(token, logoutBase);
-          void fetch(`${logoutBase}/api/auth/logout`, {
-            method: "POST",
-            keepalive: true,
-            headers: { Authorization: `Bearer ${token}` },
-          }).catch(() => {});
-        } catch {
-          // ignore network errors on logout telemetry
-        }
+        void this.endServerSession(token, localStorage.getItem(STORAGE_KEYS.REFRESH_TOKEN));
       }
       this.lastRefreshAt = 0;
       localStorage.removeItem(STORAGE_KEYS.TOKEN);
+      localStorage.removeItem(STORAGE_KEYS.REFRESH_TOKEN);
       localStorage.removeItem(STORAGE_KEYS.LAST_ACTIVITY);
       localStorage.setItem(STORAGE_KEYS.IS_LOGGED_IN, "false");
       clearPersistedNavigationState();

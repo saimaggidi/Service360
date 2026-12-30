@@ -132,7 +132,9 @@ export function StaffPortalLayout({
 
   useEffect(() => {
     void fetchNotifications();
-    const timer = window.setInterval(() => void fetchNotifications(), 25_000);
+    const timer = window.setInterval(() => {
+      if (authService.canPoll()) void fetchNotifications();
+    }, 25_000);
     const onFocus = () => void fetchNotifications();
     window.addEventListener("focus", onFocus);
     // A push arrived while this tab is open: refresh the inbox immediately.

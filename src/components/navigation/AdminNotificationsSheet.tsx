@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { authService } from "@/features/auth/services/auth.service";
 import { useRouter } from "@tanstack/react-router";
 import { Bell, CalendarDays, CheckCheck, CheckCircle2, LifeBuoy, LogIn, LogOut } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -90,7 +91,7 @@ export function AdminNotificationsBell({ enabled }: { enabled: boolean }) {
     unlockNotificationAudio();
     void fetchNotifications();
     const timer = window.setInterval(() => {
-      void fetchNotifications();
+      if (authService.canPoll()) void fetchNotifications();
     }, 30_000);
     const onFocus = () => void fetchNotifications();
     window.addEventListener("focus", onFocus);

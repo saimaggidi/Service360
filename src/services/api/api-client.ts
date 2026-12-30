@@ -1,5 +1,6 @@
 import { APP_CONFIG } from "@/app/config/app.config";
 import { ApiError } from "./api-error";
+import { ACCESS_TOKEN_KEY, SessionEndedError, TokenRefresher } from "./token-refresh";
 
 interface RequestOptions extends RequestInit {
   params?: Record<string, string | number | boolean | undefined>;
@@ -9,6 +10,8 @@ class ApiClient {
   private baseUrl: string;
 
   private inFlightGetRequests = new Map<string, Promise<unknown>>();
+
+  private tokens = new TokenRefresher(() => this.buildUrl("/api/auth/refresh"));
 
   constructor(baseUrl: string = APP_CONFIG.apiBaseUrl) {
     this.baseUrl = baseUrl;
@@ -32,7 +35,7 @@ class ApiClient {
     };
 
     if (!skipAuth && typeof window !== "undefined") {
-      const explicitToken = localStorage.getItem("service360_auth_token");
+      const explicitToken = localStorage.getItem(ACCESS_TOKEN_KEY);
       if (explicitToken) {
         headers["Authorization"] = `Bearer ${explicitToken}`;
       } else {
@@ -51,6 +54,57 @@ class ApiClient {
     }
 
     return { ...headers, ...customHeaders };
+  }
+
+  private notifyUnauthorized(path: string, message: string): void {
+    if (typeof window === "undefined") return;
+    window.dispatchEvent(
+      new CustomEvent("auth:unauthorized", { detail: { path, message } }),
+    );
+  }
+
+  /** Runs `refresh`, turning "session is over" into the global sign-out event and a 401. */
+  private async refreshOrSignOut(
+    path: string,
+    refresh: () => Promise<string | null>,
+  ): Promise<string | null> {
+    try {
+      return await refresh();
+    } catch (error) {
+      if (error instanceof SessionEndedError) {
+        this.notifyUnauthorized(path, error.message);
+        throw new ApiError(error.message, 401, "SESSION_EXPIRED");
+      }
+      throw new ApiError(
+        error instanceof Error ? error.message : "Network error occurred",
+        500,
+        "NETWORK_ERROR",
+      );
+    }
+  }
+
+  /**
+   * Sends a request with a live access token. An expired token is renewed first;
+   * if the server still answers 401, the token is renewed and the request sent
+   * once more. `send` must read the token itself, through `getHeaders`.
+   */
+  private async withFreshToken<R extends { status: number }>(
+    path: string,
+    send: () => Promise<R>,
+  ): Promise<R> {
+    if (
+      typeof window === "undefined" ||
+      path.includes("/auth/login") ||
+      path.includes("/auth/register") ||
+      path.includes("/api/public/")
+    ) {
+      return send();
+    }
+    const token = await this.refreshOrSignOut(path, () => this.tokens.getFreshToken());
+    const response = await send();
+    if (response.status !== 401 || !token) return response;
+    const renewed = await this.refreshOrSignOut(path, () => this.tokens.renew(token));
+    return renewed ? send() : response;
   }
 
   private buildUrl(path: string, rawParams?: Record<string, unknown>): string {
@@ -188,11 +242,13 @@ class ApiClient {
 
     try {
       const skipAuth = path.includes("/auth/login") || path.includes("/auth/register");
-      const response = await fetch(url, {
-        ...init,
-        cache: init.cache ?? "no-store",
-        headers: this.getHeaders(headers, skipAuth),
-      });
+      const response = await this.withFreshToken(path, () =>
+        fetch(url, {
+          ...init,
+          cache: init.cache ?? "no-store",
+          headers: this.getHeaders(headers, skipAuth),
+        }),
+      );
 
       let data: unknown;
       const contentType = response.headers.get("content-type");
@@ -229,13 +285,7 @@ class ApiClient {
           !path.includes("/auth/login") &&
           !path.includes("/auth/register")
         ) {
-          if (typeof window !== "undefined") {
-            window.dispatchEvent(
-              new CustomEvent("auth:unauthorized", {
-                detail: { path, message: errorMsg },
-              }),
-            );
-          }
+          this.notifyUnauthorized(path, errorMsg);
         }
 
         throw new ApiError(
@@ -353,15 +403,13 @@ class ApiClient {
 
   public async postBlob(path: string, body: unknown): Promise<Blob> {
     const url = this.buildUrl(path);
-    const headers = this.getHeaders({ Accept: "application/pdf" }) as Record<
-      string,
-      string
-    >;
-    const response = await fetch(url, {
-      method: "POST",
-      headers,
-      body: typeof body === "string" ? body : JSON.stringify(body),
-    });
+    const response = await this.withFreshToken(path, () =>
+      fetch(url, {
+        method: "POST",
+        headers: this.getHeaders({ Accept: "application/pdf" }),
+        body: typeof body === "string" ? body : JSON.stringify(body),
+      }),
+    );
     if (!response.ok) {
       let message = `HTTP ${response.status} ${response.statusText}`;
       try {
@@ -401,16 +449,13 @@ class ApiClient {
       path,
       options?.params as Record<string, unknown> | undefined,
     );
-    const headers = this.getHeaders({
-      Accept: options?.accept || "application/octet-stream",
-      ...(options?.headers as Record<string, string> | undefined),
-    }) as Record<string, string>;
-    delete headers["Content-Type"];
-
-    const response = await fetch(url, {
-      method: "GET",
-      headers,
-      signal: options?.signal,
+    const response = await this.withFreshToken(path, () => {
+      const headers = this.getHeaders({
+        Accept: options?.accept || "application/octet-stream",
+        ...(options?.headers as Record<string, string> | undefined),
+      }) as Record<string, string>;
+      delete headers["Content-Type"];
+      return fetch(url, { method: "GET", headers, signal: options?.signal });
     });
     if (!response.ok) {
       let message = `HTTP ${response.status} ${response.statusText}`;
@@ -420,11 +465,7 @@ class ApiClient {
       } catch {
         // ignore non-JSON error body
       }
-      if (response.status === 401 && typeof window !== "undefined") {
-        window.dispatchEvent(
-          new CustomEvent("auth:unauthorized", { detail: { path, message } }),
-        );
-      }
+      if (response.status === 401) this.notifyUnauthorized(path, message);
       throw new ApiError(message, response.status);
     }
 
@@ -455,7 +496,7 @@ class ApiClient {
    * get upload progress, which fetch() cannot report. The browser sets the
    * multipart Content-Type (with boundary) itself, so it is not sent here.
    */
-  public upload<T = unknown>(
+  public async upload<T = unknown>(
     path: string,
     formData: FormData,
     options: {
@@ -463,11 +504,51 @@ class ApiClient {
       signal?: AbortSignal;
     } = {},
   ): Promise<T> {
+    const xhr = await this.withFreshToken(path, () =>
+      this.sendUpload(path, formData, options),
+    );
+    let data: unknown = xhr.responseText;
+    try {
+      data = JSON.parse(xhr.responseText);
+    } catch {
+      // keep text
+    }
+    const resObj = (
+      typeof data === "object" && data !== null ? data : null
+    ) as Record<string, unknown> | null;
+    if (
+      xhr.status >= 200 &&
+      xhr.status < 300 &&
+      !(resObj && resObj.success === false)
+    ) {
+      return data as T;
+    }
+    const errorMsg = this.extractErrorMessage(
+      data,
+      xhr.statusText || "Upload failed",
+    );
+    const errDetails = resObj?.errors as Record<string, unknown> | undefined;
+    const errorCode =
+      (typeof errDetails?.type === "string" ? errDetails.type : undefined) ||
+      `HTTP_${xhr.status}`;
+    if (xhr.status === 401) this.notifyUnauthorized(path, errorMsg);
+    throw new ApiError(errorMsg, xhr.status, errorCode);
+  }
+
+  /** Resolves with the finished request, whatever its HTTP status. */
+  private sendUpload(
+    path: string,
+    formData: FormData,
+    options: {
+      onProgress?: (percent: number) => void;
+      signal?: AbortSignal;
+    },
+  ): Promise<XMLHttpRequest> {
     const url = this.buildUrl(path);
     const headers = this.getHeaders() as Record<string, string>;
     delete headers["Content-Type"];
 
-    return new Promise<T>((resolve, reject) => {
+    return new Promise<XMLHttpRequest>((resolve, reject) => {
       if (options.signal?.aborted) {
         reject(new ApiError("Upload cancelled", 0, "UPLOAD_ABORTED"));
         return;
@@ -499,41 +580,7 @@ class ApiClient {
         if (settled) return;
         settled = true;
         cleanup();
-        let data: unknown = xhr.responseText;
-        try {
-          data = JSON.parse(xhr.responseText);
-        } catch {
-          // keep text
-        }
-        const resObj = (
-          typeof data === "object" && data !== null ? data : null
-        ) as Record<string, unknown> | null;
-        const ok =
-          xhr.status >= 200 &&
-          xhr.status < 300 &&
-          !(resObj && resObj.success === false);
-        if (ok) {
-          resolve(data as T);
-          return;
-        }
-        const errorMsg = this.extractErrorMessage(
-          data,
-          xhr.statusText || "Upload failed",
-        );
-        const errDetails = resObj?.errors as
-          Record<string, unknown> | undefined;
-        const errorCode =
-          (typeof errDetails?.type === "string"
-            ? errDetails.type
-            : undefined) || `HTTP_${xhr.status}`;
-        if (xhr.status === 401 && typeof window !== "undefined") {
-          window.dispatchEvent(
-            new CustomEvent("auth:unauthorized", {
-              detail: { path, message: errorMsg },
-            }),
-          );
-        }
-        reject(new ApiError(errorMsg, xhr.status, errorCode));
+        resolve(xhr);
       };
       xhr.onerror = () => {
         if (settled) return;

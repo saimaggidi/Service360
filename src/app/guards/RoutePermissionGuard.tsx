@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useSessionTimeout } from "@/features/auth/hooks/useSessionTimeout";
 import { authService } from "@/features/auth/services/auth.service";
 import { apiClient } from "@/services/api/api-client";
 import { staffPortalService } from "@/staff-portal/services/staff-portal.service";
@@ -28,6 +29,13 @@ export function RoutePermissionGuard({ children }: { children: React.ReactNode }
   const searchStr = useRouterState({ select: (s) => s.location.searchStr });
   const [hasMounted, setHasMounted] = useState(false);
   const [, setVersion] = useState(0);
+
+  useSessionTimeout(
+    pathname,
+    !isPublicRoute(pathname) &&
+      !pathname.startsWith("/superadmin") &&
+      !pathname.startsWith("/abhimanyu"),
+  );
 
   useEffect(() => {
     setHasMounted(true);
@@ -63,7 +71,9 @@ export function RoutePermissionGuard({ children }: { children: React.ReactNode }
       if (!authService.isAuthenticated()) return;
       void apiClient.post("/api/auth/heartbeat", {}).catch(() => {});
     };
-    const intervalId = window.setInterval(pingSession, 15_000);
+    const intervalId = window.setInterval(() => {
+      if (authService.canPoll()) pingSession();
+    }, 15_000);
     const onFocus = () => pingSession();
     const onVisibility = () => {
       if (document.visibilityState === "visible") pingSession();
