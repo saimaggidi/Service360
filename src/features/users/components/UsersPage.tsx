@@ -844,6 +844,30 @@ export function UsersPage() {
                 <div className="flex items-center justify-between rounded-lg border border-border/80 bg-card p-3.5 shadow-2xs">
                   <div className="space-y-0.5 pr-4">
                     <div className="text-sm font-semibold text-foreground">
+                      Global All Permissions ({tempPermissions.length}/{catalog.length})
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                      When on, all modules, actions, Edit permissions, and Audit Trail access are enabled for this role. Turn off to clear all permissions.
+                    </div>
+                  </div>
+                  <Switch
+                    checked={catalog.length > 0 && tempPermissions.length === catalog.length}
+                    disabled={catalog.length === 0}
+                    onCheckedChange={(checked) => {
+                      if (checked) {
+                        setGlobalEditEnabled(true);
+                        setTempPermissions(catalog.map((c) => c.code));
+                      } else {
+                        setGlobalEditEnabled(false);
+                        setTempPermissions([]);
+                      }
+                    }}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between rounded-lg border border-border/80 bg-card p-3.5 shadow-2xs">
+                  <div className="space-y-0.5 pr-4">
+                    <div className="text-sm font-semibold text-foreground">
                       Global Edit Access
                     </div>
                     <div className="text-xs text-muted-foreground">

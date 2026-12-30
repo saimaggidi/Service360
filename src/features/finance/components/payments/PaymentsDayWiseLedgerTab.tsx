@@ -48,7 +48,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { PaginationBar, StatusBadge } from "@/components/data-primitives";
-import { formatDisplayDate, formatDisplayDateTime } from "@/lib/date-utils";
+import { formatDateTimeParts, formatDisplayDate, formatDisplayDateTime } from "@/lib/date-utils";
 import { cn } from "@/lib/utils";
 import {
   getCategoryTone,
@@ -525,7 +525,7 @@ export function PaymentsDayWiseLedgerTab({
                                       tx.remainingDue !== undefined &&
                                       tx.remainingDue !== null &&
                                       tx.remainingDue > 0;
-                                    const datePart = formatDisplayDate(tx.transactionDate);
+                                    const { date: datePart, time: timePart } = formatDateTimeParts(tx.transactionDate);
                                     return (
                                       <tr
                                         key={tx.id}
@@ -536,6 +536,11 @@ export function PaymentsDayWiseLedgerTab({
                                           <div className="text-xs font-medium text-foreground">
                                             {datePart}
                                           </div>
+                                          {timePart && (
+                                            <div className="text-[11px] text-muted-foreground/80 mt-0.5 tabular-nums">
+                                              {timePart}
+                                            </div>
+                                          )}
                                         </td>
                                         <td className="px-3 py-2">
                                           <div className="font-mono text-xs font-bold text-primary max-w-[140px] truncate">

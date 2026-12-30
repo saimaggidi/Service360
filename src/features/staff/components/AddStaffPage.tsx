@@ -572,7 +572,7 @@ export function AddStaffPage({ mode = "create", staffId: propStaffId }: AddStaff
           }
 
           toast.success(`Staff Member "${name.trim()}" updated successfully!`);
-          router.navigate({ to: `/staff-list/${effectiveStaffId}` });
+          router.navigate({ to: `/staff-list/${effectiveStaffId}`, replace: true });
         } catch (err: unknown) {
           const msg = err instanceof Error ? err.message : String(err);
           console.error("[AddStaffPage] updateStaff error:", msg);

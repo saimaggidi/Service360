@@ -474,7 +474,7 @@ export function ExpenseClaimDrawer({
               <Button
                 type="button"
                 onClick={() => handleSubmit()}
-                className="gap-1.5 font-semibold bg-[#1e293b] text-white hover:bg-[#0f172a] dark:bg-primary dark:text-primary-foreground cursor-pointer shadow-xs"
+                className="gap-1.5 font-semibold cursor-pointer shadow-xs"
               >
                 {isEditMode ? "Update Claim" : "Submit Claim"}
               </Button>

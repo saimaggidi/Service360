@@ -42,6 +42,8 @@ export type PermissionKey =
   | "complaints:view"
   | "complaints:create"
   | "complaints:edit"
+  | "remarks:view"
+  | "remarks:edit"
   // Finance
   | "billing:view"
   | "billing:create"

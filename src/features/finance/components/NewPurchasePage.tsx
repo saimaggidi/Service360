@@ -1492,7 +1492,7 @@ export function NewPurchasePage() {
                   className={cn(
                     "px-2.5 py-1 text-xs font-bold rounded cursor-pointer transition-all",
                     gstOption === "Included"
-                      ? "bg-[#1a2744] text-white shadow-xs"
+                      ? "bg-primary text-primary-foreground shadow-xs"
                       : "text-muted-foreground hover:text-foreground"
                   )}
                   title="Unit cost already includes GST"
@@ -1505,7 +1505,7 @@ export function NewPurchasePage() {
                   className={cn(
                     "px-2.5 py-1 text-xs font-bold rounded cursor-pointer transition-all",
                     gstOption === "Excluded"
-                      ? "bg-[#1a2744] text-white shadow-xs"
+                      ? "bg-primary text-primary-foreground shadow-xs"
                       : "text-muted-foreground hover:text-foreground"
                   )}
                   title="GST is added on top of item price"
@@ -1976,7 +1976,7 @@ export function NewPurchasePage() {
 
                 <div className="flex gap-3">
                   <Button
-                    className="gap-2 bg-[#1a2744] hover:bg-[#1a2744]/90 text-white font-semibold px-6 cursor-pointer text-xs h-9"
+                    className="gap-2 font-semibold px-6 cursor-pointer text-xs h-9"
                     onClick={addPayment}
                   >
                     <Plus className="h-4 w-4" />
@@ -2193,7 +2193,7 @@ export function NewPurchasePage() {
                   <Button
                     disabled={isSubmitting}
                     onClick={handlePlaceOrder}
-                    className="w-full bg-[#1a2744] hover:bg-[#1a2744]/90 text-white font-bold h-10 cursor-pointer shadow-md gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="w-full font-bold h-10 cursor-pointer shadow-md gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {submittingAction === "complete" ? (
                       <Loader2 className="h-4 w-4 animate-spin" />

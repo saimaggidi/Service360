@@ -123,6 +123,7 @@ export function ServicePartsTrackerPage() {
 
   const [customerTypeFilter, setCustomerTypeFilter] = useState<AccountFilter>("all");
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>("all");
+  const [sparePartFilter, setSparePartFilter] = useState("all");
   const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [viewMode, setViewMode] = useState<ViewMode>("table");
@@ -181,17 +182,35 @@ export function ServicePartsTrackerPage() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [customerTypeFilter, sourceFilter, q, statusFilter, dateFilterType, customFromDate, customToDate]);
+  }, [customerTypeFilter, sourceFilter, sparePartFilter, q, statusFilter, dateFilterType, customFromDate, customToDate]);
+
+  const sparePartOptions = useMemo(() => {
+    const map = new Map<string, { value: string; label: string; count: number }>();
+    for (const r of records) {
+      const label = (r.partName || "").trim();
+      if (!label) continue;
+      const key = label.toLowerCase();
+      const existing = map.get(key);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        map.set(key, { value: key, label, count: 1 });
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
+  }, [records]);
 
   const activeFilterCount =
     (customerTypeFilter !== "all" ? 1 : 0) +
     (sourceFilter !== "all" ? 1 : 0) +
+    (sparePartFilter !== "all" ? 1 : 0) +
     (statusFilter !== "all" ? 1 : 0) +
     (dateFilterType !== "all" ? 1 : 0);
 
   const handleResetFilters = () => {
     setCustomerTypeFilter("all");
     setSourceFilter("all");
+    setSparePartFilter("all");
     setStatusFilter("all");
     setDateFilterType("all");
     setCustomFromDate("");
@@ -216,6 +235,15 @@ export function ServicePartsTrackerPage() {
         label: "Source",
         value: sourceFilter,
         onRemove: () => setSourceFilter("all"),
+      });
+    }
+    if (sparePartFilter !== "all") {
+      const selectedPart = sparePartOptions.find((o) => o.value === sparePartFilter);
+      chips.push({
+        id: "sparePartFilter",
+        label: "Spare Part",
+        value: selectedPart?.label || sparePartFilter,
+        onRemove: () => setSparePartFilter("all"),
       });
     }
     if (statusFilter !== "all") {
@@ -250,7 +278,7 @@ export function ServicePartsTrackerPage() {
       });
     }
     return chips;
-  }, [customerTypeFilter, sourceFilter, statusFilter, dateFilterType, customFromDate, customToDate, sortBy, sortOrder]);
+  }, [customerTypeFilter, sourceFilter, sparePartFilter, sparePartOptions, statusFilter, dateFilterType, customFromDate, customToDate, sortBy, sortOrder]);
 
   // Counts
   const counts = useMemo(() => {
@@ -321,6 +349,10 @@ export function ServicePartsTrackerPage() {
 
       const matchesSource = sourceFilter === "all" || r.sourceType === sourceFilter;
 
+      const matchesSparePart =
+        sparePartFilter === "all" ||
+        (r.partName || "").trim().toLowerCase() === sparePartFilter;
+
       const matchesSearch =
         !needle ||
         (r.customerName || "").toLowerCase().includes(needle) ||
@@ -344,13 +376,13 @@ export function ServicePartsTrackerPage() {
 
       const matchesDate = matchesDateRange(r.replacementDueDate);
 
-      return matchesType && matchesSource && matchesSearch && matchesStatus && matchesDate;
+      return matchesType && matchesSource && matchesSparePart && matchesSearch && matchesStatus && matchesDate;
     });
     if (!sortBy || !sortOrder) return matched;
     return [...matched].sort((a, b) =>
       compareSortValues(a[sortBy], b[sortBy], sortOrder, "date")
     );
-  }, [records, customerTypeFilter, sourceFilter, q, statusFilter, matchesDateRange, sortBy, sortOrder]);
+  }, [records, customerTypeFilter, sourceFilter, sparePartFilter, q, statusFilter, matchesDateRange, sortBy, sortOrder]);
 
   const totalItems = filtered.length;
   const totalPages = Math.ceil(totalItems / pageSize) || 1;
@@ -491,6 +523,7 @@ export function ServicePartsTrackerPage() {
                 onClick={() => {
                   setCustomerTypeFilter("all");
                   setSourceFilter("all");
+                  setSparePartFilter("all");
                   setStatusFilter("all");
                   setDateFilterType("all");
                   setCustomFromDate("");
@@ -537,6 +570,22 @@ export function ServicePartsTrackerPage() {
           activeCount={activeFilterCount}
           onReset={handleResetFilters}
         >
+          <FilterField label="Spare Part">
+            <Select value={sparePartFilter} onValueChange={setSparePartFilter}>
+              <SelectTrigger className="h-9 w-full bg-background text-xs">
+                <SelectValue placeholder="All Spare Parts" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Spare Parts ({records.length})</SelectItem>
+                {sparePartOptions.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {opt.label} ({opt.count})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </FilterField>
+
           <FilterField label="Origin / Source">
             <Select value={sourceFilter} onValueChange={(v) => setSourceFilter(v as SourceFilter)}>
               <SelectTrigger className="h-9 w-full bg-background text-xs">

@@ -1416,7 +1416,7 @@ export function NewAMCPage() {
                         <Button
                           type="button"
                           onClick={addPayment}
-                          className="gap-2 bg-[#1a2744] hover:bg-[#1a2744]/90 text-white font-semibold px-6 cursor-pointer"
+                          className="gap-2 font-semibold px-6 cursor-pointer"
                         >
                           <Plus className="h-4 w-4" />
                           Add Payment

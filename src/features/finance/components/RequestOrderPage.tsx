@@ -16,6 +16,8 @@ import {
   type ActiveFilterChipItem,
 } from "@/components/shared";
 import { toast } from "sonner";
+import { useCompanyBranding } from "@/features/settings";
+import { exportOrderRequestPdf } from "../utils/order-request-pdf";
 import {
   Select,
   SelectContent,
@@ -37,7 +39,6 @@ import {
   FileText,
   Building2,
   Calendar,
-  Share2,
   Download,
   ArrowRight,
   ArrowLeft,
@@ -138,6 +139,7 @@ function toDateInputValue(val?: string | null): string {
 /* ─────────────────── Component ─────────────────── */
 export function RequestOrderPage() {
   const router = useRouter();
+  const { branding } = useCompanyBranding();
 
   // Live Server State
   const [requests, setRequests] = useState<OrderRequestRecord[]>([]);
@@ -819,7 +821,7 @@ export function RequestOrderPage() {
             </Button>
             <Button
               size="sm"
-              className="font-bold gap-1 cursor-pointer bg-[#1a2744] text-white hover:bg-[#1a2744]/90 shadow-sm h-9"
+              className="font-bold gap-1 cursor-pointer shadow-sm h-9"
               onClick={() => {
                 setEditingRequestId(null);
                 setSelectedSupplierId("");
@@ -1561,7 +1563,7 @@ export function RequestOrderPage() {
                   <Button
                     type="submit"
                     disabled={isSubmitting}
-                    className="h-10 px-6 text-xs font-bold bg-[#1a2744] hover:bg-[#1a2744]/90 text-white cursor-pointer shadow-sm gap-2"
+                    className="h-10 px-6 text-xs font-bold cursor-pointer shadow-sm gap-2"
                   >
                     {isSubmitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                     <span>{editingRequestId ? "Save Changes" : "Place the Request Order"}</span>
@@ -1575,8 +1577,8 @@ export function RequestOrderPage() {
 
       {/* ────────────────── VIEW 3: INVOICE DETAIL & CONVERT VIEW ────────────────── */}
       {viewMode === "detail" && selectedReq && (
-        <div className="space-y-5 pb-12">
-          {/* Top Actions: Edit, Share, Download, Delete, Convert as a Purchase */}
+        <div className="space-y-5 pb-12 max-w-4xl mx-auto px-2 sm:px-4 py-3">
+          {/* Top Actions: Edit, Download, Delete, Convert as a Purchase */}
           <div className="flex flex-wrap items-center justify-between gap-3 bg-card p-4 rounded-xl border border-border/70 shadow-[var(--shadow-elegant)]">
             <div className="flex items-center gap-3">
               <span className="font-mono text-lg font-black text-primary">{selectedReq.requestNo}</span>
@@ -1628,17 +1630,28 @@ export function RequestOrderPage() {
                 variant="outline"
                 size="sm"
                 className="h-9 text-xs font-bold gap-1 cursor-pointer"
-                onClick={() => toast.success("Share link copied to clipboard!")}
+                onClick={() => {
+                  try {
+                    const companyAddress = [branding.addressLine1, branding.addressLine2]
+                      .filter(Boolean)
+                      .join(", ");
+                    exportOrderRequestPdf({
+                      ...selectedReq,
+                      company: {
+                        name: branding.companyName,
+                        phone: branding.companyPhone,
+                        email: branding.companyEmail,
+                        address: companyAddress || undefined,
+                        gstin: branding.gstin || undefined,
+                      },
+                    });
+                    toast.success("Order Request Invoice PDF downloaded.");
+                  } catch (err) {
+                    toast.error(err instanceof Error ? err.message : "Failed to generate PDF");
+                  }
+                }}
               >
-                <Share2 className="h-3.5 w-3.5" /> Share
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-9 text-xs font-bold gap-1 cursor-pointer"
-                onClick={() => toast.success("Request Order Invoice PDF downloaded!")}
-              >
-                <Download className="h-3.5 w-3.5" /> Download
+                <Download className="h-3.5 w-3.5" /> Download PDF
               </Button>
               <Button
                 variant="outline"
@@ -1652,7 +1665,7 @@ export function RequestOrderPage() {
               {selectedReq.status === "Pending" && (
                 <Button
                   size="sm"
-                  className="h-9 text-xs font-bold gap-1 bg-primary text-white hover:bg-primary/90 cursor-pointer shadow-sm"
+                  className="h-9 text-xs font-bold gap-1 cursor-pointer shadow-sm"
                   onClick={() => handleConvertToPurchase(selectedReq)}
                 >
                   Convert as a Purchase <ArrowRight className="h-3.5 w-3.5" />
@@ -1664,10 +1677,25 @@ export function RequestOrderPage() {
           {/* Invoice Document Layout */}
           <Card className="border-border/70 shadow-lg p-6 space-y-6 bg-card">
             {/* Invoice Header */}
-            <div className="flex justify-between border-b pb-4">
+            <div className="flex flex-wrap justify-between gap-4 border-b pb-4">
               <div>
                 <h2 className="text-xl font-black text-foreground">ORDER REQUEST INVOICE</h2>
                 <p className="text-xs text-muted-foreground">Procurement Requisition Form</p>
+                {(branding.companyName || branding.companyPhone || branding.companyEmail) && (
+                  <div className="mt-2.5 text-xs space-y-0.5">
+                    {branding.companyName && (
+                      <div className="font-bold text-foreground">{branding.companyName}</div>
+                    )}
+                    <div className="text-muted-foreground">
+                      {[
+                        branding.companyPhone ? `Phone: ${branding.companyPhone}` : null,
+                        branding.companyEmail || null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </div>
+                  </div>
+                )}
               </div>
               <div className="text-right">
                 <div className="text-sm font-bold text-foreground">Request #: {selectedReq.requestNo}</div>

@@ -79,7 +79,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { formatDisplayDate, formatDisplayDateTime } from "@/lib/date-utils";
+import { formatDateTimeParts, formatDisplayDate, formatDisplayDateTime } from "@/lib/date-utils";
 import { paymentsLedgerService } from "../services/payments-ledger.service";
 import { expenseService } from "../services/expense.service";
 import { customerServiceRequestService } from "@/features/customers/services/customer-service-request.service";
@@ -1307,7 +1307,7 @@ export function PaymentsPage() {
                             tx.remainingDue !== undefined &&
                             tx.remainingDue !== null &&
                             tx.remainingDue > 0;
-                          const datePart = formatDisplayDate(tx.transactionDate);
+                          const { date: datePart, time: timePart } = formatDateTimeParts(tx.transactionDate);
                           return (
                             <tr
                               key={tx.id}
@@ -1318,6 +1318,11 @@ export function PaymentsPage() {
                                 <div className="text-xs font-medium text-foreground">
                                   {datePart}
                                 </div>
+                                {timePart && (
+                                  <div className="text-[11px] text-muted-foreground/80 mt-0.5 tabular-nums">
+                                    {timePart}
+                                  </div>
+                                )}
                               </td>
                               <td className="px-3 py-2.5">
                                 <div className="font-mono text-xs font-bold text-primary max-w-[140px] truncate">
