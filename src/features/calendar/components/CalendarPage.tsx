@@ -2,11 +2,15 @@ import { useRouter, useSearch } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import { useCalendar } from "@/features/calendar/hooks/useCalendar";
 import {
+  countEventsByStatusFilter,
   filterCalendarEventsForDay,
   formatHourLabel,
   layoutDayEvents,
+  layoutWeekDayEvents,
   normalizeCalendarCategoryKey,
   normalizeCalendarTechKey,
+  type CalendarStatusFilter,
+  type CalendarViewMode,
 } from "@/features/calendar/utils/calendar-grid-utils";
 import { complaintService } from "@/features/contracts/services/complaint.service";
 import { customerServiceRequestService } from "@/features/customers/services/customer-service-request.service";
@@ -23,10 +27,13 @@ import type { StaffOption } from "@/types/staff.types";
 import { CalendarAmcVisitViewDialog } from "./CalendarAmcVisitViewDialog";
 import { CalendarComplaintViewDialog } from "./CalendarComplaintViewDialog";
 import { CalendarEventViewDialog } from "./CalendarEventViewDialog";
+import { DayScheduleDrawer } from "./DayScheduleDrawer";
 import {
   NewCalendarEventDrawer,
   type NewCalendarEventInput,
 } from "./NewCalendarEventDrawer";
+import { StatusBadge, type StatusTone } from "@/components/data-primitives";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -38,9 +45,32 @@ import {
   ChevronRight,
   Plus,
   CalendarDays,
+  Clock,
+  List,
+  Columns,
+  Calendar as CalendarIcon,
   Users,
   Loader2,
 } from "lucide-react";
+
+const STATUS_FILTER_OPTIONS: ReadonlyArray<{
+  key: CalendarStatusFilter;
+  label: string;
+}> = [
+  { key: "active", label: "Active" },
+  { key: "assigned", label: "Assigned" },
+  { key: "upcoming", label: "Upcoming" },
+  { key: "completed", label: "Completed" },
+  { key: "all", label: "All" },
+];
+
+function getStatusBadgeTone(status: CalendarEventStatus): StatusTone {
+  if (status === "Completed" || status === "Resolved") return "success";
+  if (status === "Cancelled") return "destructive";
+  if (status === "In Progress") return "primary";
+  if (status === "Assigned") return "info";
+  return "warning";
+}
 
 const hours = Array.from({ length: 12 }, (_, i) => i + 8);
 
@@ -72,17 +102,21 @@ function getDefaultWeekRange(): { fromDate: string; toDate: string } {
 
 const toneMap: Record<string, string> = {
   indigo:
-    "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-l-indigo-500",
+    "bg-indigo-50/90 dark:bg-indigo-500/15 text-indigo-900 dark:text-indigo-200 border border-indigo-200/70 dark:border-indigo-500/30 border-l-[3px] border-l-indigo-500",
   amber:
-    "bg-amber-500/15 text-amber-800 dark:text-amber-300 border-l-amber-500",
-  rose: "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-l-rose-500",
+    "bg-amber-50/90 dark:bg-amber-500/15 text-amber-900 dark:text-amber-200 border border-amber-200/70 dark:border-amber-500/30 border-l-[3px] border-l-amber-500",
+  rose: "bg-rose-50/90 dark:bg-rose-500/15 text-rose-900 dark:text-rose-200 border border-rose-200/70 dark:border-rose-500/30 border-l-[3px] border-l-rose-500",
   emerald:
-    "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-l-emerald-500",
-  info: "bg-info/15 text-info border-l-info",
-  primary: "bg-primary/10 text-primary border-l-primary",
-  destructive: "bg-destructive/15 text-destructive border-l-destructive",
-  success: "bg-success/15 text-success border-l-success",
-  warning: "bg-warning/25 text-warning-foreground border-l-warning",
+    "bg-emerald-50/90 dark:bg-emerald-500/15 text-emerald-900 dark:text-emerald-200 border border-emerald-200/70 dark:border-emerald-500/30 border-l-[3px] border-l-emerald-500",
+  info: "bg-sky-50/90 dark:bg-sky-500/15 text-sky-900 dark:text-sky-200 border border-sky-200/70 dark:border-sky-500/30 border-l-[3px] border-l-sky-500",
+  primary:
+    "bg-primary/[0.07] text-foreground border border-primary/20 border-l-[3px] border-l-primary",
+  destructive:
+    "bg-destructive/[0.08] text-destructive border border-destructive/20 border-l-[3px] border-l-destructive",
+  success:
+    "bg-emerald-50/90 dark:bg-emerald-500/15 text-emerald-900 dark:text-emerald-200 border border-emerald-200/70 dark:border-emerald-500/30 border-l-[3px] border-l-emerald-500",
+  warning:
+    "bg-amber-50/90 dark:bg-amber-500/15 text-amber-900 dark:text-amber-200 border border-amber-200/70 dark:border-amber-500/30 border-l-[3px] border-l-amber-500",
 };
 
 /* ─────────────────── Field label helper ─────────────────── */
@@ -151,6 +185,16 @@ export function CalendarPage() {
     useState<CalendarEvent | null>(null);
 
   // Filters State (derived from current events + newly created/edited options)
+  const [statusFilter, setStatusFilter] =
+    useState<CalendarStatusFilter>("active");
+  const [viewMode, setViewMode] = useState<CalendarViewMode>("week");
+  const [selectedDayStr, setSelectedDayStr] = useState<string>(() =>
+    formatDateISO(new Date()),
+  );
+  const [drawerDayStr, setDrawerDayStr] = useState<string | null>(null);
+  const [drawerHighlightHour, setDrawerHighlightHour] = useState<number | null>(
+    null,
+  );
   const [activeFilters, setActiveFilters] = useState<Record<string, boolean>>(
     {},
   );
@@ -220,6 +264,46 @@ export function CalendarPage() {
     }
     return list;
   }, [fromDate, toDate]);
+
+  const todayStr = useMemo(() => formatDateISO(new Date()), []);
+
+  const visibleDateSet = useMemo(
+    () => new Set(daysArray.map((d) => d.dateStr)),
+    [daysArray],
+  );
+
+  const statusCounts = useMemo(
+    () =>
+      countEventsByStatusFilter(
+        events,
+        activeFilters,
+        activeTechs,
+        visibleDateSet,
+      ),
+    [events, activeFilters, activeTechs, visibleDateSet],
+  );
+
+  const drawerEvents = useMemo(() => {
+    if (!drawerDayStr) return [];
+    return filterCalendarEventsForDay(
+      events,
+      drawerDayStr,
+      activeFilters,
+      activeTechs,
+      statusFilter,
+    );
+  }, [drawerDayStr, events, activeFilters, activeTechs, statusFilter]);
+
+  const effectiveSelectedDayStr = useMemo(() => {
+    if (visibleDateSet.has(selectedDayStr)) return selectedDayStr;
+    if (visibleDateSet.has(todayStr)) return todayStr;
+    return daysArray[0]?.dateStr ?? selectedDayStr;
+  }, [visibleDateSet, selectedDayStr, todayStr, daysArray]);
+
+  const openDayDrawer = (dateStr: string, highlightHour?: number | null) => {
+    setDrawerDayStr(dateStr);
+    setDrawerHighlightHour(highlightHour ?? null);
+  };
 
   // Safe formatting for the subtitle
   const formattedSubtitle = useMemo(() => {
@@ -375,7 +459,7 @@ export function CalendarPage() {
             variant="outline"
             size="sm"
             onClick={handleToday}
-            className="cursor-pointer font-semibold"
+            className="cursor-pointer font-medium"
           >
             Today
           </Button>
@@ -390,7 +474,7 @@ export function CalendarPage() {
           <Button
             size="sm"
             onClick={() => setIsAddEventOpen(true)}
-            className="cursor-pointer font-bold gap-1 bg-[#1a2744] hover:bg-[#1a2744]/90 text-white shadow-sm"
+            className="cursor-pointer font-medium gap-1.5 shadow-xs"
           >
             <Plus className="h-4 w-4" />
             Add New Event
@@ -404,12 +488,12 @@ export function CalendarPage() {
           {/* Custom Date Range selector */}
           <Card className="border-border/70 bg-card shadow-[var(--shadow-elegant)]">
             <CardContent className="p-3.5 space-y-3">
-              <div className="text-xs font-black uppercase tracking-wider text-muted-foreground">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                 Date Range Filter
               </div>
-              <div className="space-y-2 pt-1">
+              <div className="space-y-2 pt-0.5">
                 <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-foreground/70 uppercase">
+                  <label className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
                     From Date
                   </label>
                   <Input
@@ -420,7 +504,7 @@ export function CalendarPage() {
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-foreground/70 uppercase">
+                  <label className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
                     To Date
                   </label>
                   <Input
@@ -439,9 +523,29 @@ export function CalendarPage() {
             <CardContent className="p-3">
               <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 <span>Categories</span>
-                {loadingEvents && (
-                  <Loader2 className="h-3 w-3 animate-spin text-primary" />
-                )}
+                <div className="flex items-center gap-1.5">
+                  {loadingEvents && (
+                    <Loader2 className="h-3 w-3 animate-spin text-primary" />
+                  )}
+                  {Object.keys(activeFilters).length > 1 && (
+                    <button
+                      type="button"
+                      className="text-[10px] font-semibold normal-case text-primary hover:underline cursor-pointer"
+                      onClick={() => {
+                        const allOn = Object.values(activeFilters).every(Boolean);
+                        const next: Record<string, boolean> = {};
+                        for (const k of Object.keys(activeFilters)) {
+                          next[k] = !allOn;
+                        }
+                        setActiveFilters(next);
+                      }}
+                    >
+                      {Object.values(activeFilters).every(Boolean)
+                        ? "Clear"
+                        : "All"}
+                    </button>
+                  )}
+                </div>
               </div>
               <div className="mt-2 space-y-2 text-xs">
                 {Object.keys(activeFilters).map((filterName) => (
@@ -475,9 +579,29 @@ export function CalendarPage() {
             <CardContent className="p-3">
               <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 <span>Technicians</span>
-                {loadingEvents && (
-                  <Loader2 className="h-3 w-3 animate-spin text-primary" />
-                )}
+                <div className="flex items-center gap-1.5">
+                  {loadingEvents && (
+                    <Loader2 className="h-3 w-3 animate-spin text-primary" />
+                  )}
+                  {Object.keys(activeTechs).length > 1 && (
+                    <button
+                      type="button"
+                      className="text-[10px] font-semibold normal-case text-primary hover:underline cursor-pointer"
+                      onClick={() => {
+                        const allOn = Object.values(activeTechs).every(Boolean);
+                        const next: Record<string, boolean> = {};
+                        for (const k of Object.keys(activeTechs)) {
+                          next[k] = !allOn;
+                        }
+                        setActiveTechs(next);
+                      }}
+                    >
+                      {Object.values(activeTechs).every(Boolean)
+                        ? "Clear"
+                        : "All"}
+                    </button>
+                  )}
+                </div>
               </div>
               <div className="mt-2 space-y-2 text-xs">
                 {Object.keys(activeTechs).map((techName) => (
@@ -507,8 +631,68 @@ export function CalendarPage() {
 
         {/* Calendar Grid Sheet */}
         <Card className="border-border/70 shadow-[var(--shadow-elegant)] overflow-hidden bg-card">
+          {/* Top Status Toggle Bar + View Switcher */}
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between border-b bg-card px-3.5 py-2.5">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {STATUS_FILTER_OPTIONS.map((opt) => {
+                const isActive = statusFilter === opt.key;
+                const count = statusCounts[opt.key];
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => setStatusFilter(opt.key)}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer border",
+                      isActive
+                        ? "bg-blue-50 text-blue-700 border-blue-200 shadow-xs dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-500/30"
+                        : "bg-transparent text-muted-foreground border-transparent hover:bg-muted/60 hover:text-foreground",
+                    )}
+                  >
+                    <span>{opt.label}</span>
+                    <span
+                      className={cn(
+                        "rounded-full px-1.5 py-0 text-[10px] font-medium tabular-nums",
+                        isActive
+                          ? "bg-blue-100 text-blue-700 dark:bg-blue-500/25 dark:text-blue-200"
+                          : "bg-muted text-muted-foreground",
+                      )}
+                    >
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="inline-flex items-center rounded-lg border border-border/60 bg-muted/40 p-0.5 self-start sm:self-auto shrink-0">
+              {(
+                [
+                  { id: "week", label: "Week", icon: Columns },
+                  { id: "day", label: "Day", icon: CalendarIcon },
+                  { id: "agenda", label: "Agenda", icon: List },
+                ] as const
+              ).map(({ id, label, icon: Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setViewMode(id)}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-all cursor-pointer",
+                    viewMode === id
+                      ? "bg-background text-foreground shadow-xs border border-border/50"
+                      : "text-muted-foreground border border-transparent hover:text-foreground",
+                  )}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           {(loadingEvents || eventsError) && (
-            <div className="flex items-center justify-between border-b bg-muted/20 px-4 py-2 text-xs">
+            <div className="flex items-center justify-between border-b bg-muted/10 px-4 py-2 text-xs">
               {loadingEvents ? (
                 <span className="flex items-center gap-2 text-muted-foreground">
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -521,149 +705,487 @@ export function CalendarPage() {
               )}
             </div>
           )}
-          <div className="overflow-x-auto">
-            <div
-              style={{
-                minWidth: `${64 + Math.max(daysArray.length, 1) * 140}px`,
-              }}
-            >
-              {/* Header Days Column */}
-              <div
-                className="grid border-b bg-muted/40 font-bold"
-                style={{
-                  gridTemplateColumns: `64px repeat(${Math.max(daysArray.length, 1)}, minmax(140px, 1fr))`,
-                }}
-              >
-                <div className="sticky left-0 z-20 h-12 flex items-center justify-center bg-muted/95 backdrop-blur-sm text-xs text-muted-foreground">
-                  Hour
-                </div>
-                {daysArray.map((d) => (
-                  <div
-                    key={d.dateStr}
-                    className="border-l border-border/40 p-2 text-center text-xs flex flex-col justify-center items-center h-12"
-                  >
-                    <div className="text-muted-foreground font-black uppercase text-[10px] tracking-wide">
-                      {d.dayName}
+
+          {viewMode === "agenda" ? (
+            <div className="divide-y divide-border/50 max-h-[680px] overflow-y-auto">
+              {daysArray.map((dayColumn) => {
+                const dayEvents = filterCalendarEventsForDay(
+                  events,
+                  dayColumn.dateStr,
+                  activeFilters,
+                  activeTechs,
+                  statusFilter,
+                ).sort((a, b) => a.start - b.start || a.title.localeCompare(b.title));
+                const isToday = dayColumn.dateStr === todayStr;
+                if (dayEvents.length === 0) return null;
+                return (
+                  <div key={dayColumn.dateStr} className="p-3.5 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={cn(
+                            "text-xs font-semibold uppercase tracking-wide",
+                            isToday ? "text-primary" : "text-foreground/80",
+                          )}
+                        >
+                          {dayColumn.dayName}, {dayColumn.dayNum}
+                        </span>
+                        {isToday && (
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] px-1.5 py-0 h-4 bg-primary/10 text-primary border-primary/25 font-medium"
+                          >
+                            Today
+                          </Badge>
+                        )}
+                      </div>
+                      <span className="text-[11px] font-medium text-muted-foreground">
+                        {dayEvents.length}{" "}
+                        {dayEvents.length === 1 ? "item" : "items"}
+                      </span>
                     </div>
-                    <div className="text-sm font-black text-foreground">
-                      {d.dayNum}
+                    <div className="space-y-1.5">
+                      {dayEvents.map((e) => (
+                        <button
+                          key={e.id}
+                          type="button"
+                          onClick={() => void handleEventClick(e)}
+                          className={cn(
+                            "w-full text-left flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg border border-border/60 border-l-4 px-3 py-2 text-xs transition-all cursor-pointer hover:shadow-xs",
+                            toneMap[e.tone] || toneMap.primary,
+                          )}
+                        >
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
+                            <span className="inline-flex items-center gap-1 font-normal text-muted-foreground shrink-0 tabular-nums">
+                              <Clock className="h-3 w-3" />
+                              {formatHourLabel(e.start)} –{" "}
+                              {formatHourLabel(e.start + Math.max(1, e.dur))}
+                            </span>
+                            <span className="font-medium text-foreground truncate">
+                              {e.title}
+                            </span>
+                            <span className="inline-flex items-center gap-1 text-muted-foreground font-normal">
+                              <Users className="h-3 w-3 shrink-0" />
+                              {e.tech}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <Badge
+                              variant="outline"
+                              className="text-[10px] bg-background/80"
+                            >
+                              {e.type}
+                            </Badge>
+                            <StatusBadge tone={getStatusBadgeTone(e.status)}>
+                              {e.status}
+                            </StatusBadge>
+                          </div>
+                        </button>
+                      ))}
                     </div>
                   </div>
-                ))}
-              </div>
-
-              {/* Hourly Grid Slots */}
-              <div
-                className="relative grid"
-                style={{
-                  gridTemplateColumns: `64px repeat(${Math.max(daysArray.length, 1)}, minmax(140px, 1fr))`,
-                }}
-              >
-                {/* Hours Side column */}
-                <div className="sticky left-0 z-20 border-r border-border/40 bg-card/95 backdrop-blur-sm">
-                  {hours.map((h) => (
-                    <div
-                      key={h}
-                      className="h-14 border-b border-border/30 pr-2 pt-1.5 text-right text-[10px] font-bold text-muted-foreground/80"
-                    >
-                      {formatHourLabel(h)}
-                    </div>
-                  ))}
-                </div>
-
-                {/* Day Columns */}
-                {daysArray.map((dayColumn) => {
-                  // Filter events falling on this date, category and tech
-                  const dayEvents = filterCalendarEventsForDay(
+                );
+              })}
+              {daysArray.every(
+                (d) =>
+                  filterCalendarEventsForDay(
                     events,
-                    dayColumn.dateStr,
+                    d.dateStr,
                     activeFilters,
                     activeTechs,
-                  );
-                  const positionedEvents = layoutDayEvents(dayEvents);
-
-                  return (
-                    <div
-                      key={dayColumn.dateStr}
-                      className="relative border-l border-border/30"
+                    statusFilter,
+                  ).length === 0,
+              ) && (
+                <div className="py-16 text-center space-y-2">
+                  <CalendarDays className="h-8 w-8 mx-auto text-muted-foreground/50" />
+                  <p className="text-sm font-semibold text-foreground">
+                    No {statusFilter === "all" ? "" : statusFilter} events in this range
+                  </p>
+                  {statusFilter === "active" && statusCounts.completed > 0 && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="cursor-pointer mt-1"
+                      onClick={() => setStatusFilter("completed")}
                     >
-                      {/* Grid cells */}
-                      {hours.map((h) => (
-                        <div
-                          key={h}
-                          className="h-14 border-b border-border/30"
-                        />
-                      ))}
-
-                      {/* Event Cards Placement */}
-                      {positionedEvents.map(
-                        ({
-                          event: e,
-                          colIndex,
-                          totalCols,
-                          startHour,
-                          endHour,
-                        }) => {
-                          const top = (startHour - 8) * 56 + 2;
-                          const height = Math.max(
-                            32,
-                            (endHour - startHour) * 56 - 4,
-                          );
-                          const widthPct = 100 / totalCols;
-                          const leftPct = colIndex * widthPct;
-
-                          return (
-                            <div
-                              key={e.id}
-                              onClick={() => void handleEventClick(e)}
-                              title={`${e.title} (${e.tech}) • ${formatHourLabel(e.start)} – ${formatHourLabel(e.start + e.dur)}`}
-                              className={`absolute rounded-lg border-l-4 px-2 py-1.5 text-[10px] shadow-sm hover:shadow-lg hover:z-30 hover:min-w-[160px] transition-all ${toneMap[e.tone] || toneMap.primary} overflow-hidden cursor-pointer hover:brightness-95`}
-                              style={{
-                                top,
-                                height,
-                                left: `calc(${leftPct}% + 2px)`,
-                                width: `calc(${widthPct}% - 4px)`,
-                                minWidth: totalCols > 2 ? "28px" : undefined,
-                              }}
-                            >
-                              <div className="flex justify-between items-start gap-1">
-                                <div className="font-bold truncate text-foreground/90 flex-1">
-                                  {e.title}
-                                </div>
-                                <span
-                                  className={cn(
-                                    "h-1.5 w-1.5 rounded-full shrink-0 mt-0.5",
-                                    e.status === "Completed" ||
-                                      e.status === "Resolved"
-                                      ? "bg-emerald-500"
-                                      : e.status === "Cancelled"
-                                        ? "bg-red-500"
-                                        : e.status === "In Progress"
-                                          ? "bg-purple-500 animate-pulse"
-                                          : "bg-blue-500",
-                                  )}
-                                />
-                              </div>
-                              <div className="font-semibold text-foreground/60 flex items-center gap-1 mt-0.5">
-                                <Users className="h-2.5 w-2.5 shrink-0" />
-                                <span className="truncate">{e.tech}</span>
-                              </div>
-                              <div className="opacity-70 font-semibold mt-0.5 truncate">
-                                {formatHourLabel(e.start)} –{" "}
-                                {formatHourLabel(e.start + e.dur)}
-                              </div>
-                            </div>
-                          );
-                        },
+                      View {statusCounts.completed} completed
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
+          ) : viewMode === "day" ? (
+            <div>
+              {/* Day Selector Strip */}
+              <div className="flex items-center gap-1.5 overflow-x-auto border-b bg-muted/30 px-3 py-2">
+                {daysArray.map((d) => {
+                  const isSelected = d.dateStr === effectiveSelectedDayStr;
+                  const isToday = d.dateStr === todayStr;
+                  const cnt = filterCalendarEventsForDay(
+                    events,
+                    d.dateStr,
+                    activeFilters,
+                    activeTechs,
+                    statusFilter,
+                  ).length;
+                  return (
+                    <button
+                      key={d.dateStr}
+                      type="button"
+                      onClick={() => setSelectedDayStr(d.dateStr)}
+                      className={cn(
+                        "flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium shrink-0 transition-colors cursor-pointer border",
+                        isSelected
+                          ? "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-500/30"
+                          : isToday
+                            ? "bg-muted/60 text-foreground border-border/80"
+                            : "bg-background text-muted-foreground border-border/60 hover:bg-muted/50 hover:text-foreground",
                       )}
-                    </div>
+                    >
+                      <span className="uppercase text-[11px] font-medium tracking-wide">
+                        {d.dayName} {d.dayNum}
+                      </span>
+                      <span
+                        className={cn(
+                          "rounded-full px-1.5 text-[10px] font-medium tabular-nums",
+                          isSelected
+                            ? "bg-blue-100 text-blue-700 dark:bg-blue-500/25 dark:text-blue-200"
+                            : "bg-muted text-muted-foreground",
+                        )}
+                      >
+                        {cnt}
+                      </span>
+                    </button>
                   );
                 })}
               </div>
+
+              {/* Single-Day Spacious Timeline */}
+              {(() => {
+                const dayEvents = filterCalendarEventsForDay(
+                  events,
+                  effectiveSelectedDayStr,
+                  activeFilters,
+                  activeTechs,
+                  statusFilter,
+                );
+                const positionedEvents = layoutDayEvents(dayEvents);
+                const maxCols = positionedEvents.reduce(
+                  (m, item) => Math.max(m, item.totalCols),
+                  1,
+                );
+                const minCanvasWidth = Math.max(680, 64 + maxCols * 180);
+
+                return (
+                  <div className="overflow-x-auto">
+                    <div
+                      className="relative grid"
+                      style={{
+                        gridTemplateColumns: "64px 1fr",
+                        minWidth: `${minCanvasWidth}px`,
+                      }}
+                    >
+                      <div className="sticky left-0 z-20 border-r border-border/40 bg-card/95 backdrop-blur-sm">
+                        {hours.map((h) => (
+                          <div
+                            key={h}
+                            className="h-14 border-b border-border/30 pr-2 pt-1.5 text-right text-[10px] font-bold text-muted-foreground/80"
+                          >
+                            {formatHourLabel(h)}
+                          </div>
+                        ))}
+                      </div>
+                      <div className="relative">
+                        {hours.map((h) => (
+                          <div
+                            key={h}
+                            className="h-14 border-b border-border/30"
+                          />
+                        ))}
+                        {positionedEvents.map(
+                          ({
+                            event: e,
+                            colIndex,
+                            totalCols,
+                            startHour,
+                            endHour,
+                          }) => {
+                            const top = (startHour - 8) * 56 + 2;
+                            const height = Math.max(
+                              36,
+                              (endHour - startHour) * 56 - 4,
+                            );
+                            const widthPct = 100 / totalCols;
+                            const leftPct = colIndex * widthPct;
+                            return (
+                              <div
+                                key={e.id}
+                                onClick={() => void handleEventClick(e)}
+                                title={`${e.title} (${e.tech}) • ${formatHourLabel(e.start)} – ${formatHourLabel(e.start + e.dur)}`}
+                                className={cn(
+                                  "absolute rounded-lg border border-border/40 border-l-4 px-2.5 py-1.5 text-[11px] shadow-xs hover:shadow-md hover:z-30 transition-all overflow-hidden cursor-pointer hover:brightness-95",
+                                  toneMap[e.tone] || toneMap.primary,
+                                )}
+                                style={{
+                                  top,
+                                  height,
+                                  left: `calc(${leftPct}% + 3px)`,
+                                  width: `calc(${widthPct}% - 6px)`,
+                                }}
+                              >
+                                <div className="flex items-start justify-between gap-1.5">
+                                  <span className="font-bold truncate text-foreground">
+                                    {e.title}
+                                  </span>
+                                  <StatusBadge
+                                    tone={getStatusBadgeTone(e.status)}
+                                  >
+                                    {e.status}
+                                  </StatusBadge>
+                                </div>
+                                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[10px] font-medium text-foreground/75">
+                                  <span className="inline-flex items-center gap-1 truncate">
+                                    <Users className="h-2.5 w-2.5 shrink-0" />
+                                    {e.tech}
+                                  </span>
+                                  <span className="truncate">
+                                    {formatHourLabel(e.start)} –{" "}
+                                    {formatHourLabel(e.start + e.dur)}
+                                  </span>
+                                </div>
+                              </div>
+                            );
+                          },
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
-          </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <div
+                style={{
+                  minWidth: `${64 + Math.max(daysArray.length, 1) * 150}px`,
+                }}
+              >
+                {/* Header Days Column */}
+                <div
+                  className="grid border-b bg-muted/25"
+                  style={{
+                    gridTemplateColumns: `64px repeat(${Math.max(daysArray.length, 1)}, minmax(150px, 1fr))`,
+                  }}
+                >
+                  <div className="sticky left-0 z-20 h-14 flex items-center justify-center bg-muted/60 backdrop-blur-sm text-[11px] font-medium text-muted-foreground">
+                    Hour
+                  </div>
+                  {daysArray.map((d) => {
+                    const isToday = d.dateStr === todayStr;
+                    const dayCount = filterCalendarEventsForDay(
+                      events,
+                      d.dateStr,
+                      activeFilters,
+                      activeTechs,
+                      statusFilter,
+                    ).length;
+                    return (
+                      <button
+                        key={d.dateStr}
+                        type="button"
+                        onClick={() => openDayDrawer(d.dateStr)}
+                        title={`View all ${dayCount} events for ${d.dayName} ${d.dayNum}`}
+                        className={cn(
+                          "border-l border-border/40 px-2 py-1.5 text-center text-xs flex flex-col justify-center items-center h-14 transition-colors cursor-pointer hover:bg-muted/50",
+                          isToday && "bg-primary/[0.04]",
+                        )}
+                      >
+                        <div
+                          className={cn(
+                            "font-medium uppercase text-[10px] tracking-wider",
+                            isToday ? "text-blue-600 dark:text-blue-400" : "text-muted-foreground",
+                          )}
+                        >
+                          {d.dayName}
+                        </div>
+                        <div className="flex items-center gap-1.5 mt-0.5">
+                          <span
+                            className={cn(
+                              "text-sm font-semibold tabular-nums inline-flex items-center justify-center",
+                              isToday
+                                ? "h-6 px-2 rounded-full bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-500/30"
+                                : "text-foreground/90",
+                            )}
+                          >
+                            {d.dayNum}
+                          </span>
+                          {dayCount > 0 && (
+                            <span className="rounded-full bg-muted/80 px-1.5 py-0 text-[10px] font-medium text-muted-foreground tabular-nums">
+                              {dayCount}
+                            </span>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Hourly Grid Slots */}
+                <div
+                  className="relative grid"
+                  style={{
+                    gridTemplateColumns: `64px repeat(${Math.max(daysArray.length, 1)}, minmax(150px, 1fr))`,
+                  }}
+                >
+                  {/* Hours Side column */}
+                  <div className="sticky left-0 z-20 border-r border-border/40 bg-card/95 backdrop-blur-sm">
+                    {hours.map((h) => (
+                      <div
+                        key={h}
+                        className="h-14 border-b border-border/30 pr-2 pt-1.5 text-right text-[10px] font-normal text-muted-foreground tabular-nums"
+                      >
+                        {formatHourLabel(h)}
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Day Columns */}
+                  {daysArray.map((dayColumn) => {
+                    const isToday = dayColumn.dateStr === todayStr;
+                    const dayEvents = filterCalendarEventsForDay(
+                      events,
+                      dayColumn.dateStr,
+                      activeFilters,
+                      activeTechs,
+                      statusFilter,
+                    );
+                    const { visible, overflows } = layoutWeekDayEvents(
+                      dayEvents,
+                      2,
+                    );
+
+                    return (
+                      <div
+                        key={dayColumn.dateStr}
+                        className={cn(
+                          "relative border-l border-border/30",
+                          isToday && "bg-primary/[0.025]",
+                        )}
+                      >
+                        {/* Grid cells */}
+                        {hours.map((h) => (
+                          <div
+                            key={h}
+                            className="h-14 border-b border-border/30"
+                          />
+                        ))}
+
+                        {/* Visible Event Cards (max 2 side-by-side per slot for readability) */}
+                        {visible.map(
+                          ({
+                            event: e,
+                            colIndex,
+                            totalCols,
+                            startHour,
+                            endHour,
+                          }) => {
+                            const top = (startHour - 8) * 56 + 2;
+                            const height = Math.max(
+                              34,
+                              (endHour - startHour) * 56 - 4,
+                            );
+                            const widthPct = 100 / totalCols;
+                            const leftPct = colIndex * widthPct;
+
+                            return (
+                              <div
+                                key={e.id}
+                                onClick={() => void handleEventClick(e)}
+                                title={`${e.title} (${e.tech}) • ${formatHourLabel(e.start)} – ${formatHourLabel(e.start + e.dur)}`}
+                                className={`absolute rounded-md px-2 py-1.5 text-[10px] shadow-none hover:shadow-sm hover:z-30 transition-all ${toneMap[e.tone] || toneMap.primary} overflow-hidden cursor-pointer hover:brightness-[0.98]`}
+                                style={{
+                                  top,
+                                  height,
+                                  left: `calc(${leftPct}% + 2px)`,
+                                  width: `calc(${widthPct}% - 4px)`,
+                                }}
+                              >
+                                <div className="flex justify-between items-start gap-1">
+                                  <div className="font-medium truncate text-foreground flex-1 leading-tight">
+                                    {e.title}
+                                  </div>
+                                  <span
+                                    className={cn(
+                                      "h-1.5 w-1.5 rounded-full shrink-0 mt-0.5",
+                                      e.status === "Completed" ||
+                                        e.status === "Resolved"
+                                        ? "bg-emerald-500"
+                                        : e.status === "Cancelled"
+                                          ? "bg-red-500"
+                                          : e.status === "In Progress"
+                                            ? "bg-purple-500 animate-pulse"
+                                            : "bg-sky-500",
+                                    )}
+                                  />
+                                </div>
+                                <div className="font-normal text-muted-foreground flex items-center gap-1 mt-0.5">
+                                  <Users className="h-2.5 w-2.5 shrink-0" />
+                                  <span className="truncate">{e.tech}</span>
+                                </div>
+                                <div className="text-muted-foreground font-normal mt-0.5 truncate tabular-nums">
+                                  {formatHourLabel(e.start)} –{" "}
+                                  {formatHourLabel(e.start + e.dur)}
+                                </div>
+                              </div>
+                            );
+                          },
+                        )}
+
+                        {/* Clean +N more Overflow Pills */}
+                        {overflows.map((ov) => {
+                          const top = (ov.startHour - 8) * 56 + (ov.endHour - ov.startHour) * 56 - 24;
+                          return (
+                            <button
+                              key={ov.id}
+                              type="button"
+                              onClick={() =>
+                                openDayDrawer(dayColumn.dateStr, ov.startHour)
+                              }
+                              className="absolute right-1.5 z-20 rounded-full border border-border bg-background/95 backdrop-blur-sm px-2 py-0.5 text-[10px] font-medium text-foreground/80 shadow-xs hover:border-primary/40 hover:text-primary transition-colors cursor-pointer"
+                              style={{ top: Math.max(4, top) }}
+                            >
+                              +{ov.hiddenEvents.length} more
+                            </button>
+                          );
+                        })}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
         </Card>
       </div>
+
+      {/* Day Schedule Overflow Drawer */}
+      <DayScheduleDrawer
+        open={Boolean(drawerDayStr)}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) {
+            setDrawerDayStr(null);
+            setDrawerHighlightHour(null);
+          }
+        }}
+        dateStr={drawerDayStr}
+        events={drawerEvents}
+        highlightHour={drawerHighlightHour}
+        onEventClick={(evt) => void handleEventClick(evt)}
+        onAddEvent={() => {
+          setEditingCalendarEvent(null);
+          setIsAddEventOpen(true);
+        }}
+      />
 
       {/* Schedule / Edit Calendar Event Drawer */}
       <NewCalendarEventDrawer

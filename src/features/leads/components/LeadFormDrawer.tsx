@@ -137,6 +137,8 @@ export function LeadFormDrawer({
           code: typeof r.code === "string" ? r.code : (typeof r.sku === "string" ? r.sku : undefined),
           mrp: Number(r.mrp || r.price || r.sellPrice || r.rate || 0),
           price: Number(r.sellPrice || r.price || r.mrp || r.rate || 0),
+          stock: r.stock !== undefined && r.stock !== null && !Number.isNaN(Number(r.stock)) ? Number(r.stock) : undefined,
+          negativeStockAllowed: Boolean((r as { negativeStockAllowed?: boolean }).negativeStockAllowed),
         }));
         if (mapped.length > 0) setProducts(mapped);
       }

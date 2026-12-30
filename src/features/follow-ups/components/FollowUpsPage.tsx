@@ -219,7 +219,8 @@ export function FollowUpsPage() {
             if (
               compDate.getTime() <= today.getTime() ||
               r.status === "Completed" ||
-              r.status === "Cancelled"
+              r.status === "Cancelled" ||
+              r.status === "Missed"
             )
               matchDate = false;
           } else if (datePreset === "overdue") {

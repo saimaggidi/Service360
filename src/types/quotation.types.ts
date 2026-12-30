@@ -52,7 +52,9 @@ export interface CreateQuotationInput {
   customerName: string;
   customerPhone: string;
   address?: string | null;
-  leadSourceId: string;
+  sourceType?: "lead_source" | "referral";
+  leadSourceId?: string | null;
+  referralId?: string | null;
   referrerName?: string | null;
   referrerPhone?: string | null;
   leadId?: string | null;
@@ -116,7 +118,9 @@ export interface QuotationDetailDto {
   customerName: string;
   customerPhone: string;
   address?: string | null;
-  leadSource: QuotationSourceRef;
+  sourceType?: "lead_source" | "referral";
+  leadSource: QuotationSourceRef | null;
+  referral?: { id: string; code: string; name: string } | null;
   referrerName?: string | null;
   referrerPhone?: string | null;
   leadId?: string | null;
@@ -151,7 +155,9 @@ export interface QuotationListDto {
   customerId?: string | null;
   customerName: string;
   customerPhone: string;
-  leadSource: QuotationSourceRef;
+  sourceType?: "lead_source" | "referral";
+  leadSource: QuotationSourceRef | null;
+  referral?: { id: string; code: string; name: string } | null;
   quoteDate: number;
   validUntil: number;
   netTaxableAmount: number;

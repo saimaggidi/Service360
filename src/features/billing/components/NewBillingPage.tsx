@@ -27,6 +27,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { BalanceDueModal, type BalanceDueConfirmData } from "@/components/shared";
+import { CombinedLeadSourceSelect } from "@/components/shared/CombinedLeadSourceSelect";
 import {
   ArrowLeft,
   Plus,
@@ -176,6 +177,10 @@ export function NewBillingPage() {
 
   // Section 1: Customer Details
   const [customerId, setCustomerId] = useState("");
+  const [salesReferralId, setSalesReferralId] = useState<string | null>(null);
+  const [salesReferralLabel, setSalesReferralLabel] = useState<string>("");
+  const [referralOrigin, setReferralOrigin] = useState<"profile" | "manual" | null>(null);
+  const [clearedProfileReferral, setClearedProfileReferral] = useState<{ id: string; name: string } | null>(null);
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [orderDate, setOrderDate] = useState(today);
@@ -357,6 +362,19 @@ export function NewBillingPage() {
         if (full.gstin) setCustomerGstin(full.gstin);
         if (full.email) setCustomerEmail(full.email);
         if (full.city) setCustomerCity(full.city);
+        const refId = full.referralId || null;
+        const refName = full.referralName || "";
+        if (refId) {
+          setSalesReferralId(refId);
+          setSalesReferralLabel(refName || "Referral Partner");
+          setReferralOrigin("profile");
+          setClearedProfileReferral(null);
+        } else {
+          setSalesReferralId(null);
+          setSalesReferralLabel("");
+          setReferralOrigin(null);
+          setClearedProfileReferral(null);
+        }
       }
     } catch {
       // ignore
@@ -1199,6 +1217,26 @@ export function NewBillingPage() {
                 ? "Partially Paid"
                 : "Pending";
 
+          const billingCommissionItems = salesReferralId
+            ? mappedItems
+                .filter((it) => Boolean(it.productId))
+                .map((it) => {
+                  const qty = Math.max(1, Number(it.quantity || 1));
+                  const unitPrice = Number(it.unitPrice || 0);
+                  const taxableAmount = Number((unitPrice * qty).toFixed(2));
+                  return {
+                    productId: it.productId || null,
+                    productName: it.itemName || null,
+                    sku: null,
+                    quantity: qty,
+                    unitPrice,
+                    taxableAmount,
+                    gstAmount: 0,
+                    totalAmount: taxableAmount,
+                  };
+                })
+            : undefined;
+
           await unifiedInvoiceService.createInvoice({
             invoiceNumber: orderIdentifier,
             customerId: custTargetId,
@@ -1219,6 +1257,17 @@ export function NewBillingPage() {
             paymentMode: selectedModeName,
             dueNote: dueInfo?.dueNotes?.trim() || null,
             notes: notes.trim() || null,
+            ...(salesReferralId
+              ? {
+                  salesSourceType: "referral" as const,
+                  salesReferralId,
+                  salesSourceName: salesReferralLabel || null,
+                  commissionItems: billingCommissionItems,
+                }
+              : {
+                  salesSourceType: "lead_source" as const,
+                  salesReferralId: null,
+                }),
           });
 
           // Also populate local invoice mirror for Registered Customer Profile Instant UI
@@ -2371,6 +2420,81 @@ export function NewBillingPage() {
           <div className="lg:col-span-3">
             <SectionCard icon={CreditCard} title="Payment Processing" accentClass="bg-blue-500/5 text-blue-700">
               <div className="space-y-4">
+                {!isEditMode && (
+                  <div className="space-y-2">
+                    {salesReferralId ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/25 bg-primary/5 px-3 py-2 text-xs">
+                        <div className="flex flex-wrap items-center gap-2 min-w-0">
+                          <span className="font-semibold text-foreground">
+                            Referral: {salesReferralLabel || "Referral Partner"}
+                          </span>
+                          <Badge variant="outline" className="text-[10px] font-medium bg-background">
+                            {referralOrigin === "profile" ? "From customer profile" : "Manual"}
+                          </Badge>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-6 px-2 text-[11px] text-muted-foreground hover:text-destructive cursor-pointer"
+                          onClick={() => {
+                            if (referralOrigin === "profile" && salesReferralId) {
+                              setClearedProfileReferral({ id: salesReferralId, name: salesReferralLabel });
+                            }
+                            setSalesReferralId(null);
+                            setSalesReferralLabel("");
+                            setReferralOrigin(null);
+                          }}
+                        >
+                          <X className="h-3 w-3 mr-1" />
+                          Clear
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-semibold text-muted-foreground">
+                            Referral Attribution (Optional)
+                          </span>
+                          {clearedProfileReferral && (
+                            <button
+                              type="button"
+                              className="text-[11px] font-semibold text-primary hover:underline cursor-pointer"
+                              onClick={() => {
+                                setSalesReferralId(clearedProfileReferral.id);
+                                setSalesReferralLabel(clearedProfileReferral.name);
+                                setReferralOrigin("profile");
+                                setClearedProfileReferral(null);
+                              }}
+                            >
+                              Restore {clearedProfileReferral.name}
+                            </button>
+                          )}
+                        </div>
+                        <CombinedLeadSourceSelect
+                          sourceType="referral"
+                          referralId={salesReferralId}
+                          fallbackLabel={salesReferralLabel || null}
+                          allowClear
+                          clearLabel="No Referral"
+                          onChange={(sel) => {
+                            if (sel.sourceType === "referral" && sel.referralId) {
+                              setSalesReferralId(sel.referralId);
+                              setSalesReferralLabel(sel.label || "Referral Partner");
+                              setReferralOrigin("manual");
+                              setClearedProfileReferral(null);
+                            } else {
+                              setSalesReferralId(null);
+                              setSalesReferralLabel("");
+                              setReferralOrigin(null);
+                            }
+                          }}
+                          className="h-9 text-xs bg-background"
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
                 {!isEditMode && (
                   <CustomerAdvanceBalanceCard
                     customerId={customerId || null}

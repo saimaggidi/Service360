@@ -34,6 +34,7 @@ export interface ReferralDto {
   updatedDate: number;
   referredLeadsCount?: number;
   convertedLeadsCount?: number;
+  quotationsCount?: number;
   acquiredCustomersCount?: number;
   productSalesCount?: number;
   totalBusinessGenerated?: number;
@@ -90,6 +91,7 @@ export interface RedeemCommissionInput {
   paymentMode: string;
   paymentReference?: string | null;
   notes?: string | null;
+  allowManualPayout?: boolean;
 }
 
 export interface EditCommissionInput {
@@ -123,6 +125,10 @@ export interface ReferredLeadPerformanceRow {
   convertedCustomerId: string | null;
   convertedCustomerName: string | null;
   actualClosedSalesValue: number;
+  paidAmount?: number;
+  balanceDue?: number;
+  paymentStatus?: "Cleared" | "Partial" | "Due" | "No Billing";
+  invoiceCount?: number;
 }
 
 export interface AcquiredCustomerPerformanceRow {
@@ -135,6 +141,9 @@ export interface AcquiredCustomerPerformanceRow {
   sourceLeadCode: string | null;
   totalPurchases: number;
   totalBusinessGenerated: number;
+  totalPaidAmount?: number;
+  totalBalanceDue?: number;
+  paymentStatus?: "Cleared" | "Partial" | "Due" | "No Billing";
   lastPurchaseDate: number | null;
 }
 
@@ -157,6 +166,7 @@ export interface ReferralProductSaleRow {
   status: ReferralCommissionStatus;
   invoiceBalanceDue?: number;
   invoiceGrandTotal?: number;
+  invoicePaymentStatus?: "Cleared" | "Partial" | "Due" | "No Billing";
 }
 
 export interface ReferralCommissionHistoryRow {
@@ -180,6 +190,21 @@ export interface ReferralCommissionHistoryRow {
   reversalReason: string | null;
 }
 
+export interface ReferralQuotationRow {
+  quotationId: string;
+  code: string;
+  customerName: string;
+  customerPhone: string;
+  customerId: string | null;
+  leadId: string | null;
+  leadCode?: string | null;
+  leadStatus?: string | null;
+  quoteDate: number;
+  validUntil: number;
+  grandTotal: number;
+  status: string;
+}
+
 export interface ReferralPerformanceDto {
   profile: ReferralDto;
   overview: {
@@ -187,9 +212,13 @@ export interface ReferralPerformanceDto {
     convertedLeads: number;
     pendingLeads: number;
     lostLeads: number;
+    totalQuotations?: number;
+    totalQuotedValue?: number;
     directCustomersAcquired: number;
     totalProductSales: number;
     totalBusinessGenerated: number;
+    totalPaidAmount?: number;
+    totalBalanceDue?: number;
     totalCommissionEarned: number;
     pendingCommission: number;
     approvedCommission: number;
@@ -201,4 +230,5 @@ export interface ReferralPerformanceDto {
   productSales: ReferralProductSaleRow[];
   commissionHistory: ReferralCommissionHistoryRow[];
   payoutHistory: ReferralPayoutDto[];
+  quotations?: ReferralQuotationRow[];
 }

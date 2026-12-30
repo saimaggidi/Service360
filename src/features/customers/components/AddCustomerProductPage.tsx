@@ -328,6 +328,9 @@ export function AddCustomerProductPage() {
     return defaultValue;
   };
 
+  // Helper to clear auto-inherited customer profile referral for this invoice only
+  const [clearProfileReferral, setClearProfileReferral] = useState(false);
+
   // Page Toggles
   const [activeTab, setActiveTab] = useState<"register" | "existing">(
     getDraftValue("activeTab", "register")
@@ -1227,6 +1230,14 @@ export function AddCustomerProductPage() {
       const attributedReferralProduct = registeredProducts.find(
         (p) => p.sourceType === "referral" && p.referralId
       );
+      const profileReferralId = !clearProfileReferral
+        ? (customer?.referralId || null)
+        : null;
+      const profileReferralName = !clearProfileReferral
+        ? (customer?.referralName || null)
+        : null;
+      const effectiveReferralId = attributedReferralProduct?.referralId || profileReferralId || null;
+      const effectiveReferralName = attributedReferralProduct?.referenceBy || profileReferralName || null;
       const attributedSourceProduct =
         attributedReferralProduct ||
         registeredProducts.find((p) => p.leadSourceId);
@@ -1281,11 +1292,11 @@ export function AddCustomerProductPage() {
         initialPayment: totalPaid,
         paymentMode: activePayMethod || "Cash",
         notes: notesPayload,
-        salesSourceType: attributedReferralProduct ? "referral" : "lead_source",
-        salesLeadSourceId: attributedReferralProduct ? null : (attributedSourceProduct?.leadSourceId || null),
-        salesReferralId: attributedReferralProduct?.referralId || null,
-        salesSourceName: attributedSourceProduct?.referenceBy || null,
-        commissionItems: attributedReferralProduct ? commissionItemsPayload : undefined,
+        salesSourceType: effectiveReferralId ? "referral" : "lead_source",
+        salesLeadSourceId: effectiveReferralId ? null : (attributedSourceProduct?.leadSourceId || null),
+        salesReferralId: effectiveReferralId,
+        salesSourceName: effectiveReferralName || attributedSourceProduct?.referenceBy || null,
+        commissionItems: effectiveReferralId ? commissionItemsPayload : undefined,
       };
 
       const createdInvoice = await unifiedInvoiceService.createInvoice(invoicePayload);
@@ -2747,6 +2758,65 @@ export function AddCustomerProductPage() {
               <div className="lg:col-span-3">
                 <SectionCard icon={CreditCard} title="Payment Processing" accentClass="bg-blue-500/5 text-blue-700">
                   <div className="space-y-4">
+                    {(() => {
+                      const manualRef = registeredProducts.find(
+                        (p) => p.sourceType === "referral" && p.referralId
+                      );
+                      const profRefId = customer?.referralId || null;
+                      const profRefName = customer?.referralName || null;
+                      const showRefId = manualRef?.referralId || (!clearProfileReferral ? profRefId : null);
+                      const showRefLabel = manualRef?.referenceBy || (!clearProfileReferral ? profRefName : null) || "Referral Partner";
+                      if (showRefId) {
+                        return (
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/25 bg-primary/5 px-3 py-2 text-xs">
+                            <div className="flex flex-wrap items-center gap-2 min-w-0">
+                              <span className="font-semibold text-foreground">
+                                Referral: {showRefLabel}
+                              </span>
+                              <Badge variant="outline" className="text-[10px] font-medium bg-background">
+                                {manualRef ? "Selected on product" : "From customer profile"}
+                              </Badge>
+                            </div>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="h-6 px-2 text-[11px] text-muted-foreground hover:text-destructive cursor-pointer"
+                              onClick={() => {
+                                if (manualRef) {
+                                  setRegisteredProducts((prev) =>
+                                    prev.map((p) =>
+                                      p.sourceType === "referral" && p.referralId
+                                        ? { ...p, sourceType: "lead_source", referralId: null, referenceBy: "" }
+                                        : p
+                                    )
+                                  );
+                                }
+                                setClearProfileReferral(true);
+                              }}
+                            >
+                              <X className="h-3 w-3 mr-1" />
+                              Clear for this invoice
+                            </Button>
+                          </div>
+                        );
+                      }
+                      if (profRefId && clearProfileReferral) {
+                        return (
+                          <div className="flex items-center justify-between gap-2 rounded-lg border border-dashed border-border px-3 py-1.5 text-[11px] text-muted-foreground">
+                            <span>Customer referral cleared for this invoice only.</span>
+                            <button
+                              type="button"
+                              className="font-semibold text-primary hover:underline cursor-pointer"
+                              onClick={() => setClearProfileReferral(false)}
+                            >
+                              Restore {profRefName || "referral"}
+                            </button>
+                          </div>
+                        );
+                      }
+                      return null;
+                    })()}
                     <CustomerAdvanceBalanceCard
                       customerId={customer?.id || null}
                       grandTotal={grandTotal}
