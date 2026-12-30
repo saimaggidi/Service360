@@ -56,6 +56,28 @@ export interface CreditNoteLineItem {
   lineTotal: number;
 }
 
+export interface CreditNotePayment {
+  paymentId: string;
+  creditNoteId: string;
+  receiptNumber: string;
+  amount: number;
+  paymentModeId: string | null;
+  paymentMode: string;
+  referenceNo: string | null;
+  paymentDate: number;
+  notes: string | null;
+  createdDate: number;
+}
+
+export interface AddCreditNotePaymentPayload {
+  amount: number;
+  paymentModeId?: string | null;
+  paymentMode?: string | null;
+  referenceNo?: string | null;
+  paymentDate?: number | string | null;
+  notes?: string | null;
+}
+
 export interface CustomerRefundRecord {
   refundId: string;
   code: string;
@@ -138,6 +160,7 @@ export interface CreditNoteRecord {
   createdDate: number;
   updatedDate: number;
   items?: CreditNoteLineItem[];
+  payments?: CreditNotePayment[];
   refundHistory?: CustomerRefundRecord[];
 }
 

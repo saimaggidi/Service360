@@ -36,11 +36,14 @@ import {
   AlertTriangle,
   Banknote,
   CheckCircle2,
+  Download,
   Loader2,
-  Printer,
+  Share2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useIdempotencyKey } from "@/hooks/useIdempotencyKey";
+import { useCompanyBranding } from "@/features/settings";
+import { exportRefundReceiptPdf } from "../utils/credit-note-receipt-pdf";
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -73,8 +76,10 @@ export function RefundCreditNoteModal({
   const [refundDate, setRefundDate] = useState<string>(() => formatDateISO(new Date()));
   const [referenceNo, setReferenceNo] = useState<string>("");
   const [notes, setNotes] = useState<string>("");
+  const [retainToAdvance, setRetainToAdvance] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [completedResult, setCompletedResult] = useState<RefundCreditNoteResponse | null>(null);
+  const { branding } = useCompanyBranding();
 
   const initializedIdRef = useRef<string | null>(null);
   const { getKey: getIdempotencyKey, reset: resetIdempotencyKey } = useIdempotencyKey("cn-refund");
@@ -93,6 +98,7 @@ export function RefundCreditNoteModal({
     setRefundDate(formatDateISO(new Date()));
     setReferenceNo("");
     setNotes("");
+    setRetainToAdvance(false);
     setCompletedResult(null);
   }, [open, creditNote]);
 
@@ -153,8 +159,11 @@ export function RefundCreditNoteModal({
     const isExceedingReceived = rawReqPaise > eligiblePaise;
     const actualRefundPaise = Math.min(rawReqPaise, eligiblePaise);
     const remainingAfterPaise = Math.max(0, eligiblePaise - actualRefundPaise);
+    const isDirectAdvance = creditNote.noteType === "direct";
     const isPartialRefund = actualRefundPaise > 0 && remainingAfterPaise > 0;
-    const retainedPaise = isPartialRefund ? remainingAfterPaise : 0;
+    const canRetainRemaining = !isDirectAdvance && isPartialRefund;
+    const retainedPaise = canRetainRemaining && retainToAdvance ? remainingAfterPaise : 0;
+    const remainingOpenPaise = Math.max(0, remainingAfterPaise - retainedPaise);
 
     return {
       originalAmount: fromPaise(originalPaise),
@@ -165,11 +174,11 @@ export function RefundCreditNoteModal({
       requestedAmount: fromPaise(rawReqPaise),
       actualRefundAmount: fromPaise(actualRefundPaise),
       isExceedingReceived,
-      remainingRefundableAfter: 0,
-      canRetainRemaining: isPartialRefund,
+      remainingRefundableAfter: fromPaise(remainingOpenPaise),
+      canRetainRemaining,
       retainedToAdvance: fromPaise(retainedPaise),
     };
-  }, [creditNote, requestedInput]);
+  }, [creditNote, requestedInput, retainToAdvance]);
 
   const handleSubmit = async () => {
     if (!creditNote || isSubmitting) return;
@@ -191,7 +200,7 @@ export function RefundCreditNoteModal({
       const payload = {
         requestedAmount: calc.actualRefundAmount,
         refundAmount: calc.actualRefundAmount,
-        retainRemainingAsAdvance: calc.canRetainRemaining,
+        retainRemainingAsAdvance: calc.canRetainRemaining && retainToAdvance,
         paymentModeId,
         paymentMode: activePayMode,
         referenceNo: referenceNo.trim() || null,
@@ -280,12 +289,52 @@ export function RefundCreditNoteModal({
               <Button
                 variant="outline"
                 className="cursor-pointer"
-                onClick={() =>
-                  toast.info(`Printing refund receipt ${completedResult.receiptNumber}...`)
-                }
+                onClick={async () => {
+                  const summary = [
+                    `Refund Receipt: ${completedResult.receiptNumber}`,
+                    `Credit Note: ${completedResult.creditNote.code}`,
+                    `Customer: ${completedResult.creditNote.customerName}`,
+                    `Refunded: ${formatInr(completedResult.refund.refundAmount)} (${completedResult.refund.paymentMode})`,
+                    completedResult.refund.retainedToAdvanceAmount > 0
+                      ? `Moved to Advance: ${formatInr(completedResult.refund.retainedToAdvanceAmount)}`
+                      : null,
+                    `Status: ${completedResult.creditNote.status}`,
+                  ]
+                    .filter(Boolean)
+                    .join("\n");
+                  try {
+                    await navigator.clipboard.writeText(summary);
+                    toast.success("Refund receipt summary copied to clipboard.");
+                  } catch {
+                    toast.error("Unable to copy summary.");
+                  }
+                }}
               >
-                <Printer className="mr-1.5 h-4 w-4" />
-                Print Receipt
+                <Share2 className="mr-1.5 h-4 w-4" />
+                Share Summary
+              </Button>
+              <Button
+                variant="outline"
+                className="cursor-pointer"
+                onClick={() => {
+                  try {
+                    exportRefundReceiptPdf(completedResult, {
+                      name: branding.companyName,
+                      phone: branding.companyPhone,
+                      email: branding.companyEmail,
+                      address: [branding.addressLine1, branding.addressLine2]
+                        .filter(Boolean)
+                        .join(", ") || undefined,
+                      gstin: branding.gstin || undefined,
+                    });
+                    toast.success(`Downloaded ${completedResult.receiptNumber}.pdf`);
+                  } catch (err) {
+                    toast.error(err instanceof Error ? err.message : "Failed to generate PDF");
+                  }
+                }}
+              >
+                <Download className="mr-1.5 h-4 w-4" />
+                Download PDF
               </Button>
               <Button className="cursor-pointer" onClick={() => onOpenChange(false)}>
                 Done
@@ -426,25 +475,31 @@ export function RefundCreditNoteModal({
                   </div>
                 </div>
 
-                <div className="flex items-start gap-2.5 rounded-md border bg-muted/20 p-2.5 text-xs">
-                  <Checkbox
-                    id="retain-advance-chk"
-                    checked={calc.canRetainRemaining}
-                    disabled={true}
-                  />
-                  <label htmlFor="retain-advance-chk" className="text-foreground">
-                    <span className="font-semibold">
-                      {calc.canRetainRemaining
-                        ? "Mandatory: Remaining amount will be added to Customer Advance Payments"
-                        : "Transfer remaining eligible balance to Customer Advance Payments"}
-                    </span>
-                    <div className="text-muted-foreground">
-                      {calc.canRetainRemaining
-                        ? `Auto-selected & locked: ${formatInr(calc.retainedToAdvance)} will be updated in Advance Payments and this Credit Note will close 100% as Refund Issued.`
-                        : "100% of eligible received funds will be refunded now (₹0 left for Advance Payments)."}
-                    </div>
-                  </label>
-                </div>
+                {creditNote.noteType !== "direct" && (
+                  <div className="flex items-start gap-2.5 rounded-md border bg-muted/20 p-2.5 text-xs">
+                    <Checkbox
+                      id="retain-advance-chk"
+                      checked={calc.canRetainRemaining && retainToAdvance}
+                      onCheckedChange={(checked) => setRetainToAdvance(Boolean(checked))}
+                      disabled={!calc.canRetainRemaining}
+                    />
+                    <label
+                      htmlFor="retain-advance-chk"
+                      className={calc.canRetainRemaining ? "text-foreground cursor-pointer" : "text-muted-foreground"}
+                    >
+                      <span className="font-semibold">
+                        Move remaining eligible balance to Customer Advance Payments
+                      </span>
+                      <div className="text-muted-foreground">
+                        {!calc.canRetainRemaining
+                          ? "Enter a partial amount to optionally transfer the remainder to Advance Payments."
+                          : retainToAdvance
+                            ? `${formatInr(calc.retainedToAdvance)} will move to Customer Advance Payments and close this Credit Note.`
+                            : `Leave unchecked to keep ${formatInr(calc.remainingRefundableAfter)} open on this Credit Note (Partially Refunded).`}
+                      </div>
+                    </label>
+                  </div>
+                )}
 
                 <div className="space-y-1.5">
                   <Label>Notes / Reason</Label>
@@ -471,7 +526,11 @@ export function RefundCreditNoteModal({
                   </div>
                   <div>
                     <div className="text-muted-foreground">Credit Note Balance</div>
-                    <div className="font-bold text-foreground">₹0 (Closed)</div>
+                    <div className="font-bold text-foreground">
+                      {calc.remainingRefundableAfter > 0
+                        ? formatInr(calc.remainingRefundableAfter)
+                        : "₹0 (Closed)"}
+                    </div>
                   </div>
                 </div>
               </div>

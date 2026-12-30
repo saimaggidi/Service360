@@ -3,6 +3,7 @@ import { hasPermission } from "@/lib/permissions";
 import { useState, useMemo, useRef, useEffect } from "react";
 import { AppShell } from "@/components/app-shell";
 import { BackButton } from "@/components/shared";
+import { CustomerAdvanceBalanceCard } from "./CustomerAdvanceBalanceCard";
 import { mediaService } from "@/features/media/media.service";
 import {
   attachMediaIdsSafe,
@@ -891,8 +892,10 @@ export function NewBillingPage() {
     [items, gstOption, billDiscountType, billDiscountValue, otherAmt]
   );
   const mrp = discountBase;
+  const [useAdvanceBalance, setUseAdvanceBalance] = useState(false);
+  const [advanceAppliedAmount, setAdvanceAppliedAmount] = useState(0);
   const totalPaid = useMemo(() => appliedPayments.reduce((s, p) => s + p.amount, 0), [appliedPayments]);
-  const duePayment = Math.max(0, grandTotal - totalPaid);
+  const duePayment = Math.max(0, grandTotal - totalPaid - (useAdvanceBalance ? advanceAppliedAmount : 0));
 
   /* ── Balance Due Alert Modal State ── */
   const [isDueModalOpen, setIsDueModalOpen] = useState(false);
@@ -1096,6 +1099,7 @@ export function NewBillingPage() {
         otherCharges: otherAmt,
         roundOff: 0,
         grandTotal,
+        ...(useAdvanceBalance && advanceAppliedAmount > 0 ? { advanceAppliedAmount } : {}),
         status,
         notes: (notes + (dueDetails?.dueNotes ? `\n[Due: ₹${duePayment.toLocaleString("en-IN")} on ${dueDetails.dueDate || "—"} - ${dueDetails.dueNotes}]` : "")).trim() || undefined,
         items: mappedItems,
@@ -1186,6 +1190,14 @@ export function NewBillingPage() {
           const selectedModeName = mappedPayments[0]?.paymentModeId
             ? (paymentModes.find((m) => m.id === mappedPayments[0].paymentModeId)?.name || "Cash")
             : "Cash";
+          const appliedAdvance = useAdvanceBalance && advanceAppliedAmount > 0 ? advanceAppliedAmount : 0;
+          const netBalanceDue = Math.max(0, grandTotal - totalPaid - appliedAdvance);
+          const computedInvStatus =
+            netBalanceDue <= 0
+              ? "Paid"
+              : totalPaid + appliedAdvance > 0
+                ? "Partially Paid"
+                : "Pending";
 
           await unifiedInvoiceService.createInvoice({
             invoiceNumber: orderIdentifier,
@@ -1203,6 +1215,7 @@ export function NewBillingPage() {
             discountAmount: discountAmt,
             grandTotal: grandTotal,
             amountPaid: totalPaid,
+            ...(appliedAdvance > 0 ? { advanceAppliedAmount: appliedAdvance } : {}),
             paymentMode: selectedModeName,
             dueNote: dueInfo?.dueNotes?.trim() || null,
             notes: notes.trim() || null,
@@ -1217,8 +1230,9 @@ export function NewBillingPage() {
               dueDate: dueInfo?.dueDate || formatDateISO(new Date(Date.now() + 15 * 86400000)),
               amount: grandTotal,
               paid: totalPaid,
-              balanceDue: Math.max(0, grandTotal - totalPaid),
-              status: totalPaid >= grandTotal ? "Paid" : totalPaid > 0 ? "Partially Paid" : "Pending",
+              advanceApplied: appliedAdvance,
+              balanceDue: netBalanceDue,
+              status: computedInvStatus,
               category: invCategory,
               paymentMode: selectedModeName,
               itemsCount: mappedItems.length,
@@ -2357,6 +2371,15 @@ export function NewBillingPage() {
           <div className="lg:col-span-3">
             <SectionCard icon={CreditCard} title="Payment Processing" accentClass="bg-blue-500/5 text-blue-700">
               <div className="space-y-4">
+                {!isEditMode && (
+                  <CustomerAdvanceBalanceCard
+                    customerId={customerId || null}
+                    grandTotal={grandTotal}
+                    checked={useAdvanceBalance}
+                    onCheckedChange={setUseAdvanceBalance}
+                    onAppliedAmountChange={setAdvanceAppliedAmount}
+                  />
+                )}
                 <div className="grid grid-cols-2 gap-4">
                   <FL label="Select Method">
                     <Select value={activePayMethod} onValueChange={setPayMethod}>

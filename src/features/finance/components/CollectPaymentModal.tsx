@@ -6,9 +6,10 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
-import { AlertCircle, CheckCircle2, Loader2, Receipt, Sparkles } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Loader2, Receipt, Sparkles, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 import { toSafeDate } from '@/lib/date-utils';
+import { apiClient, unwrapApiData } from '@/services/api/api-client';
 import { paymentService } from '../services/payment.service';
 import type { PaymentMode } from '@/types/payment.types';
 
@@ -70,6 +71,39 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
   const [allocations, setAllocations] = useState<Record<string, number>>({});
   const [selectedInvoiceIds, setSelectedInvoiceIds] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [availableAdvance, setAvailableAdvance] = useState<number>(0);
+  const [useAdvanceBalance, setUseAdvanceBalance] = useState<boolean>(false);
+
+  // Fetch customer's available advance balance whenever modal opens for a registered customer
+  useEffect(() => {
+    setUseAdvanceBalance(false);
+    if (!open || !customer.id || !isUuid(customer.id)) {
+      setAvailableAdvance(0);
+      return;
+    }
+    let active = true;
+    apiClient
+      .get<
+        | { eligibleAdvanceBalance?: number; availableAdvance?: number; totalEligibleAdvance?: number }
+        | { data?: { eligibleAdvanceBalance?: number; availableAdvance?: number; totalEligibleAdvance?: number } | null }
+      >(`/api/payments/customer/${customer.id}/advance-summary`)
+      .then((res) => {
+        if (!active) return;
+        const data = unwrapApiData(res);
+        const raw =
+          data?.eligibleAdvanceBalance ??
+          data?.availableAdvance ??
+          data?.totalEligibleAdvance ??
+          0;
+        setAvailableAdvance(Math.max(0, Number(raw) || 0));
+      })
+      .catch(() => {
+        if (active) setAvailableAdvance(0);
+      });
+    return () => {
+      active = false;
+    };
+  }, [open, customer.id]);
 
   const wasOpenRef = useRef<boolean>(false);
 
@@ -163,9 +197,19 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
   };
 
   const parsedTotal = Number(totalAmountInput) || 0;
+  const totalAllocatedRaw = useMemo(
+    () => Object.values(allocations).reduce((s, v) => s + (Number(v) || 0), 0),
+    [allocations]
+  );
+  const appliedAdvance = useMemo(() => {
+    if (!useAdvanceBalance || availableAdvance <= 0) return 0;
+    const cap = totalAllocatedRaw > 0 ? totalAllocatedRaw : pendingInvoices.reduce((s, i) => s + Number(i.balanceDue || 0), 0);
+    return Math.round(Math.min(availableAdvance, Math.max(0, cap)) * 100) / 100;
+  }, [useAdvanceBalance, availableAdvance, totalAllocatedRaw, pendingInvoices]);
+  const combinedTotal = Math.round((parsedTotal + appliedAdvance) * 100) / 100;
+
   const {
     parsedTotalPaise,
-    normalizedTotalAmount,
     totalAllocated,
     unallocatedAmount,
     isAllocationOverTotal,
@@ -176,14 +220,27 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
     () =>
       computeAllocationSummary({
         mode,
-        totalAmountInput: parsedTotal,
+        totalAmountInput: combinedTotal,
         pendingInvoices,
         selectedInvoiceId,
         allocations,
         allowUnallocatedAdvance,
       }),
-    [mode, parsedTotal, pendingInvoices, selectedInvoiceId, allocations, allowUnallocatedAdvance]
+    [mode, combinedTotal, pendingInvoices, selectedInvoiceId, allocations, allowUnallocatedAdvance]
   );
+
+  const handleToggleUseAdvance = (nextChecked: boolean) => {
+    setUseAdvanceBalance(nextChecked);
+    const totalDue = pendingInvoices.reduce((s, i) => s + Number(i.balanceDue || 0), 0);
+    const targetDue = totalAllocatedRaw > 0 ? totalAllocatedRaw : totalDue;
+    if (nextChecked) {
+      const apply = Math.round(Math.min(availableAdvance, Math.max(0, targetDue)) * 100) / 100;
+      const netCash = Math.max(0, Math.round((targetDue - apply) * 100) / 100);
+      setTotalAmountInput(netCash > 0 ? String(netCash) : '0');
+    } else {
+      setTotalAmountInput(targetDue > 0 ? String(Math.round(targetDue * 100) / 100) : '');
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -249,7 +306,8 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
       const res = await paymentService.collectPayment({
         customerId: resolvedCustomerId,
         paymentMode,
-        totalAmount: normalizedTotalAmount,
+        totalAmount: Math.max(0, Math.round(parsedTotal * 100) / 100),
+        ...(appliedAdvance > 0 ? { advanceAppliedAmount: appliedAdvance } : {}),
         allowUnallocatedAdvance,
         transactionReference: transactionReference.trim() || null,
         allocations: allocationList,
@@ -294,6 +352,66 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4 pt-2">
+          {/* Customer Available Advance Balance Checkbox Card */}
+          {availableAdvance > 0 && (
+            <div className="rounded-lg border border-sky-200 bg-sky-50/70 px-3.5 py-2.5 text-xs dark:border-sky-800 dark:bg-sky-950/30 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-start gap-2.5">
+                  <Checkbox
+                    id={`collect-use-advance-${customer.id || 'cust'}`}
+                    checked={useAdvanceBalance}
+                    onCheckedChange={(v) => handleToggleUseAdvance(Boolean(v))}
+                    className="mt-0.5"
+                  />
+                  <label
+                    htmlFor={`collect-use-advance-${customer.id || 'cust'}`}
+                    className="cursor-pointer space-y-0.5 text-sky-900 dark:text-sky-200"
+                  >
+                    <div className="flex items-center gap-1.5 font-semibold">
+                      <Wallet className="h-3.5 w-3.5 shrink-0 text-sky-600 dark:text-sky-400" />
+                      <span>Use Available Advance Balance</span>
+                    </div>
+                    <p className="text-[11px] text-sky-800/80 dark:text-sky-300/80">
+                      Available:{' '}
+                      <strong className="font-mono">
+                        ₹{availableAdvance.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                      </strong>{' '}
+                      in Advance Payments. Deducts automatically from customer profile.
+                    </p>
+                  </label>
+                </div>
+                <Badge
+                  variant="outline"
+                  className="border-sky-300 bg-white font-mono text-[11px] font-semibold text-sky-700 dark:border-sky-700 dark:bg-sky-950 dark:text-sky-300"
+                >
+                  {(() => {
+                    const totalPendingDue = pendingInvoices.reduce((s, i) => s + Number(i.balanceDue || 0), 0);
+                    const netAfterAdv = Math.max(0, totalPendingDue - availableAdvance);
+                    return netAfterAdv === 0
+                      ? 'Covers full due'
+                      : `Net after advance: ₹${netAfterAdv.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+                  })()}
+                </Badge>
+              </div>
+              {useAdvanceBalance && appliedAdvance > 0 && (
+                <div className="flex items-center justify-between border-t border-sky-200/80 pt-1.5 text-[11px] font-medium text-sky-900 dark:border-sky-800 dark:text-sky-200">
+                  <span>
+                    Advance Applied:{' '}
+                    <strong className="font-mono text-emerald-700 dark:text-emerald-400">
+                      −₹{appliedAdvance.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                    </strong>
+                  </span>
+                  <span>
+                    Cash/Digital to Collect:{' '}
+                    <strong className="font-mono">
+                      ₹{parsedTotal.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                    </strong>
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Mode Switcher */}
           <div className="flex items-center justify-between p-2.5 bg-muted/30 border border-border/80 rounded-lg text-xs">
             <span className="font-semibold text-muted-foreground">Payment Allocation Strategy:</span>
@@ -337,19 +455,19 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold">
-                Total Amount Collected (₹) <span className="text-destructive">*</span>
+                Total Amount Collected (₹) {appliedAdvance <= 0 && <span className="text-destructive">*</span>}
               </Label>
               <div className="relative">
                 <span className="absolute left-3 top-2.5 text-xs text-muted-foreground font-bold">₹</span>
                 <Input
                   type="number"
-                  min="0.01"
+                  min={appliedAdvance > 0 ? '0' : '0.01'}
                   step="0.01"
                   placeholder="0.00"
                   className="pl-7 font-bold text-sm"
                   value={totalAmountInput}
                   onChange={(e) => handleTotalAmountChange(e.target.value)}
-                  required
+                  required={appliedAdvance <= 0}
                 />
               </div>
             </div>
@@ -597,7 +715,11 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
               ) : (
                 <>
                   <CheckCircle2 className="h-3.5 w-3.5" />
-                  Collect ₹{parsedTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  {appliedAdvance > 0 && parsedTotal <= 0
+                    ? `Apply ₹${appliedAdvance.toLocaleString('en-IN', { minimumFractionDigits: 2 })} Advance`
+                    : appliedAdvance > 0
+                      ? `Apply ₹${appliedAdvance.toLocaleString('en-IN', { maximumFractionDigits: 2 })} & Collect ₹${parsedTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+                      : `Collect ₹${parsedTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`}
                 </>
               )}
             </Button>

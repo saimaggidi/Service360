@@ -101,6 +101,8 @@ export interface InvoiceTemplateData {
   roundOff?: number;
   grandTotal: number;
   paidAmount?: number;
+  advanceAppliedAmount?: number;
+  refundedAmount?: number;
   balanceDue?: number;
   notes?: string;
 }
