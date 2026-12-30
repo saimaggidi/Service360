@@ -19,10 +19,12 @@ import {
 } from "./invoice-tax.utils.ts";
 import {
   extractServiceBillingBreakdown,
+  hasGstTax,
   mapPurchaseOrderToTemplateData,
   mapQuotationToTemplateData,
   mapSalesOrderToTemplateData,
   mapServiceRequestToTemplateData,
+  resolveInvoiceTitle,
 } from "./invoice-template.mappers.ts";
 import { buildStandaloneA4Html, escapeHtml } from "./invoice-html.utils.ts";
 import type { CompanyBranding } from "../../types/branding.types.ts";
@@ -701,5 +703,72 @@ describe("invoice-html.utils & URL sanitization", () => {
     assert.equal(paid.paidAmount, 1000);
     assert.equal(paid.balanceDue, 0);
     assert.equal(paid.status, "Fully Paid");
+  });
+
+  it("hides GST invoice title and detects non-GST invoices when all items have 0% GST", () => {
+    const zeroGstOrder = mapSalesOrderToTemplateData(
+      {
+        id: "so-zero-1",
+        code: "INV-Z-1",
+        customerId: "c-1",
+        customerName: "Zero GST Customer",
+        customerPhone: "9876543210",
+        orderDate: 1700000000,
+        taxableAmount: 1000,
+        taxAmount: 0,
+        cgstAmount: 0,
+        sgstAmount: 0,
+        igstAmount: 0,
+        otherCharges: 0,
+        grandTotal: 1000,
+        amountPaid: 1000,
+        balanceDue: 0,
+        status: "Completed",
+        completedAt: 1700000000,
+        itemsCount: 1,
+        createdAt: 1700000000,
+        items: [
+          {
+            itemType: "product",
+            itemName: "Non-GST Filter",
+            quantity: 1,
+            unitPrice: 1000,
+            unitMrp: 1000,
+            discountAmount: 0,
+            gstRate: 0,
+            taxableAmount: 1000,
+            taxAmount: 0,
+            lineTotal: 1000,
+          },
+        ],
+      },
+      MOCK_BRANDING,
+    );
+    assert.equal(hasGstTax(zeroGstOrder), false);
+    assert.equal(resolveInvoiceTitle(zeroGstOrder, "TAX INVOICE"), "INVOICE");
+    assert.equal(resolveInvoiceTitle(zeroGstOrder, "SERVICE TAX INVOICE"), "SERVICE INVOICE");
+
+    const mixedGstOrder = {
+      ...zeroGstOrder,
+      taxAmount: 180,
+      taxTotal: 180,
+      items: [
+        ...zeroGstOrder.items,
+        {
+          id: "item-18",
+          name: "Taxable Valve",
+          itemType: "product" as const,
+          quantity: 1,
+          unitPrice: 1000,
+          discountAmount: 0,
+          gstRate: 18,
+          taxableAmount: 1000,
+          taxAmount: 180,
+          lineTotal: 1180,
+        },
+      ],
+    };
+    assert.equal(hasGstTax(mixedGstOrder), true);
+    assert.equal(resolveInvoiceTitle(mixedGstOrder, "TAX INVOICE"), "TAX INVOICE");
   });
 });

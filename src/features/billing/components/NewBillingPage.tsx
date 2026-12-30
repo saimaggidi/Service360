@@ -197,17 +197,19 @@ export function NewBillingPage() {
   const mobileInputRef = useRef<HTMLInputElement>(null);
   const customerNameInputRef = useRef<HTMLInputElement>(null);
   const suggestionsContainerRef = useRef<HTMLDivElement>(null);
+  const nameSuggestionsContainerRef = useRef<HTMLDivElement>(null);
   const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const searchAbortRef = useRef<AbortController | null>(null);
 
   // Click outside to dismiss customer suggestions popover
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
-      if (
-        suggestionsContainerRef.current &&
-        !suggestionsContainerRef.current.contains(event.target as Node)
-      ) {
+      const target = event.target as Node;
+      const inPhone = suggestionsContainerRef.current?.contains(target) ?? false;
+      const inName = nameSuggestionsContainerRef.current?.contains(target) ?? false;
+      if (!inPhone && !inName) {
         setShowSuggestions(false);
+        setActiveSuggestionField(null);
       }
     }
     document.addEventListener("mousedown", handleClickOutside);
@@ -224,15 +226,9 @@ export function NewBillingPage() {
     };
   }, []);
 
-  // Customer Mobile Number change handler with 300ms debounce
-  const handlePhoneChange = (val: string) => {
-    setCustomerPhone(val);
+  const [activeSuggestionField, setActiveSuggestionField] = useState<"phone" | "name" | null>(null);
 
-    // Clear previous customer ID when changing the mobile number
-    if (customerId) {
-      setCustomerId("");
-    }
-
+  const runCustomerSearch = (val: string, field: "phone" | "name") => {
     if (searchTimeoutRef.current) {
       clearTimeout(searchTimeoutRef.current);
     }
@@ -245,9 +241,11 @@ export function NewBillingPage() {
       setCustomerSuggestions([]);
       setIsSearchingCustomer(false);
       setShowSuggestions(false);
+      setActiveSuggestionField(null);
       return;
     }
 
+    setActiveSuggestionField(field);
     setIsSearchingCustomer(true);
     setShowSuggestions(true);
 
@@ -307,15 +305,43 @@ export function NewBillingPage() {
     }, 300);
   };
 
+  // Customer Mobile Number change handler with 300ms debounce
+  const handlePhoneChange = (val: string) => {
+    setCustomerPhone(val);
+    if (customerId) {
+      setCustomerId("");
+    }
+    runCustomerSearch(val, "phone");
+  };
+
+  // Customer Name change handler with 300ms debounce
+  const handleNameChange = (val: string) => {
+    setCustomerName(val);
+    if (customerId) {
+      setCustomerId("");
+    }
+    runCustomerSearch(val, "name");
+  };
+
   // Select an existing customer: auto-populates name and mobile, stores customerId internally
   const selectExistingCustomer = async (c: CustomerOptionItem) => {
+    if (searchTimeoutRef.current) {
+      clearTimeout(searchTimeoutRef.current);
+      searchTimeoutRef.current = null;
+    }
+    if (searchAbortRef.current) {
+      searchAbortRef.current.abort();
+      searchAbortRef.current = null;
+    }
     setCustomerId(c.id);
     setCustomerName(c.name || "");
     if (c.phone) {
       setCustomerPhone(c.phone);
     }
     setShowSuggestions(false);
+    setActiveSuggestionField(null);
     setCustomerSuggestions([]);
+    setIsSearchingCustomer(false);
 
     try {
       const full = await customerService.resolveCustomer(c.id);
@@ -1553,6 +1579,7 @@ export function NewBillingPage() {
                       value={customerPhone}
                       onChange={(e) => handlePhoneChange(sanitizePhoneInput(e.target.value))}
                       onFocus={() => {
+                        setActiveSuggestionField("phone");
                         if (customerSuggestions.length > 0) {
                           setShowSuggestions(true);
                         }
@@ -1567,7 +1594,7 @@ export function NewBillingPage() {
                       }}
                       className="pl-9 pr-8 h-10 text-xs font-medium bg-background"
                     />
-                    {isSearchingCustomer && (
+                    {isSearchingCustomer && activeSuggestionField === "phone" && (
                       <div className="absolute right-2.5 top-1/2 -translate-y-1/2">
                         <Loader2 className="h-4 w-4 animate-spin text-primary" />
                       </div>
@@ -1575,7 +1602,7 @@ export function NewBillingPage() {
                   </div>
 
                   {/* Suggestions Dropdown for Existing Customers */}
-                  {showSuggestions && customerSuggestions.length > 0 && (
+                  {showSuggestions && activeSuggestionField === "phone" && customerSuggestions.length > 0 && (
                     <div className="absolute top-full left-0 right-0 z-50 mt-1 max-h-60 overflow-y-auto rounded-lg border border-border bg-popover text-popover-foreground shadow-lg">
                       <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground bg-muted/40">
                         Matching Customers ({customerSuggestions.length})
@@ -1583,7 +1610,10 @@ export function NewBillingPage() {
                       {customerSuggestions.map((c) => (
                         <div
                           key={c.id}
-                          onClick={() => selectExistingCustomer(c)}
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            void selectExistingCustomer(c);
+                          }}
                           className="flex items-center justify-between px-3 py-2.5 hover:bg-muted/70 cursor-pointer border-b border-border/40 last:border-b-0 transition-colors"
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
@@ -1607,7 +1637,7 @@ export function NewBillingPage() {
                 </div>
 
                 {/* 2. Customer Name */}
-                <div className="space-y-1.5">
+                <div ref={nameSuggestionsContainerRef} className="space-y-1.5 relative">
                   <div className="flex items-center justify-between min-h-[20px]">
                     <label className="text-xs font-semibold text-foreground/70">
                       Customer Name <span className="text-destructive">*</span>
@@ -1619,10 +1649,62 @@ export function NewBillingPage() {
                       ref={customerNameInputRef}
                       placeholder="Enter customer name..."
                       value={customerName}
-                      onChange={(e) => setCustomerName(e.target.value)}
-                      className="pl-9 h-10 text-xs font-medium bg-background"
+                      onChange={(e) => handleNameChange(e.target.value)}
+                      onFocus={() => {
+                        setActiveSuggestionField("name");
+                        if (customerSuggestions.length > 0) {
+                          setShowSuggestions(true);
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") {
+                          setShowSuggestions(false);
+                        } else if (e.key === "Enter" && customerSuggestions.length > 0) {
+                          e.preventDefault();
+                          selectExistingCustomer(customerSuggestions[0]);
+                        }
+                      }}
+                      className="pl-9 pr-8 h-10 text-xs font-medium bg-background"
                     />
+                    {isSearchingCustomer && activeSuggestionField === "name" && (
+                      <div className="absolute right-2.5 top-1/2 -translate-y-1/2">
+                        <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                      </div>
+                    )}
                   </div>
+
+                  {showSuggestions && activeSuggestionField === "name" && customerSuggestions.length > 0 && (
+                    <div className="absolute top-full left-0 right-0 z-50 mt-1 max-h-60 overflow-y-auto rounded-lg border border-border bg-popover text-popover-foreground shadow-lg">
+                      <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground bg-muted/40">
+                        Matching Customers ({customerSuggestions.length})
+                      </div>
+                      {customerSuggestions.map((c) => (
+                        <div
+                          key={c.id}
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            void selectExistingCustomer(c);
+                          }}
+                          className="flex items-center justify-between px-3 py-2.5 hover:bg-muted/70 cursor-pointer border-b border-border/40 last:border-b-0 transition-colors"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="h-7 w-7 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold text-xs shrink-0">
+                              {(c.name || "C").charAt(0).toUpperCase()}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-xs font-semibold text-foreground truncate">{c.name}</p>
+                              <p className="text-[11px] text-muted-foreground font-mono">
+                                {c.phone || "No phone"}
+                              </p>
+                            </div>
+                          </div>
+                          {c.city && (
+                            <span className="text-[10px] text-muted-foreground ml-2 shrink-0">{c.city}</span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 {/* 3. Invoice Date */}
