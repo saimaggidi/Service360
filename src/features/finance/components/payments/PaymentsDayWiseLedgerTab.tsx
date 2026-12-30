@@ -577,6 +577,11 @@ export function PaymentsDayWiseLedgerTab({
                                                 {getCoverageBadgeLabel(tx.coverageType)}
                                               </span>
                                             )}
+                                            {tx.complaintNumber && (
+                                              <span className="inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[10px] font-bold leading-none text-rose-700 whitespace-nowrap">
+                                                Complaint · {tx.complaintNumber}
+                                              </span>
+                                            )}
                                           </div>
                                         </td>
                                         <td className="px-3 py-2 text-right font-mono text-xs font-semibold text-foreground whitespace-nowrap">

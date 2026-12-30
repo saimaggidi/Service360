@@ -11,35 +11,46 @@ import type {
 } from "../invoice-template.types";
 
 function CoverageDeclarationBanner({ data }: { data: InvoiceTemplateData }) {
-  if (!data.coverageLabel) return null;
+  if (!data.coverageLabel && !data.complaintNumber) return null;
   const isAmc = data.coverageLabel === "AMC Covered";
   const waived = Number(data.coverageWaiverAmount ?? 0);
   return (
     <div
       className={cn(
         "flex flex-wrap items-center justify-between gap-2 rounded-t-md border border-b-0 px-4 py-2 text-[11px] print:rounded-none",
-        isAmc
-          ? "border-indigo-200 bg-indigo-50 text-indigo-900"
-          : "border-emerald-200 bg-emerald-50 text-emerald-900",
+        !data.coverageLabel
+          ? "border-rose-200 bg-rose-50 text-rose-900"
+          : isAmc
+            ? "border-indigo-200 bg-indigo-50 text-indigo-900"
+            : "border-emerald-200 bg-emerald-50 text-emerald-900",
       )}
     >
-      <div className="flex items-center gap-2 font-bold">
-        <span
-          className={cn(
-            "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide",
-            isAmc
-              ? "border-indigo-300 bg-indigo-100 text-indigo-800"
-              : "border-emerald-300 bg-emerald-100 text-emerald-800",
-          )}
-        >
-          <ShieldCheck className="h-3 w-3" />
-          {data.coverageLabel}
-        </span>
-        <span>
-          Zero-billing service covered under {isAmc ? "active AMC plan" : "product warranty"}
-        </span>
+      <div className="flex flex-wrap items-center gap-2 font-bold">
+        {data.coverageLabel && (
+          <>
+            <span
+              className={cn(
+                "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide",
+                isAmc
+                  ? "border-indigo-300 bg-indigo-100 text-indigo-800"
+                  : "border-emerald-300 bg-emerald-100 text-emerald-800",
+              )}
+            >
+              <ShieldCheck className="h-3 w-3" />
+              {data.coverageLabel}
+            </span>
+            <span>
+              Zero-billing service covered under {isAmc ? "active AMC plan" : "product warranty"}
+            </span>
+          </>
+        )}
+        {data.complaintNumber && (
+          <span className="inline-flex items-center gap-1 rounded-full border border-rose-300 bg-rose-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-rose-800">
+            Complaint · {data.complaintNumber}
+          </span>
+        )}
       </div>
-      {waived > 0 && (
+      {data.coverageLabel && waived > 0 && (
         <span className="font-mono font-bold">
           Covered Value: {formatInr(waived)}
         </span>

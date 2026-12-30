@@ -24,6 +24,7 @@ import { staffService } from "@/features/staff/services/staff.service";
 import { StaffPaymentSubmissionTab } from "./StaffPaymentSubmissionTab";
 import { StaffAttendanceLeaveTab } from "./StaffAttendanceLeaveTab";
 import { StaffProfilePerformanceTab } from "./StaffProfilePerformanceTab";
+import { StaffRemarksTab } from "./StaffRemarksTab";
 import { staffSparesService, type StaffTrunkItem } from "@/features/staff/services/staff-spares.service";
 import { expenseService } from "@/features/finance/services/expense.service";
 import { customerServiceRequestService } from "@/features/customers/services/customer-service-request.service";
@@ -997,6 +998,7 @@ export function StaffDetailPage() {
           <TabsTrigger value="payroll" className="cursor-pointer shrink-0">Payroll & Allowances</TabsTrigger>
           {isField && <TabsTrigger value="collections" className="cursor-pointer shrink-0">Payment Submission</TabsTrigger>}
           {isField && <TabsTrigger value="spareparts" className="cursor-pointer shrink-0">Spare Parts Handling</TabsTrigger>}
+          <TabsTrigger value="remarks" className="cursor-pointer shrink-0">Remarks</TabsTrigger>
         </TabsList>
 
         {/* ---------------- overview ---------------- */}
@@ -1673,6 +1675,10 @@ export function StaffDetailPage() {
             </Card>
           </TabsContent>
         )}
+
+        <TabsContent value="remarks">
+          <StaffRemarksTab staffId={member.id} />
+        </TabsContent>
       </Tabs>
 
       {/* service detail sheet */}

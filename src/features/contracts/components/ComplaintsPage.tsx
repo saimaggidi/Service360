@@ -737,11 +737,11 @@ export function ComplaintsPage() {
                     )}
                   </div>
                 </div>
-                <div className="shrink-0 self-start">
+                <div className="shrink-0 self-center">
                   <StatusBadge tone={sTone(c.status)}>{c.status}</StatusBadge>
                 </div>
               </div>
-              <div className="flex items-center justify-end gap-2 w-full md:w-auto pt-2 border-t border-border/50 md:pt-0 md:border-t-0 shrink-0">
+              <div className="flex items-center justify-end gap-2 w-full md:w-auto pt-2 border-t border-border/50 md:pt-0 md:border-t-0 shrink-0 self-center">
                 <Button size="sm" onClick={() => handleOpenDetails(c)} className="cursor-pointer h-8 text-xs font-bold bg-primary text-white flex-1 sm:flex-initial">Open</Button>
               </div>
             </CardContent>
@@ -1212,7 +1212,9 @@ export function ComplaintsPage() {
                   </div>
 
                   <div className="flex gap-2 pt-3 border-t mt-4 justify-end">
-                    {hasPermission("complaints:edit") && (
+                    {hasPermission("complaints:edit") &&
+                      detailComplaint.status !== "Resolved" &&
+                      detailComplaint.status !== "Cancelled" && (
                       <Button
                         variant="outline"
                         size="sm"

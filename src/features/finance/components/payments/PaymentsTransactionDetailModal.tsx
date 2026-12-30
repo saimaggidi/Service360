@@ -238,6 +238,11 @@ export function PaymentsTransactionDetailModal({
                       : ""}
                   </div>
                 )}
+                {transaction.complaintNumber && (
+                  <div className="mt-1 text-[10px] font-semibold text-rose-700 dark:text-rose-400">
+                    Complaint · {transaction.complaintNumber}
+                  </div>
+                )}
               </div>
               <div>
                 <div className="text-[10px] uppercase tracking-wide text-muted-foreground font-semibold">

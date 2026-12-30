@@ -391,6 +391,8 @@ export interface OrgUnifiedTransaction {
   serviceRequestId?: string | null;
   serviceScheduledDate?: string | null;
   serviceCompletedDate?: string | null;
+  complaintId?: string | null;
+  complaintNumber?: string | null;
   coverageType?: "AMC" | "Warranty" | null;
   coverageWaiverAmount?: number | null;
   isFullCoverage?: boolean;

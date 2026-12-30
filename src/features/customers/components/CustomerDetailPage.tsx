@@ -7068,178 +7068,54 @@ export function CustomerDetailPage() {
           {!isB2B && (
             <TabsContent value="complaints" className="mt-4">
               <div className="space-y-6">
-                {/* Top Section: Complaint Registration & Assignment (Same Card/Section) */}
-                <div className="grid gap-6 md:grid-cols-3">
-                  <Card className="md:col-span-2 border-border/70 shadow-sm">
-                    <CardHeader className="pb-3 border-b bg-muted/20">
-                      <CardTitle className="text-base font-bold flex items-center gap-2">
-                        <MessageSquareWarning className="h-5 w-5 text-destructive" />
-                        Register & Assign New Complaint
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent className="p-5">
-                      <div className="space-y-4">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                          {/* 1. Subject / Issue */}
-                          <div className="space-y-1.5 sm:col-span-2">
-                            <label className="text-xs font-semibold text-foreground/70">
-                              Subject / Issue <span className="text-destructive">*</span>
-                            </label>
-                            <Input
-                              placeholder="Enter complaint subject or issue (e.g. RO water leakage, compressor noise, bad taste)..."
-                              value={complaintSubject}
-                              onChange={(e) => setComplaintSubject(e.target.value)}
-                              className="h-9 text-xs"
-                            />
-                          </div>
+                {/* Top Section: Header + 4 KPI Stat Cards (Read-Only Summary) */}
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-card px-4 py-3 shadow-2xs">
+                  <div>
+                    <h3 className="text-sm font-bold text-foreground flex items-center gap-1.5">
+                      <MessageSquareWarning className="h-4 w-4 text-destructive" />
+                      Customer Complaints
+                    </h3>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      Overview of all raised, active, resolved, and cancelled complaints.
+                    </p>
+                  </div>
+                  <Button asChild size="sm" className="cursor-pointer gap-1.5 text-xs font-bold">
+                    <Link to="/complaints">
+                      <Plus className="h-3.5 w-3.5" />
+                      Raise Complaint
+                    </Link>
+                  </Button>
+                </div>
 
-                          {/* 2. Priority Level */}
-                          <div className="space-y-1.5">
-                            <label className="text-xs font-semibold text-foreground/70">
-                              Priority Level <span className="text-destructive">*</span>
-                            </label>
-                            <Select
-                              value={complaintPriority}
-                              onValueChange={(val: "Low" | "Medium" | "High" | "Critical") =>
-                                setComplaintPriority(val)
-                              }
-                            >
-                              <SelectTrigger className="h-9 text-xs">
-                                <SelectValue placeholder="Select Priority" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="Low">Low</SelectItem>
-                                <SelectItem value="Medium">Medium</SelectItem>
-                                <SelectItem value="High">High</SelectItem>
-                                <SelectItem value="Critical">Critical</SelectItem>
-                              </SelectContent>
-                            </Select>
-                          </div>
-
-                          {/* 3. Assign To Agent */}
-                          <div className="space-y-1.5">
-                            <label className="text-xs font-semibold text-foreground/70">
-                              Assign To Agent
-                            </label>
-                            <Select value={assignTech || undefined} onValueChange={setAssignTech}>
-                              <SelectTrigger className="h-9 text-xs bg-background">
-                                <SelectValue placeholder="Select Agent" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="Unassigned">Unassigned (Queue)</SelectItem>
-                                {complaintStaffList.length > 0 ? (
-                                  complaintStaffList.map((s) => (
-                                    <SelectItem key={s.id} value={s.name}>
-                                      {s.name} {s.code ? `(${s.code})` : ""}
-                                    </SelectItem>
-                                  ))
-                                ) : (
-                                  <SelectItem value="" disabled>No active staff members found</SelectItem>
-                                )}
-                              </SelectContent>
-                            </Select>
-                          </div>
-
-                          {/* 4. Scheduled Date */}
-                          <div className="space-y-1.5">
-                            <label className="text-xs font-semibold text-foreground/70">
-                              Scheduled Date
-                            </label>
-                            <Input
-                              type="date"
-                              min={new Date().toISOString().split("T")[0]}
-                              value={assignDate}
-                              onChange={(e) => setAssignDate(e.target.value)}
-                              className="h-9 text-xs"
-                            />
-                          </div>
-
-                          {/* 5. Time Slot */}
-                          <div className="space-y-1.5">
-                            <label className="text-xs font-semibold text-foreground/70">
-                              Time Slot
-                            </label>
-                            <Select value={assignTimeSlot || undefined} onValueChange={setAssignTimeSlot}>
-                              <SelectTrigger className="h-9 text-xs">
-                                <SelectValue placeholder="Select Time Slot" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="Morning (09:00 - 12:00)">Morning (09:00 - 12:00)</SelectItem>
-                                <SelectItem value="Afternoon (12:00 - 15:00)">Afternoon (12:00 - 15:00)</SelectItem>
-                                <SelectItem value="Evening (15:00 - 18:00)">Evening (15:00 - 18:00)</SelectItem>
-                              </SelectContent>
-                            </Select>
-                          </div>
-
-                          {/* 6. Remark / Justification */}
-                          <div className="space-y-1.5 sm:col-span-2">
-                            <label className="text-xs font-semibold text-foreground/70">
-                              Remark / Justification <span className="text-destructive">*</span>
-                            </label>
-                            <Textarea
-                              placeholder="Enter detailed description, symptoms observed, or customer justification remarks..."
-                              value={complaintRemark}
-                              onChange={(e) => setComplaintRemark(e.target.value)}
-                              rows={3}
-                              className="text-xs resize-none"
-                            />
-                          </div>
-                        </div>
-
-                        <div className="flex justify-end pt-3 border-t">
-                          <Button
-                            size="sm"
-                            disabled={isCreatingComplaint}
-                            className="bg-primary hover:bg-primary/90 text-white font-bold text-xs gap-1.5 cursor-pointer shadow-sm disabled:opacity-60"
-                            onClick={handleCreateComplaint}
-                          >
-                            {isCreatingComplaint ? (
-                              <>
-                                <Loader2 className="h-4 w-4 animate-spin" />
-                                <span>Submitting...</span>
-                              </>
-                            ) : (
-                              <>
-                                <Check className="h-4 w-4" />
-                                <span>Submit & Assign Complaint</span>
-                              </>
-                            )}
-                          </Button>
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-
-                  {/* Left Side: Summary Card */}
-                  <Card className="border-border/70 shadow-sm md:col-span-1">
-                    <CardHeader className="pb-2 border-b bg-muted/20">
-                      <CardTitle className="text-sm font-bold text-foreground">Complaints Summary</CardTitle>
-                    </CardHeader>
-                    <CardContent className="p-4 space-y-3.5 text-xs">
-                      <div className="flex justify-between items-center border-b pb-2">
-                        <span className="text-muted-foreground font-medium">Total Complaints:</span>
-                        <span className="font-bold text-foreground">{complaintList.length}</span>
-                      </div>
-                      <div className="flex justify-between items-center border-b pb-2">
-                        <span className="text-muted-foreground font-medium">Open / Assigned:</span>
-                        <span className="font-bold text-amber-600">
-                          {complaintList.filter(c => c.status === "Open" || c.status === "Assigned").length}
-                        </span>
-                      </div>
-                      <div className="flex justify-between items-center border-b pb-2">
-                        <span className="text-muted-foreground font-medium">In Progress:</span>
-                        <span className="font-bold text-blue-600">
-                          {complaintList.filter(c => c.status === "In Progress").length}
-                        </span>
-                      </div>
-                      <div className="flex justify-between items-center">
-                        <span className="text-muted-foreground font-medium">Resolved:</span>
-                        <span className="font-bold text-emerald-600">
-                          {complaintList.filter(c => c.status === "Resolved").length}
-                        </span>
-                      </div>
-                    </CardContent>
-                  </Card>
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                  <StatCard
+                    label="Total Complaints"
+                    value={String(complaintList.length)}
+                    icon={MessageSquareWarning}
+                    tone="primary"
+                  />
+                  <StatCard
+                    label="Active"
+                    value={String(
+                      complaintList.filter(
+                        (c) => c.status === "Open" || c.status === "Assigned" || c.status === "In Progress",
+                      ).length,
+                    )}
+                    icon={Clock}
+                    tone="warning"
+                  />
+                  <StatCard
+                    label="Resolved"
+                    value={String(complaintList.filter((c) => c.status === "Resolved").length)}
+                    icon={CheckCircle2}
+                    tone="success"
+                  />
+                  <StatCard
+                    label="Cancelled"
+                    value={String(complaintList.filter((c) => c.status === "Cancelled").length)}
+                    icon={X}
+                    tone="muted"
+                  />
                 </div>
 
                 {/* Middle Section: Registered Complaints Table List */}
@@ -7360,20 +7236,6 @@ export function CustomerDetailPage() {
                                             </>
                                           )}
                                         </Button>
-                                        {hasPermission("complaints:edit") && (
-                                          <Button
-                                            size="sm"
-                                            variant="ghost"
-                                            className="h-7 w-7 p-0 cursor-pointer text-muted-foreground hover:text-primary hover:bg-primary/10"
-                                            title="Edit Complaint Details"
-                                            onClick={(e) => {
-                                              e.stopPropagation();
-                                              openEditComplaintModal(cmp);
-                                            }}
-                                          >
-                                            <Pencil className="h-3.5 w-3.5" />
-                                          </Button>
-                                        )}
                                       </div>
                                     </td>
                                   </tr>
@@ -7418,19 +7280,6 @@ export function CustomerDetailPage() {
                                                   </span>
                                                 )}
                                               </div>
-                                              {hasPermission("complaints:edit") && (
-                                                <div className="flex items-center gap-2">
-                                                  <Button
-                                                    size="sm"
-                                                    variant="outline"
-                                                    className="h-7 px-3 text-xs font-semibold gap-1.5 rounded-full border-emerald-500 text-slate-800 bg-white hover:bg-emerald-50 hover:border-emerald-600 shadow-2xs transition-colors cursor-pointer"
-                                                    onClick={() => openEditComplaintModal(cmp)}
-                                                  >
-                                                    <Pencil className="h-3.5 w-3.5 text-slate-700" />
-                                                    <span>Edit</span>
-                                                  </Button>
-                                                </div>
-                                              )}
                                             </div>
                                           </CardHeader>
                                           <CardContent className="p-5 space-y-4">
@@ -7457,8 +7306,10 @@ export function CustomerDetailPage() {
                                               const isDateMissing = !cmp.assignedDate || cmp.assignedDate.trim() === "";
                                               const isTimeSlotMissing = !cmp.timeSlot || cmp.timeSlot.trim() === "";
                                               const hasMissing = isAgentMissing || isDateMissing || isTimeSlotMissing;
+                                              const isClosedComplaint =
+                                                cmp.status === "Resolved" || cmp.status === "Cancelled";
 
-                                              if (hasMissing) {
+                                              if (hasMissing && !isClosedComplaint) {
                                                 const currentAlloc = inlineAllocations[cmp.id] || {
                                                   agent: cmp.assignedTech && cmp.assignedTech !== "Unassigned" ? cmp.assignedTech : "",
                                                   date: cmp.assignedDate || "",

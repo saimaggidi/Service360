@@ -1,4 +1,12 @@
 import { apiClient, unwrapApiData } from "@/services/api/api-client";
+import { isValidComplaintDto, mapDtoToItem } from "@/features/contracts/services/complaint.service";
+import type {
+  ComplaintDto,
+  ListComplaintsPagination,
+  ListRemarksResponse,
+  RemarkPeriod,
+  RemarksSummary,
+} from "@/types/complaint.types";
 
 export interface StaffNotificationItem {
   id: string;
@@ -246,6 +254,46 @@ export const staffPortalService = {
 
   async markAllNotificationsRead() {
     await apiClient.post("/api/staff-portal/notifications/read-all", {});
+  },
+
+  async getRemarks(period: RemarkPeriod = "all"): Promise<ListRemarksResponse> {
+    const query = new URLSearchParams({ period });
+    type RawRemarksResponse = {
+      success?: boolean;
+      data?: ComplaintDto[] | null;
+      summary?: Partial<RemarksSummary>;
+      remarkRecycleDays?: number;
+      pagination?: ListComplaintsPagination;
+    };
+    const res = await apiClient.get<RawRemarksResponse>(
+      `/api/staff-portal/remarks?${query.toString()}`,
+    );
+    const rawItems: unknown[] = Array.isArray(res?.data) ? res.data : [];
+    const s = res?.summary;
+    const recycleDaysRaw = Number(res?.remarkRecycleDays);
+    return {
+      items: rawItems.filter(isValidComplaintDto).map(mapDtoToItem),
+      summary: {
+        total: Number(s?.total ?? 0),
+        openCount: Number(s?.openCount ?? 0),
+        workFaults: Number(s?.workFaults ?? 0),
+        generalInquiry: Number(s?.generalInquiry ?? 0),
+        generalProblem: Number(s?.generalProblem ?? 0),
+        dayCount: Number(s?.dayCount ?? 0),
+        weekCount: Number(s?.weekCount ?? 0),
+        monthCount: Number(s?.monthCount ?? 0),
+      },
+      remarkRecycleDays:
+        Number.isInteger(recycleDaysRaw) && recycleDaysRaw >= 1 && recycleDaysRaw <= 365
+          ? recycleDaysRaw
+          : 10,
+      pagination: res?.pagination ?? {
+        page: 1,
+        limit: 100,
+        totalCount: rawItems.length,
+        totalPages: 1,
+      },
+    };
   },
 
   // --- Field Agent Operations ---
