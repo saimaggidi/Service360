@@ -21,6 +21,8 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { authService } from "../services/auth.service";
+import { RegisterOtpStep } from "./RegisterOtpStep";
+import { ApiError } from "@/services/api/api-error";
 import { APP_CONFIG } from "@/app/config/app.config";
 import { isValidTenDigitPhone, sanitizePhoneInput } from "@/lib/phone";
 
@@ -49,6 +51,12 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
   const [showRegPassword, setShowRegPassword] = useState(false);
   const [isRegSubmitting, setIsRegSubmitting] = useState(false);
   const [regError, setRegError] = useState<string | null>(null);
+  const [isOtpStep, setIsOtpStep] = useState(false);
+  const [sentOtp, setSentOtp] = useState<{
+    email: string;
+    expiresAt: number;
+    resendAt: number;
+  } | null>(null);
 
   useEffect(() => {
     // Check if query parameter specifies register
@@ -107,7 +115,7 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
     }
   };
 
-  // Handle Organization & User Registration
+  // Registration step 1: check the details, then email a verification code
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setRegError(null);
@@ -144,33 +152,70 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
       return;
     }
 
+    // Coming back with the same email: the code already sent is still good, so don't spend another.
+    const email = regEmail.trim().toLowerCase();
+    if (sentOtp?.email === email && sentOtp.expiresAt > Date.now()) {
+      setIsOtpStep(true);
+      return;
+    }
+
     setIsRegSubmitting(true);
-
     try {
-      const res = await authService.register({
-        firstName: regFirstName.trim(),
-        lastName: regLastName.trim(),
-        organizationName: regOrgName.trim(),
-        email: regEmail.trim(),
-        mobileNumber: regPhone.trim() || undefined,
-        password: regPassword,
-      });
-
-      const fullName = res.user.fullName?.trim() || `${res.user.firstName || ""} ${res.user.lastName || ""}`.trim() || `${regFirstName.trim()} ${regLastName.trim()}`.trim();
-      toast.success(`Welcome, ${fullName}! Organization "${regOrgName}" registered successfully.`);
-
-      // Navigate to main workspace
-      router.navigate({ to: getFirstAuthorizedRoute(hasPermission) as never });
+      await sendRegistrationOtp();
+      setIsOtpStep(true);
     } catch (err) {
       const errorMsg =
         err instanceof Error && err.message
           ? err.message
-          : "Registration failed. Please check your inputs or try a different email.";
+          : "Could not send the verification code. Please try again.";
       setRegError(errorMsg);
       toast.error(errorMsg);
     } finally {
       setIsRegSubmitting(false);
     }
+  };
+
+  const sendRegistrationOtp = async () => {
+    const email = regEmail.trim().toLowerCase();
+    try {
+      const result = await authService.requestRegistrationOtp({
+        email,
+        fullName: `${regFirstName.trim()} ${regLastName.trim()}`,
+        mobileNumber: regPhone.trim() || undefined,
+      });
+      setSentOtp({
+        email,
+        expiresAt: Date.now() + result.expiresInSeconds * 1000,
+        resendAt: Date.now() + result.resendAfterSeconds * 1000,
+      });
+    } catch (err) {
+      // Show the server's wait on the resend button when a limit was hit.
+      const retryAfter = ApiError.isApiError(err) ? err.details?.retryAfterSeconds : undefined;
+      if (typeof retryAfter === "number") {
+        setSentOtp((prev) =>
+          prev?.email === email ? { ...prev, resendAt: Date.now() + retryAfter * 1000 } : prev,
+        );
+      }
+      throw err;
+    }
+  };
+
+  // Final step: the API checks the code and creates the organization. Errors show in the code step.
+  const handleVerifyOtp = async (otp: string) => {
+    const res = await authService.register({
+      firstName: regFirstName.trim(),
+      lastName: regLastName.trim(),
+      organizationName: regOrgName.trim(),
+      email: regEmail.trim(),
+      mobileNumber: regPhone.trim() || undefined,
+      password: regPassword,
+      otp,
+    });
+
+    const fullName =
+      res.user.fullName?.trim() || `${regFirstName.trim()} ${regLastName.trim()}`.trim();
+    toast.success(`Welcome, ${fullName}! Organization "${regOrgName}" registered successfully.`);
+    router.navigate({ to: getFirstAuthorizedRoute(hasPermission) as never });
   };
 
   return (
@@ -345,7 +390,15 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
             </div>
 
             {/* REGISTER TAB CONTENT */}
-            {activeTab === "register" ? (
+            {activeTab === "register" && isOtpStep && sentOtp ? (
+              <RegisterOtpStep
+                email={sentOtp.email}
+                resendAt={sentOtp.resendAt}
+                onVerify={handleVerifyOtp}
+                onResend={sendRegistrationOtp}
+                onBack={() => setIsOtpStep(false)}
+              />
+            ) : activeTab === "register" ? (
               <div className="p-5 sm:p-8 space-y-5">
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -504,11 +557,11 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
                     {isRegSubmitting ? (
                       <div className="flex items-center gap-2">
                         <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                        <span>Creating Organization...</span>
+                        <span>Sending code...</span>
                       </div>
                     ) : (
                       <>
-                        <span>Register &amp; Launch ERP</span>
+                        <span>Continue</span>
                         <ArrowRight className="h-4 w-4" />
                       </>
                     )}
