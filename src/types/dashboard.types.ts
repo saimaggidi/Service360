@@ -68,6 +68,26 @@ export interface DashboardTodayCallItem {
   status: string;
 }
 
+export interface DashboardTopReferralItem {
+  referralId: string;
+  code: string;
+  name: string;
+  referralCategory: string;
+  leadsCount: number;
+  quotesCount: number;
+  businessGenerated: number;
+}
+
+export interface DashboardPulseMetrics {
+  openComplaintsCount: number;
+  pendingRemarksCount: number;
+  openQuotationsCount: number;
+  openQuotationsValue: number;
+  overdueFollowUpsCount: number;
+  staffCashInHandAmount: number;
+  topReferrals: DashboardTopReferralItem[];
+}
+
 export interface ExecutiveDashboardDto {
   period: DashboardPeriod;
   periodLabel: string;
@@ -104,4 +124,5 @@ export interface ExecutiveDashboardDto {
     lowStockCount: number;
     pendingFollowUpsToday: number;
   };
+  pulse?: DashboardPulseMetrics;
 }
