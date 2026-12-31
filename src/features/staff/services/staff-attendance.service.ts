@@ -98,9 +98,61 @@ export interface ShiftActionPayload {
   action: "login" | "break_request" | "break_start" | "break_end" | "logout";
   workDate?: string;
   location?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  accuracyMeters?: number | null;
+  overrideReason?: string | null;
   breakType?: BreakType;
   plannedMinutes?: number;
   breakId?: string | null;
+}
+
+export interface GlobalAttendanceLogItem {
+  id: string;
+  staffId: string;
+  staffCode: string;
+  staffName: string;
+  staffType: string;
+  geofenceMode: "everywhere" | "restricted";
+  workDate: string;
+  status: string;
+  loginTime: string | null;
+  logoutTime: string | null;
+  location: string | null;
+  grossMinutes: number;
+  totalBreakMinutes: number;
+  netMinutes: number;
+  loginLatitude: number | null;
+  loginLongitude: number | null;
+  loginAccuracyMeters: number | null;
+  loginGeofenceId: string | null;
+  loginGeofenceName: string | null;
+  loginDistanceMeters: number | null;
+  loginSource: string;
+  loginOverrideReason: string | null;
+  logoutLatitude: number | null;
+  logoutLongitude: number | null;
+  logoutAccuracyMeters: number | null;
+  logoutGeofenceId: string | null;
+  logoutGeofenceName: string | null;
+  logoutDistanceMeters: number | null;
+  logoutSource: string | null;
+  logoutOverrideReason: string | null;
+  isMissedPunchOut: boolean;
+}
+
+export interface GlobalAttendanceLogsResponse {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+  summary: {
+    totalLogs: number;
+    activeOnShift: number;
+    missedPunchOuts: number;
+    adminOverrides: number;
+  };
+  data: GlobalAttendanceLogItem[];
 }
 
 export interface WeekOffMutationPayload {
@@ -140,6 +192,36 @@ class StaffAttendanceService {
       success: boolean;
       data: StaffMonthlyAttendanceResponse;
     }>(`/api/staff/${staffId}/attendance?year=${year}&month=${month1}`);
+    return unwrapApiData(res);
+  }
+
+  async getGlobalAttendanceLogs(params: {
+    page?: number;
+    limit?: number;
+    fromDate?: string;
+    toDate?: string;
+    staffId?: string;
+    staffType?: string;
+    geofenceId?: string;
+    source?: "all" | "staff_portal" | "admin_override";
+    missedPunchOutOnly?: boolean;
+    search?: string;
+  }): Promise<GlobalAttendanceLogsResponse> {
+    const qs = new URLSearchParams();
+    if (params.page) qs.set("page", String(params.page));
+    if (params.limit) qs.set("limit", String(params.limit));
+    if (params.fromDate) qs.set("fromDate", params.fromDate);
+    if (params.toDate) qs.set("toDate", params.toDate);
+    if (params.staffId) qs.set("staffId", params.staffId);
+    if (params.staffType && params.staffType !== "all") qs.set("staffType", params.staffType);
+    if (params.geofenceId && params.geofenceId !== "all") qs.set("geofenceId", params.geofenceId);
+    if (params.source && params.source !== "all") qs.set("source", params.source);
+    if (params.missedPunchOutOnly) qs.set("missedPunchOutOnly", "true");
+    if (params.search?.trim()) qs.set("search", params.search.trim());
+    const res = await apiClient.get<{
+      success: boolean;
+      data: GlobalAttendanceLogsResponse;
+    }>(`/api/staff/attendance/logs?${qs.toString()}`);
     return unwrapApiData(res);
   }
 

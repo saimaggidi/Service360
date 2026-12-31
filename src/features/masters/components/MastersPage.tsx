@@ -18,6 +18,7 @@ import { sanitizePhoneInput } from "@/lib/phone";
 import { toast } from "sonner";
 import { useMasters, useAllMasterCounts } from "../hooks/useMasters";
 import { useMasterOptions } from "../hooks/useMasterOptions";
+import { GeofencingMasterView } from "./GeofencingMasterView";
 import { mastersService, type MasterRow } from "../services/masters.service";
 import type { MasterAuditRecord } from "@/types/masters.types";
 import { getActiveUser, isAdministrator } from "@/lib/permissions";
@@ -58,7 +59,7 @@ import {
 /* ---------------- Types & data ---------------- */
 
 type MasterKind =
-  | "generic" | "productCategory"
+  | "generic" | "productCategory" | "geofence"
   | "tax" | "discount" | "paymentMode" | "amcPlan" | "template" | "warranty" | "designation" | "customerCategory" | "customerType" | "customerTag" | "leadSource" | "leadStatus" | "brand" | "uom" | "employeeRole" | "skill" | "warrantyType" | "stockAdjustmentReason" | "expenseCategory" | "expenseForPerson" | "color" | "barcode";
 
 type MasterDef = {
@@ -103,6 +104,9 @@ const groups: MasterGroup[] = [
           ["West Zone", "MH + GJ + GA", "#F59E0B", false, { mainAreas: ["MH", "GJ", "GA"] }],
           ["East Zone", "WB + OD + Northeast", "#EC4899", false, { mainAreas: ["WB", "OD", "Northeast"] }],
         ])
+      },
+      {
+        key: "geofence", name: "Geofencing Locations", description: "GPS radius zones for staff punch-in and punch-out attendance", icon: MapPin, kind: "geofence", rows: []
       },
       {
         key: "role", name: "Employee Role Master", description: "Functional roles used for RBAC", icon: UserCog, kind: "employeeRole", rows: []
@@ -533,12 +537,12 @@ export function MastersPage() {
             <RefreshCw className={cn("h-3.5 w-3.5", (loading || countsLoading) && "animate-spin")} />
             <span className="hidden sm:inline">Refresh</span>
           </Button>
-          {active.kind !== "tax" && (
+          {active.kind !== "tax" && active.kind !== "geofence" && (
             <Button variant="outline" size="sm" onClick={() => setHistoryOpen(true)} className="h-8 gap-1.5">
               <History className="h-3.5 w-3.5" />Audit
             </Button>
           )}
-          {active.kind !== "tax" && active.kind !== "barcode" && (
+          {active.kind !== "tax" && active.kind !== "barcode" && active.kind !== "geofence" && (
             <Button size="sm" onClick={() => setMode({ kind: "add" })} className="h-8 gap-1.5">
               <Plus className="h-3.5 w-3.5" />Add {shortName(active)}
             </Button>
@@ -660,6 +664,7 @@ export function MastersPage() {
           </Card>
 
           {/* Toolbar */}
+          {active.kind !== "geofence" && (
           <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card p-2 shadow-[var(--shadow-elegant)]">
               <div className="relative min-w-[220px] flex-1">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -684,9 +689,12 @@ export function MastersPage() {
                 </Button>
               )}
           </div>
+          )}
 
           {/* Body */}
-          {activeKey === "inv-tpl" ? (
+          {active.kind === "geofence" ? (
+            <GeofencingMasterView />
+          ) : activeKey === "inv-tpl" ? (
             <InvoiceTemplatesVisualPanel />
           ) : view === "list" ? (
             <MasterTable

@@ -38,7 +38,10 @@ import {
   Lock,
   CheckCircle2,
   Send,
+  Globe,
 } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { geofencesService, formatDistanceLabel, type GeofenceLocationDto } from "@/features/masters/services/geofences.service";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { isValidTenDigitPhone, sanitizePhoneInput } from "@/lib/phone";
@@ -130,6 +133,33 @@ export function AddStaffPage({ mode = "create", staffId: propStaffId }: AddStaff
     email: string;
   } | null>(null);
   const [sendingActivation, setSendingActivation] = useState(false);
+
+  // Attendance Geofencing Policy (Mandatory)
+  const [geofenceMode, setGeofenceMode] = useState<"everywhere" | "restricted">("everywhere");
+  const [geofenceLocationIds, setGeofenceLocationIds] = useState<string[]>([]);
+  const [geofenceOptions, setGeofenceOptions] = useState<GeofenceLocationDto[]>([]);
+  const [loadingGeofences, setLoadingGeofences] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    setLoadingGeofences(true);
+    geofencesService
+      .listOptions()
+      .then((rows) => {
+        if (!active) return;
+        setGeofenceOptions(Array.isArray(rows) ? rows : []);
+      })
+      .catch(() => {
+        if (!active) return;
+        setGeofenceOptions([]);
+      })
+      .finally(() => {
+        if (active) setLoadingGeofences(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Compensation
   const [baseSalary, setBaseSalary] = useState<string>("");
@@ -267,6 +297,10 @@ export function AddStaffPage({ mode = "create", staffId: propStaffId }: AddStaff
           if (data.dailyWorkingHours != null) setWorkingHours(String(data.dailyWorkingHours));
           if (data.monthlyWeekOffs != null) setWeekOffs(String(data.monthlyWeekOffs));
           setIsActive(data.isActive !== false);
+          setGeofenceMode(data.geofenceMode === "restricted" ? "restricted" : "everywhere");
+          if (Array.isArray(data.geofenceLocations)) {
+            setGeofenceLocationIds(data.geofenceLocations.map((l) => l.id));
+          }
         }
 
         if (isMediaUuid(targetId)) {
@@ -474,6 +508,11 @@ export function AddStaffPage({ mode = "create", staffId: propStaffId }: AddStaff
         return;
       }
 
+      if (geofenceMode === "restricted" && geofenceLocationIds.length === 0) {
+        toast.error("Please select at least one geofence location for restricted attendance.");
+        return;
+      }
+
       setIsSubmitting(true);
 
       const jDate = toSafeDate(joinDate) || new Date();
@@ -498,6 +537,8 @@ export function AddStaffPage({ mode = "create", staffId: propStaffId }: AddStaff
           monthlyWeekOffs: weekOffs.trim() ? Number(weekOffs) : undefined,
           notes: notes.trim() || null,
           isActive: isActive,
+          geofenceMode,
+          geofenceLocationIds: geofenceMode === "restricted" ? geofenceLocationIds : [],
         };
 
         try {
@@ -595,6 +636,8 @@ export function AddStaffPage({ mode = "create", staffId: propStaffId }: AddStaff
         skills: skills,
         notes: notes.trim() || null,
         isActive: isActive,
+        geofenceMode,
+        geofenceLocationIds: geofenceMode === "restricted" ? geofenceLocationIds : [],
       };
 
       try {
@@ -699,6 +742,8 @@ export function AddStaffPage({ mode = "create", staffId: propStaffId }: AddStaff
       skills,
       docs,
       isActive,
+      geofenceMode,
+      geofenceLocationIds,
       router,
     ]
   );
@@ -1330,6 +1375,121 @@ export function AddStaffPage({ mode = "create", staffId: propStaffId }: AddStaff
                       </div>
                     ))}
                   </div>
+                </div>
+              )}
+            </div>
+          </SectionCard>
+
+          {/* Attendance Geofencing Policy (Mandatory) */}
+          <SectionCard
+            icon={MapPin}
+            title="Attendance Geofencing Policy *"
+            accentClass="bg-sky-50/70 text-sky-900"
+          >
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setGeofenceMode("everywhere")}
+                  className={cn(
+                    "text-left rounded-xl border p-3.5 transition-all cursor-pointer",
+                    geofenceMode === "everywhere"
+                      ? "border-emerald-500 bg-emerald-50/60 ring-1 ring-emerald-500/40"
+                      : "border-border hover:bg-muted/40",
+                  )}
+                >
+                  <div className="flex items-center gap-2 font-semibold text-sm text-foreground">
+                    <Globe className="h-4 w-4 text-emerald-600" />
+                    Everywhere (Unrestricted)
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Staff can punch in/out from any location. GPS coordinates are still captured on
+                    every punch for map tracking.
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGeofenceMode("restricted")}
+                  className={cn(
+                    "text-left rounded-xl border p-3.5 transition-all cursor-pointer",
+                    geofenceMode === "restricted"
+                      ? "border-primary bg-primary/5 ring-1 ring-primary/40"
+                      : "border-border hover:bg-muted/40",
+                  )}
+                >
+                  <div className="flex items-center gap-2 font-semibold text-sm text-foreground">
+                    <MapPin className="h-4 w-4 text-primary" />
+                    Selected Location(s) Only
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Punch-in and punch-out are allowed only inside the assigned radius. Office
+                    admins can still override for emergencies.
+                  </p>
+                </button>
+              </div>
+
+              {geofenceMode === "restricted" && (
+                <div className="rounded-xl border bg-muted/20 p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label className="text-xs font-semibold">
+                      Select Allowed Geofence Location(s) <span className="text-destructive">*</span>
+                    </Label>
+                    <Link
+                      to="/masters"
+                      className="text-[11px] font-medium text-primary hover:underline"
+                    >
+                      Manage Locations
+                    </Link>
+                  </div>
+                  {loadingGeofences ? (
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground py-2">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      Loading geofence locations...
+                    </div>
+                  ) : geofenceOptions.filter((o) => !o.isEverywhere).length === 0 ? (
+                    <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                      No custom geofence locations found. Add one in Masters → Geofencing Locations
+                      first, or choose Everywhere.
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {geofenceOptions
+                        .filter((o) => !o.isEverywhere)
+                        .map((loc) => {
+                          const checked = geofenceLocationIds.includes(loc.id);
+                          return (
+                            <label
+                              key={loc.id}
+                              className={cn(
+                                "flex items-start gap-2.5 rounded-lg border p-2.5 cursor-pointer transition-colors",
+                                checked ? "border-primary bg-primary/5" : "border-border bg-background",
+                              )}
+                            >
+                              <Checkbox
+                                checked={checked}
+                                onCheckedChange={(val) => {
+                                  setGeofenceLocationIds((prev) =>
+                                    val
+                                      ? [...new Set([...prev, loc.id])]
+                                      : prev.filter((id) => id !== loc.id),
+                                  );
+                                }}
+                                className="mt-0.5"
+                              />
+                              <div className="min-w-0 text-xs">
+                                <div className="font-semibold text-foreground truncate">
+                                  {loc.name}
+                                </div>
+                                <div className="text-[11px] text-muted-foreground">
+                                  Radius: {formatDistanceLabel(loc.radiusMeters)}
+                                  {loc.address ? ` · ${loc.address}` : ""}
+                                </div>
+                              </div>
+                            </label>
+                          );
+                        })}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
