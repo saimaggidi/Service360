@@ -8,11 +8,17 @@ import {
   Loader2,
   LogIn,
   LogOut,
+  MapPin,
   Package,
+  RefreshCw,
   Target,
   Wallet,
   Wrench,
 } from "lucide-react";
+import {
+  formatDistanceLabel,
+  haversineDistanceMeters,
+} from "@/features/masters/services/geofences.service";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { formatDisplayDateTime } from "@/lib/date-utils";
@@ -30,12 +36,67 @@ export function StaffPortalHomePage() {
   const [data, setData] = useState<StaffPortalDashboardDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [acting, setActing] = useState(false);
+  const [geoPolicy, setGeoPolicy] = useState<{
+    geofenceMode: "everywhere" | "restricted";
+    locations: Array<{
+      id: string;
+      name: string;
+      latitude: number | null;
+      longitude: number | null;
+      radiusMeters: number;
+    }>;
+  } | null>(null);
+  const [coords, setCoords] = useState<{
+    latitude: number;
+    longitude: number;
+    accuracy: number;
+  } | null>(null);
+  const [gpsError, setGpsError] = useState<string | null>(null);
+  const [locating, setLocating] = useState(false);
+
+  const captureGps = useCallback((): Promise<{
+    latitude: number;
+    longitude: number;
+    accuracy: number;
+  } | null> => {
+    return new Promise((resolve) => {
+      if (typeof navigator === "undefined" || !navigator.geolocation) {
+        setGpsError("GPS is not supported on this device.");
+        resolve(null);
+        return;
+      }
+      setLocating(true);
+      setGpsError(null);
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const fix = {
+            latitude: pos.coords.latitude,
+            longitude: pos.coords.longitude,
+            accuracy: pos.coords.accuracy,
+          };
+          setCoords(fix);
+          setLocating(false);
+          resolve(fix);
+        },
+        (err) => {
+          setGpsError(err.message || "Location permission denied.");
+          setLocating(false);
+          resolve(null);
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 10000 },
+      );
+    });
+  }, []);
 
   const load = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await staffPortalService.getDashboard();
+      const [res, geo] = await Promise.all([
+        staffPortalService.getDashboard(),
+        staffPortalService.getGeofenceStatus().catch(() => null),
+      ]);
       setData(res);
+      if (geo) setGeoPolicy(geo);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to load Staff Portal dashboard");
     } finally {
@@ -45,10 +106,64 @@ export function StaffPortalHomePage() {
 
   useEffect(() => {
     void load();
-    const onFocus = () => void load();
+    void captureGps();
+    const onFocus = () => {
+      void load();
+      void captureGps();
+    };
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
-  }, [load]);
+  }, [load, captureGps]);
+
+  const geofenceCheck = (() => {
+    if (!geoPolicy || geoPolicy.geofenceMode === "everywhere") {
+      return { restricted: false, allowed: true, label: "Everywhere · GPS Tracking Active" };
+    }
+    if (!coords) {
+      return {
+        restricted: true,
+        allowed: false,
+        label: gpsError || (locating ? "Fetching GPS location..." : "Waiting for GPS fix"),
+      };
+    }
+    const locs = geoPolicy.locations.filter((l) => l.latitude !== null && l.longitude !== null);
+    if (locs.length === 0) {
+      return {
+        restricted: true,
+        allowed: false,
+        label: "No allowed location assigned. Contact admin.",
+      };
+    }
+    let nearestName = locs[0].name;
+    let nearestDist = Infinity;
+    let nearestRadius = locs[0].radiusMeters;
+    const buffer = Math.min(Math.max(coords.accuracy || 0, 0), 30);
+    for (const loc of locs) {
+      const dist = haversineDistanceMeters(
+        coords.latitude,
+        coords.longitude,
+        loc.latitude!,
+        loc.longitude!,
+      );
+      if (dist < nearestDist) {
+        nearestDist = dist;
+        nearestName = loc.name;
+        nearestRadius = loc.radiusMeters;
+      }
+      if (dist <= loc.radiusMeters + buffer) {
+        return {
+          restricted: true,
+          allowed: true,
+          label: `Inside ${loc.name} (${formatDistanceLabel(dist)} / ${formatDistanceLabel(loc.radiusMeters)})`,
+        };
+      }
+    }
+    return {
+      restricted: true,
+      allowed: false,
+      label: `Outside ${nearestName} (${formatDistanceLabel(nearestDist)} away · max ${formatDistanceLabel(nearestRadius)})`,
+    };
+  })();
 
   const handleShiftAction = async (
     action: "login" | "logout" | "break_start" | "break_end",
@@ -56,10 +171,18 @@ export function StaffPortalHomePage() {
   ) => {
     try {
       setActing(true);
+      let latestCoords = coords;
+      if (action === "login" || action === "logout") {
+        const fresh = await captureGps();
+        if (fresh) latestCoords = fresh;
+      }
       await staffPortalService.recordShiftAction({
         action,
         breakType,
         location: "Mobile Staff Portal",
+        latitude: latestCoords?.latitude ?? null,
+        longitude: latestCoords?.longitude ?? null,
+        accuracyMeters: latestCoords?.accuracy ?? null,
       });
       toast.success(
         action === "login"
@@ -132,12 +255,32 @@ export function StaffPortalHomePage() {
             </div>
           </div>
 
+          <div className="flex items-center justify-between gap-2 rounded-lg bg-white/10 px-3 py-2 text-[11px]">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <MapPin
+                className={`h-3.5 w-3.5 shrink-0 ${
+                  geofenceCheck.allowed ? "text-emerald-300" : "text-rose-300"
+                }`}
+              />
+              <span className="truncate font-medium text-white/95">{geofenceCheck.label}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => void captureGps()}
+              disabled={locating}
+              className="shrink-0 text-sky-200 hover:text-white cursor-pointer"
+              title="Refresh GPS location"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${locating ? "animate-spin" : ""}`} />
+            </button>
+          </div>
+
           <div className="flex flex-wrap gap-2">
             {todayState === "not_logged_in" && (
               <Button
-                disabled={acting}
+                disabled={acting || (geofenceCheck.restricted && !geofenceCheck.allowed)}
                 onClick={() => void handleShiftAction("login")}
-                className="flex-1 min-h-12 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold gap-2 text-sm"
+                className="flex-1 min-h-12 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold gap-2 text-sm disabled:opacity-60"
               >
                 {acting ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
                 Punch In Now
@@ -156,9 +299,9 @@ export function StaffPortalHomePage() {
                   Take Break
                 </Button>
                 <Button
-                  disabled={acting}
+                  disabled={acting || (geofenceCheck.restricted && !geofenceCheck.allowed)}
                   onClick={() => void handleShiftAction("logout")}
-                  className="flex-1 min-h-11 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold gap-1.5"
+                  className="flex-1 min-h-11 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold gap-1.5 disabled:opacity-60"
                 >
                   <LogOut className="h-4 w-4" />
                   Punch Out

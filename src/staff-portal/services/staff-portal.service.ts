@@ -180,9 +180,44 @@ export const staffPortalService = {
     return unwrapApiData(res);
   },
 
+  async getGeofenceStatus(): Promise<{
+    geofenceMode: "everywhere" | "restricted";
+    locations: Array<{
+      id: string;
+      code: string;
+      name: string;
+      address: string | null;
+      latitude: number | null;
+      longitude: number | null;
+      radiusMeters: number;
+      isEverywhere: boolean;
+    }>;
+  }> {
+    const res = await apiClient.get<{
+      success?: boolean;
+      data: {
+        geofenceMode: "everywhere" | "restricted";
+        locations: Array<{
+          id: string;
+          code: string;
+          name: string;
+          address: string | null;
+          latitude: number | null;
+          longitude: number | null;
+          radiusMeters: number;
+          isEverywhere: boolean;
+        }>;
+      };
+    }>("/api/staff-portal/geofence-status");
+    return unwrapApiData(res);
+  },
+
   async recordShiftAction(payload: {
     action: "login" | "logout" | "request_break" | "break_start" | "break_end" | "end_break";
     location?: string;
+    latitude?: number | null;
+    longitude?: number | null;
+    accuracyMeters?: number | null;
     breakType?: "Lunch" | "Short Break" | "Personal";
   }) {
     const res = await apiClient.post<{ success: boolean; data: any }>(

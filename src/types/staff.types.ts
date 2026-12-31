@@ -37,6 +37,8 @@ export interface CreateStaffInput {
   skills?: string[] | null;
   isActive: boolean;
   portalPassword?: string | null;
+  geofenceMode?: "everywhere" | "restricted";
+  geofenceLocationIds?: string[];
 }
 
 // Update payload shares the same contract as creation payload
@@ -67,6 +69,14 @@ export interface StaffDto {
   bloodGroup?: string | null;
   skills?: string[] | null;
   isActive: boolean;
+  geofenceMode?: "everywhere" | "restricted";
+  geofenceLocations?: Array<{
+    id: string;
+    code: string;
+    name: string;
+    radiusMeters: number;
+    isEverywhere: boolean;
+  }>;
   createdAt?: number | string | null;
   updatedAt?: number | string | null;
   portalCredentials?: { email: string; password: string } | null;

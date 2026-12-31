@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  AlertTriangle,
   CalendarDays,
   CalendarPlus,
   Check,
@@ -7,14 +8,22 @@ import {
   ChevronRight,
   Clock,
   Coffee,
+  ExternalLink,
   Loader2,
   LogIn,
   LogOut,
+  MapPin,
   Pause,
   Pencil,
   Play,
+  ShieldAlert,
   X,
 } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  buildGoogleMapsUrl,
+  formatDistanceLabel,
+} from "@/features/masters/services/geofences.service";
 import { toast } from "sonner";
 import { StatusBadge } from "@/components/data-primitives";
 import { Badge } from "@/components/ui/badge";
@@ -133,6 +142,13 @@ export function StaffAttendanceLeaveTab({
   const [editLeaveFrom, setEditLeaveFrom] = useState<string>("");
   const [editLeaveTo, setEditLeaveTo] = useState<string>("");
   const [editLeaveReason, setEditLeaveReason] = useState<string>("");
+
+  // Admin Override Punch-In / Punch-Out dialog
+  const [overrideDialog, setOverrideDialog] = useState<{
+    action: "login" | "logout";
+    workDate?: string;
+  } | null>(null);
+  const [overrideReason, setOverrideReason] = useState<string>("");
 
   const loadMonthlyAttendance = useCallback(async () => {
     if (!staffId) return;
@@ -265,11 +281,10 @@ export function StaffAttendanceLeaveTab({
     }
   };
 
-  const handleLoginShift = () =>
-    void handleShiftMutation(
-      { action: "login", location: "Main Hub" },
-      `Logged in for ${staffName}`,
-    );
+  const handleLoginShift = () => {
+    setOverrideReason("");
+    setOverrideDialog({ action: "login" });
+  };
 
   const handleSubmitBreakRequest = () => {
     setIsBreakRequestOpen(false);
@@ -292,8 +307,32 @@ export function StaffAttendanceLeaveTab({
   const handleEndBreak = () =>
     void handleShiftMutation({ action: "break_end" }, "Break ended");
 
-  const handleLogoutShift = () =>
-    void handleShiftMutation({ action: "logout" }, "Shift logged out");
+  const handleLogoutShift = () => {
+    setOverrideReason("");
+    setOverrideDialog({ action: "logout" });
+  };
+
+  const handleConfirmAdminOverride = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!overrideDialog) return;
+    if (overrideReason.trim().length < 3) {
+      toast.error("Please enter a reason (at least 3 characters) for the admin override.");
+      return;
+    }
+    await handleShiftMutation(
+      {
+        action: overrideDialog.action,
+        workDate: overrideDialog.workDate,
+        location: "Admin Override",
+        overrideReason: overrideReason.trim(),
+      },
+      overrideDialog.action === "login"
+        ? `Punch-in recorded for ${staffName} (Admin Override)`
+        : `Punch-out recorded for ${staffName} (Admin Override)`,
+    );
+    setOverrideDialog(null);
+    setOverrideReason("");
+  };
 
   // Week-Off handlers
   const handleMarkAsWeekOff = async (date: string) => {
@@ -1105,7 +1144,15 @@ export function StaffAttendanceLeaveTab({
                         const canEditWeekOff =
                           row.status === "Week Off" && row.date >= referenceTodayIso;
                         return (
-                          <tr key={row.date} className="border-b last:border-0 hover:bg-muted/20">
+                          <tr
+                            key={row.date}
+                            className={cn(
+                              "border-b last:border-0",
+                              row.isMissedPunchOut
+                                ? "bg-rose-50/70 hover:bg-rose-50"
+                                : "hover:bg-muted/20",
+                            )}
+                          >
                             <td className="px-3 py-2.5 font-mono font-semibold whitespace-nowrap">
                               {row.date}
                               {row.isToday && (
@@ -1119,12 +1166,37 @@ export function StaffAttendanceLeaveTab({
                                 </span>
                               )}
                             </td>
-                            <td className="px-3 py-2.5 font-mono">
-                              {row.isToday
-                                ? shiftState === "not_logged_in"
-                                  ? "—"
-                                  : todayLoginTime
-                                : row.loginTime || "—"}
+                            <td className="px-3 py-2.5">
+                              <div className="font-mono">
+                                {row.isToday
+                                  ? shiftState === "not_logged_in"
+                                    ? "—"
+                                    : todayLoginTime
+                                  : row.loginTime || "—"}
+                              </div>
+                              {row.loginSource === "admin_override" ? (
+                                <span
+                                  className="inline-flex items-center gap-0.5 text-[10px] text-amber-700 font-medium"
+                                  title={row.loginOverrideReason || "Admin override"}
+                                >
+                                  <ShieldAlert className="h-2.5 w-2.5" />
+                                  Admin Override
+                                </span>
+                              ) : buildGoogleMapsUrl(row.loginLatitude, row.loginLongitude) ? (
+                                <a
+                                  href={buildGoogleMapsUrl(row.loginLatitude, row.loginLongitude)!}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-0.5 text-[10px] text-primary hover:underline"
+                                >
+                                  <MapPin className="h-2.5 w-2.5" />
+                                  {row.loginGeofenceName || "Map"}
+                                  {row.loginDistanceMeters != null
+                                    ? ` (${formatDistanceLabel(row.loginDistanceMeters)})`
+                                    : ""}
+                                  <ExternalLink className="h-2 w-2" />
+                                </a>
+                              ) : null}
                             </td>
                             <td className="px-3 py-2.5 font-mono text-muted-foreground">
                               {firstBreak ? `${firstBreak.requestedAt} (${firstBreak.type})` : "—"}
@@ -1134,8 +1206,54 @@ export function StaffAttendanceLeaveTab({
                                 ? `${firstBreak.startAt} → ${firstBreak.endAt || "Active"}`
                                 : "—"}
                             </td>
-                            <td className="px-3 py-2.5 font-mono">
-                              {row.isToday ? todayLogoutTime || "Active" : row.logoutTime || "—"}
+                            <td className="px-3 py-2.5">
+                              {row.isMissedPunchOut ? (
+                                <div className="flex flex-col gap-1 items-start">
+                                  <Badge className="bg-rose-100 text-rose-800 border border-rose-300 text-[10px] gap-1 py-0">
+                                    <AlertTriangle className="h-2.5 w-2.5" />
+                                    Missed Punch-Out
+                                  </Badge>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOverrideReason("");
+                                      setOverrideDialog({ action: "logout", workDate: row.date });
+                                    }}
+                                    className="text-[10px] font-semibold text-amber-700 hover:underline cursor-pointer"
+                                  >
+                                    Admin Punch-Out
+                                  </button>
+                                </div>
+                              ) : (
+                                <>
+                                  <div className="font-mono">
+                                    {row.isToday ? todayLogoutTime || "Active" : row.logoutTime || "—"}
+                                  </div>
+                                  {row.logoutSource === "admin_override" ? (
+                                    <span
+                                      className="inline-flex items-center gap-0.5 text-[10px] text-amber-700 font-medium"
+                                      title={row.logoutOverrideReason || "Admin override"}
+                                    >
+                                      <ShieldAlert className="h-2.5 w-2.5" />
+                                      Admin Override
+                                    </span>
+                                  ) : buildGoogleMapsUrl(row.logoutLatitude, row.logoutLongitude) ? (
+                                    <a
+                                      href={buildGoogleMapsUrl(row.logoutLatitude, row.logoutLongitude)!}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-0.5 text-[10px] text-primary hover:underline"
+                                    >
+                                      <MapPin className="h-2.5 w-2.5" />
+                                      {row.logoutGeofenceName || "Map"}
+                                      {row.logoutDistanceMeters != null
+                                        ? ` (${formatDistanceLabel(row.logoutDistanceMeters)})`
+                                        : ""}
+                                      <ExternalLink className="h-2 w-2" />
+                                    </a>
+                                  ) : null}
+                                </>
+                              )}
                             </td>
                             <td className="px-3 py-2.5 text-right font-mono font-semibold tabular-nums">
                               {row.netMinutes > 0 ? formatMinutesToHours(row.netMinutes) : "—"}
@@ -1526,6 +1644,70 @@ export function StaffAttendanceLeaveTab({
               </div>
             </div>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Admin Override Punch-In / Punch-Out Dialog */}
+      <Dialog
+        open={Boolean(overrideDialog)}
+        onOpenChange={(open) => {
+          if (!open && !isSaving) setOverrideDialog(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-amber-800">
+              <ShieldAlert className="h-5 w-5" />
+              {overrideDialog?.action === "login"
+                ? "Admin Override Punch-In"
+                : "Admin Override Punch-Out"}
+            </DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleConfirmAdminOverride} className="space-y-4">
+            <p className="text-xs text-muted-foreground">
+              Record this{" "}
+              <strong>
+                {overrideDialog?.action === "login" ? "punch-in" : "punch-out"}
+              </strong>{" "}
+              for <strong>{staffName}</strong>
+              {overrideDialog?.workDate ? ` on ${overrideDialog.workDate}` : " for today"}.
+              No GPS is required; it will be marked as <strong>Admin Override</strong>.
+            </p>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Override Reason *</Label>
+              <Textarea
+                rows={3}
+                value={overrideReason}
+                onChange={(e) => setOverrideReason(e.target.value)}
+                placeholder="e.g. Emergency customer site visit outside geofence zone"
+                required
+                autoFocus
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setOverrideDialog(null)}
+                disabled={isSaving}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={isSaving}
+                className="bg-amber-600 hover:bg-amber-500 text-white"
+              >
+                {isSaving
+                  ? "Recording..."
+                  : overrideDialog?.action === "login"
+                    ? "Confirm Punch-In"
+                    : "Confirm Punch-Out"}
+              </Button>
+            </div>
+          </form>
         </DialogContent>
       </Dialog>
     </div>
