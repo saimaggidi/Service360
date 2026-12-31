@@ -26,6 +26,7 @@ export interface SalesOrderItemInput {
   taxableAmount: number;
   taxAmount: number;
   lineTotal: number;
+  addToCustomerProfile?: boolean;
   id?: string;
   returnedQuantity?: number;
   availableReturnQuantity?: number;

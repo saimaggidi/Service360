@@ -821,22 +821,28 @@ export function WarrantyPage() {
                 )}
 
                 {/* Redirect Buttons */}
-                <div className="flex gap-2 pt-4 border-t mt-4">
-                  <Button
-                    onClick={() => handleOpenCustomerProfile(viewWarranty.customerId)}
-                    className="flex-1 text-xs font-bold bg-slate-700 hover:bg-slate-800 text-white h-9 cursor-pointer shadow-xs gap-1.5"
-                  >
-                    <User className="h-3.5 w-3.5" />
-                    Customer Profile
-                  </Button>
-                  <Button
-                    onClick={() => handleConvertToAMC(viewWarranty)}
-                    className="flex-1 text-xs font-bold bg-primary hover:bg-primary/95 text-primary-foreground h-9 cursor-pointer shadow-xs gap-1.5"
-                  >
-                    <BadgeCheck className="h-3.5 w-3.5" />
-                    Convert to AMC
-                  </Button>
-                </div>
+                {viewWarranty.customerId ? (
+                  <div className="flex gap-2 pt-4 border-t mt-4">
+                    <Button
+                      onClick={() => handleOpenCustomerProfile(viewWarranty.customerId)}
+                      className="flex-1 text-xs font-bold bg-slate-700 hover:bg-slate-800 text-white h-9 cursor-pointer shadow-xs gap-1.5"
+                    >
+                      <User className="h-3.5 w-3.5" />
+                      Customer Profile
+                    </Button>
+                    <Button
+                      onClick={() => handleConvertToAMC(viewWarranty)}
+                      className="flex-1 text-xs font-bold bg-primary hover:bg-primary/95 text-primary-foreground h-9 cursor-pointer shadow-xs gap-1.5"
+                    >
+                      <BadgeCheck className="h-3.5 w-3.5" />
+                      Convert to AMC
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="pt-3 border-t mt-4 text-[11px] text-muted-foreground text-center">
+                    Direct B2C invoice warranty (no customer profile created).
+                  </div>
+                )}
 
               </div>
 

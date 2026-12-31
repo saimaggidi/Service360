@@ -25,7 +25,6 @@ const Toaster = ({ position, ...props }: ToasterProps) => {
     <Sonner
       className="toaster group"
       position={isMobile ? "top-center" : (position ?? "bottom-right")}
-      closeButton
       visibleToasts={4}
       gap={10}
       icons={{
@@ -49,7 +48,7 @@ const Toaster = ({ position, ...props }: ToasterProps) => {
         duration: 4000,
         classNames: {
           toast:
-            "group toast group-[.toaster]:rounded-lg group-[.toaster]:border group-[.toaster]:border-l-4 group-[.toaster]:border-border group-[.toaster]:border-l-slate-400 group-[.toaster]:bg-card group-[.toaster]:text-foreground group-[.toaster]:shadow-lg group-[.toaster]:pl-4 group-[.toaster]:pr-10 group-[.toaster]:py-3 group-[.toaster]:gap-3 group-[.toaster]:min-w-[300px] group-[.toaster]:max-w-[420px] group-[.toaster]:font-sans",
+            "group toast group-[.toaster]:rounded-lg group-[.toaster]:border group-[.toaster]:border-l-4 group-[.toaster]:border-border group-[.toaster]:border-l-slate-400 group-[.toaster]:bg-card group-[.toaster]:text-foreground group-[.toaster]:shadow-lg group-[.toaster]:px-4 group-[.toaster]:py-3 group-[.toaster]:gap-3 group-[.toaster]:min-w-[300px] group-[.toaster]:max-w-[420px] group-[.toaster]:font-sans",
           title: "text-[13px] font-medium leading-snug",
           description: "text-xs leading-relaxed opacity-85 mt-0.5",
           closeButton:

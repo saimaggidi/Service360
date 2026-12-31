@@ -416,6 +416,12 @@ export function masterRecordToRow(record: MasterRecord, resourceOrKey?: string):
   }
   if (record.specs) meta.specs = record.specs;
   if (record.warrantyMonths !== undefined && record.warrantyMonths !== null) meta.warrantyMonths = record.warrantyMonths;
+  if (record.installationRequired !== undefined && record.installationRequired !== null) {
+    meta.installationRequired = Boolean(record.installationRequired);
+  }
+  if (record.serviceRequired !== undefined && record.serviceRequired !== null) {
+    meta.serviceRequired = Boolean(record.serviceRequired);
+  }
   if (record.warrantyTypeId) meta.warrantyTypeId = record.warrantyTypeId;
 
   const rawWarranty = record.warranty || record.warrantyName;
@@ -897,6 +903,12 @@ export function masterRowToApiInput(
         ...(cleanSpares !== undefined ? { spares: cleanSpares } : {}),
         ...(meta.warrantyMonths !== undefined && meta.warrantyMonths !== null && meta.warrantyMonths !== ""
           ? { warrantyMonths: Number(meta.warrantyMonths) }
+          : {}),
+        ...(meta.installationRequired !== undefined
+          ? { installationRequired: Boolean(meta.installationRequired) }
+          : {}),
+        ...(meta.serviceRequired !== undefined
+          ? { serviceRequired: Boolean(meta.serviceRequired) }
           : {}),
         ...(meta.warrantyTypeId ? { warrantyTypeId: meta.warrantyTypeId } : {}),
         ...(meta.warrantyId ? { warrantyId: meta.warrantyId } : {}),
@@ -1612,6 +1624,8 @@ class MastersService {
                 category: (p as { category?: string }).category || "Product",
                 warrantyMonths: (p as { warrantyMonths?: number | null }).warrantyMonths ?? null,
                 warrantyName: (p as { warrantyName?: string | null }).warrantyName ?? null,
+                installationRequired: (p as { installationRequired?: boolean }).installationRequired !== false,
+                serviceRequired: (p as { serviceRequired?: boolean }).serviceRequired !== false,
                 stock: (p as { stock?: number }).stock !== undefined ? Number((p as { stock?: number }).stock) : undefined,
                 negativeStockAllowed: Boolean((p as { negativeStockAllowed?: boolean }).negativeStockAllowed),
                 uom: uomVal,

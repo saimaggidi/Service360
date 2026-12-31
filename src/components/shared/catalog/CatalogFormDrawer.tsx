@@ -34,14 +34,14 @@ import {
 import type { CatalogFormData, CatalogItemInput } from "@/types/inventory.types";
 import { MediaUploader, type MediaAsset } from "@/features/media";
 import { toast } from "sonner";
-import { Palette } from "lucide-react";
+import { Palette, Loader2 } from "lucide-react";
 
 export interface CatalogFormDrawerProps {
   open: boolean;
   type: "product" | "spare" | "pricing";
   item?: CatalogItemInput | null;
   onClose: () => void;
-  onSave: (savedItem: CatalogFormData) => void;
+  onSave: (savedItem: CatalogFormData) => void | Promise<unknown>;
   showCostPrice?: boolean;
 }
 
@@ -65,6 +65,7 @@ export function CatalogFormDrawer({
 }: CatalogFormDrawerProps) {
   const [formData, setFormData] = useState<CatalogFormData | null>(null);
   const [mediaUploading, setMediaUploading] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   // The init effect below re-runs when master options finish loading; keep
   // images uploaded during the current form session instead of resetting them.
   const mediaSessionRef = useRef<{ key: string; media: MediaAsset[] } | null>(null);
@@ -310,6 +311,8 @@ export function CatalogFormDrawer({
           stock: item.stock ?? "",
           reorder: item.reorder ?? item.reorderLevel ?? "",
           allowNegative: Boolean(item.allowNegative),
+          installationRequired: item.installationRequired !== false,
+          serviceRequired: item.serviceRequired !== false,
           specs: formattedSpecs,
           spares: formattedSpares,
           referralCommissionEnabled: item.referralCommissionEnabled !== undefined ? Boolean(item.referralCommissionEnabled) : false,
@@ -361,6 +364,8 @@ export function CatalogFormDrawer({
             reorder: "",
             reorderLevel: "",
             allowNegative: false,
+            installationRequired: true,
+            serviceRequired: true,
             specs: [["", ""]],
             spares: [["", "", ""]],
             warranty: "",
@@ -473,7 +478,7 @@ export function CatalogFormDrawer({
   const sellPrice = formData.price ?? formData.sell ?? "";
   const cost = formData.cost ?? "";
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (mediaUploading) {
       toast.info("Please wait for image uploads to finish.");
       return;
@@ -500,15 +505,11 @@ export function CatalogFormDrawer({
       nextErrors.category = "Category is required";
     }
     if (isProductish) {
-      if (mrp === "" || mrp === null || mrp === undefined) {
-        nextErrors.mrp = "MRP is required";
-      } else if (!Number.isFinite(Number(mrp)) || Number(mrp) <= 0) {
-        nextErrors.mrp = "Must be > 0";
+      if (mrp !== "" && mrp !== null && mrp !== undefined && (!Number.isFinite(Number(mrp)) || Number(mrp) < 0)) {
+        nextErrors.mrp = "Must be 0 or greater";
       }
-      if (sellPrice === "" || sellPrice === null || sellPrice === undefined) {
-        nextErrors.sellPrice = "Price is required";
-      } else if (!Number.isFinite(Number(sellPrice)) || Number(sellPrice) <= 0) {
-        nextErrors.sellPrice = "Must be > 0";
+      if (sellPrice !== "" && sellPrice !== null && sellPrice !== undefined && (!Number.isFinite(Number(sellPrice)) || Number(sellPrice) < 0)) {
+        nextErrors.sellPrice = "Must be 0 or greater";
       }
     }
     if (Object.keys(nextErrors).length > 0) {
@@ -597,16 +598,28 @@ export function CatalogFormDrawer({
       reorderLevel: reorderVal,
       allowNegative: Boolean(formData.allowNegative ?? formData.negativeStockAllowed),
       negativeStockAllowed: Boolean(formData.allowNegative ?? formData.negativeStockAllowed),
+      ...(type === "product"
+        ? {
+            installationRequired: formData.installationRequired !== false,
+            serviceRequired: formData.serviceRequired !== false,
+          }
+        : {}),
       spares: cleanSpares,
       specs: cleanSpecs,
       renewalMonths: Number(formData.renewalMonths || 0),
       renewalType: formData.renewalType || "",
     };
-    onSave(payload);
+    if (isSaving) return;
+    setIsSaving(true);
+    try {
+      await Promise.resolve(onSave(payload));
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
-    <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
+    <Sheet open={open} onOpenChange={(o) => !o && !isSaving && onClose()}>
       <SheetContent hideCloseButton className="w-full sm:max-w-3xl overflow-y-auto p-0 bg-background border-l">
         {/* Sticky Header matching Masters Drawer */}
         <div className="sticky top-0 z-10 border-b bg-background/95 px-6 py-4 backdrop-blur flex justify-between items-center gap-3">
@@ -632,11 +645,20 @@ export function CatalogFormDrawer({
             </h2>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            <Button variant="outline" size="sm" onClick={onClose}>
+            <Button variant="outline" size="sm" onClick={onClose} disabled={isSaving}>
               Cancel
             </Button>
-            <Button size="sm" onClick={handleSave} disabled={mediaUploading}>
-              {mediaUploading ? "Uploading images…" : isEdit ? "Save Changes" : "Create Item"}
+            <Button size="sm" onClick={handleSave} disabled={mediaUploading || isSaving}>
+              {isSaving && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
+              {mediaUploading
+                ? "Uploading images…"
+                : isSaving
+                ? isEdit
+                  ? "Saving…"
+                  : "Creating…"
+                : isEdit
+                ? "Save Changes"
+                : "Create Item"}
             </Button>
           </div>
         </div>
@@ -1259,7 +1281,7 @@ export function CatalogFormDrawer({
                   hint="MRP, selling price and cost drive margins and quotes"
                 >
                   <div className="grid grid-cols-3 gap-3">
-                    <Field label="MRP (₹)" required>
+                    <Field label="MRP (₹)">
                       <Input
                         type="number"
                         min="0"
@@ -1287,7 +1309,7 @@ export function CatalogFormDrawer({
                         <p className="text-[11px] font-medium text-destructive mt-1">{validationErrors.mrp}</p>
                       )}
                     </Field>
-                    <Field label="Selling Price (₹)" required>
+                    <Field label="Selling Price (₹)">
                       <Input
                         type="number"
                         min="0"
@@ -1496,6 +1518,30 @@ export function CatalogFormDrawer({
                       })
                     }
                   />
+                  {type === "product" && (
+                    <>
+                      <ToggleRow
+                        label="Installation Required (technician visit needed after sale)"
+                        checked={formData.installationRequired !== false}
+                        onChange={(checked) =>
+                          setFormData({
+                            ...formData,
+                            installationRequired: checked,
+                          })
+                        }
+                      />
+                      <ToggleRow
+                        label="Annual / Periodic Service Required (track in Service List & reminders)"
+                        checked={formData.serviceRequired !== false}
+                        onChange={(checked) =>
+                          setFormData({
+                            ...formData,
+                            serviceRequired: checked,
+                          })
+                        }
+                      />
+                    </>
+                  )}
                 </FormSection>
               </TabsContent>
 

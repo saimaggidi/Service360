@@ -68,6 +68,7 @@ export interface CustomerProduct {
   firstServiceDate: string | null;
   serviceIntervalMonths?: number | null;
   installationRequired: boolean;
+  serviceRequired?: boolean;
   installationDate: string | null;
   installationTimeSlot: string | null;
   installationTechnicianId: string | null;
@@ -112,6 +113,7 @@ export interface CreateCustomerProductInput {
   firstServiceDate?: string | null;
   serviceIntervalMonths?: number | null;
   installationRequired?: boolean;
+  serviceRequired?: boolean;
   installationDate?: string | null;
   installationTimeSlot?: string | null;
   installationTechnicianId?: string | null;
