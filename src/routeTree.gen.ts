@@ -38,6 +38,7 @@ import { Route as RegisterRouteImport } from './routes/register'
 import { Route as RemarksRouteImport } from './routes/remarks'
 import { Route as ReportsRouteImport } from './routes/reports'
 import { Route as RequestOrderRouteImport } from './routes/request-order'
+import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as RoutePlanningRouteImport } from './routes/route-planning'
 import { Route as SalesRouteImport } from './routes/sales'
 import { Route as SearchRouteImport } from './routes/search'
@@ -258,6 +259,11 @@ const ReportsRoute = ReportsRouteImport.update({
 const RequestOrderRoute = RequestOrderRouteImport.update({
   id: '/request-order',
   path: '/request-order',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ResetPasswordRoute = ResetPasswordRouteImport.update({
+  id: '/reset-password',
+  path: '/reset-password',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RoutePlanningRoute = RoutePlanningRouteImport.update({
@@ -682,6 +688,7 @@ export interface FileRoutesByFullPath {
   '/remarks': typeof RemarksRoute
   '/reports': typeof ReportsRoute
   '/request-order': typeof RequestOrderRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/route-planning': typeof RoutePlanningRoute
   '/sales': typeof SalesRoute
   '/search': typeof SearchRoute
@@ -789,6 +796,7 @@ export interface FileRoutesByTo {
   '/remarks': typeof RemarksRoute
   '/reports': typeof ReportsRoute
   '/request-order': typeof RequestOrderRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/route-planning': typeof RoutePlanningRoute
   '/sales': typeof SalesRoute
   '/search': typeof SearchRoute
@@ -897,6 +905,7 @@ export interface FileRoutesById {
   '/remarks': typeof RemarksRoute
   '/reports': typeof ReportsRoute
   '/request-order': typeof RequestOrderRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/route-planning': typeof RoutePlanningRoute
   '/sales': typeof SalesRoute
   '/search': typeof SearchRoute
@@ -1006,6 +1015,7 @@ export interface FileRouteTypes {
     | '/remarks'
     | '/reports'
     | '/request-order'
+    | '/reset-password'
     | '/route-planning'
     | '/sales'
     | '/search'
@@ -1113,6 +1123,7 @@ export interface FileRouteTypes {
     | '/remarks'
     | '/reports'
     | '/request-order'
+    | '/reset-password'
     | '/route-planning'
     | '/sales'
     | '/search'
@@ -1220,6 +1231,7 @@ export interface FileRouteTypes {
     | '/remarks'
     | '/reports'
     | '/request-order'
+    | '/reset-password'
     | '/route-planning'
     | '/sales'
     | '/search'
@@ -1329,6 +1341,7 @@ export interface RootRouteChildren {
   RemarksRoute: typeof RemarksRoute
   ReportsRoute: typeof ReportsRoute
   RequestOrderRoute: typeof RequestOrderRoute
+  ResetPasswordRoute: typeof ResetPasswordRoute
   RoutePlanningRoute: typeof RoutePlanningRoute
   SalesRoute: typeof SalesRoute
   SearchRoute: typeof SearchRoute
@@ -1587,6 +1600,13 @@ declare module '@tanstack/react-router' {
       path: '/request-order'
       fullPath: '/request-order'
       preLoaderRoute: typeof RequestOrderRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reset-password': {
+      id: '/reset-password'
+      path: '/reset-password'
+      fullPath: '/reset-password'
+      preLoaderRoute: typeof ResetPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/route-planning': {
@@ -2229,6 +2249,7 @@ const rootRouteChildren: RootRouteChildren = {
   RemarksRoute: RemarksRoute,
   ReportsRoute: ReportsRoute,
   RequestOrderRoute: RequestOrderRoute,
+  ResetPasswordRoute: ResetPasswordRoute,
   RoutePlanningRoute: RoutePlanningRoute,
   SalesRoute: SalesRoute,
   SearchRoute: SearchRoute,

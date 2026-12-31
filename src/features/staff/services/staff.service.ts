@@ -394,6 +394,16 @@ class StaffService {
     return unwrapApiData<{ success: boolean; email: string }>(res);
   }
 
+  public async sendActivationEmail(
+    staffId: string,
+  ): Promise<{ sent: boolean; email: string; expiresInHours: number }> {
+    const res = await apiClient.post<
+      | { success?: boolean; data: { sent: boolean; email: string; expiresInHours: number } }
+      | { sent: boolean; email: string; expiresInHours: number }
+    >(`/api/staff/${encodeURIComponent(staffId)}/send-activation`, {});
+    return unwrapApiData<{ sent: boolean; email: string; expiresInHours: number }>(res);
+  }
+
   public async getSalaryStructure(staffId: string): Promise<{
     staffMemberId: string;
     basicSalary: number;

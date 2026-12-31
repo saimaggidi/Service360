@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { authService } from "../services/auth.service";
 import { RegisterOtpStep } from "./RegisterOtpStep";
+import { ForgotPasswordDialog } from "./ForgotPasswordDialog";
 import { ApiError } from "@/services/api/api-error";
 import { APP_CONFIG } from "@/app/config/app.config";
 import { isValidTenDigitPhone, sanitizePhoneInput } from "@/lib/phone";
@@ -40,6 +41,7 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [isLoginSubmitting, setIsLoginSubmitting] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
+  const [forgotOpen, setForgotOpen] = useState(false);
 
   // Register States
   const [regFirstName, setRegFirstName] = useState("");
@@ -620,10 +622,19 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
                   </div>
 
                   <div className="space-y-1.5">
-                    <label htmlFor="login-password" className="text-xs sm:text-[13px] font-semibold text-slate-700 flex items-center gap-1.5">
-                      <Lock className="h-3.5 w-3.5 text-slate-400" />
-                      Password
-                    </label>
+                    <div className="flex items-center justify-between gap-2">
+                      <label htmlFor="login-password" className="text-xs sm:text-[13px] font-semibold text-slate-700 flex items-center gap-1.5">
+                        <Lock className="h-3.5 w-3.5 text-slate-400" />
+                        Password
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setForgotOpen(true)}
+                        className="text-xs font-semibold text-[#1e3a5f] hover:underline cursor-pointer"
+                      >
+                        Forgot password?
+                      </button>
+                    </div>
                     <div className="relative">
                       <Input
                         id="login-password"
@@ -683,6 +694,16 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
           </Card>
         </div>
       </main>
+
+      <ForgotPasswordDialog
+        open={forgotOpen}
+        initialEmail={loginEmail.trim()}
+        onOpenChange={setForgotOpen}
+        onPasswordResetSuccess={(resetEmail) => {
+          setLoginEmail(resetEmail);
+          setLoginPassword("");
+        }}
+      />
     </div>
   );
 }
