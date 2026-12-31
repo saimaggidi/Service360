@@ -159,7 +159,13 @@ import {
   Trash2,
   Search,
   RefreshCw,
+  FileDown,
 } from "lucide-react";
+import { fetchCustomerFullReport } from "../services/customer-full-report.service";
+import {
+  downloadCustomerFullReportPdf,
+  downloadCustomerStatementPdf,
+} from "../utils/customer-full-report-pdf";
 
 
 
@@ -2604,8 +2610,68 @@ export function CustomerDetailPage() {
 
   // Controlled ledger duration states
   const [ledgerDuration, setLedgerDuration] = useState("all");
+  const [exportingFullReport, setExportingFullReport] = useState(false);
+  const [exportingStatement, setExportingStatement] = useState(false);
+
   const [ledgerStartDate, setLedgerStartDate] = useState("");
   const [ledgerEndDate, setLedgerEndDate] = useState("");
+
+  const handleExportStatement = useCallback(async () => {
+    if (!customer?.id) return;
+    setExportingStatement(true);
+    try {
+      const report = await fetchCustomerFullReport(customer.id);
+      const now = new Date();
+      const toIso = (d: Date) =>
+        `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+      let period: { label: string; startDate?: string; endDate?: string } = {
+        label: "All Time",
+      };
+      if (ledgerDuration === "this-month") {
+        const start = new Date(now.getFullYear(), now.getMonth(), 1);
+        period = { label: "This Month", startDate: toIso(start), endDate: toIso(now) };
+      } else if (ledgerDuration === "last-30") {
+        const start = new Date(now.getTime() - 30 * 86400_000);
+        period = { label: "Last 30 Days", startDate: toIso(start), endDate: toIso(now) };
+      } else if (ledgerDuration === "last-90") {
+        const start = new Date(now.getTime() - 90 * 86400_000);
+        period = { label: "Last 90 Days", startDate: toIso(start), endDate: toIso(now) };
+      } else if (ledgerDuration === "custom") {
+        const labelParts = [ledgerStartDate || "Start", ledgerEndDate || "Today"];
+        period = {
+          label: `Custom (${labelParts.join(" to ")})`,
+          startDate: ledgerStartDate || undefined,
+          endDate: ledgerEndDate || undefined,
+        };
+      }
+
+      downloadCustomerStatementPdf(report, period);
+      toast.success("Account statement PDF downloaded.");
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to generate account statement PDF.",
+      );
+    } finally {
+      setExportingStatement(false);
+    }
+  }, [customer?.id, ledgerDuration, ledgerStartDate, ledgerEndDate]);
+
+  const handleExportCustomerReport = useCallback(async () => {
+    if (!customer?.id) return;
+    setExportingFullReport(true);
+    try {
+      const report = await fetchCustomerFullReport(customer.id);
+      downloadCustomerFullReportPdf(report);
+      toast.success("Customer full report PDF downloaded.");
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to generate customer report PDF.",
+      );
+    } finally {
+      setExportingFullReport(false);
+    }
+  }, [customer?.id]);
 
   // Dynamic Customer Ledger calculations
   interface LedgerRow {
@@ -8267,9 +8333,35 @@ export function CustomerDetailPage() {
                   <CardTitle className="text-base font-bold">Customer Ledger & Account Statement</CardTitle>
                   <p className="text-xs text-muted-foreground">Chronological log of billed charges (Debits) and payments settled (Credits).</p>
                 </div>
-                <Button variant="outline" size="sm" className="h-8 text-xs font-bold gap-1 cursor-pointer" onClick={() => window.print()}>
-                  <Receipt className="h-3.5 w-3.5" /> Export Statement
-                </Button>
+                <div className="flex flex-wrap items-center gap-2 no-print">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-8 text-xs font-bold gap-1 cursor-pointer"
+                    disabled={exportingStatement}
+                    onClick={() => void handleExportStatement()}
+                  >
+                    {exportingStatement ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Receipt className="h-3.5 w-3.5" />
+                    )}
+                    {exportingStatement ? "Generating..." : "Export Statement"}
+                  </Button>
+                  <Button
+                    size="sm"
+                    className="h-8 text-xs font-bold gap-1.5 bg-[#1e3a5f] hover:bg-[#162d4b] text-white cursor-pointer"
+                    disabled={exportingFullReport}
+                    onClick={() => void handleExportCustomerReport()}
+                  >
+                    {exportingFullReport ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <FileDown className="h-3.5 w-3.5" />
+                    )}
+                    {exportingFullReport ? "Generating PDF..." : "Export Customer Report"}
+                  </Button>
+                </div>
               </CardHeader>
               <CardContent className="space-y-4">
                 {/* Ledger Duration / Date Filters */}
