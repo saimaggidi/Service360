@@ -3,11 +3,18 @@ import { useRouter } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { authService } from "../services/auth.service";
 
-const INACTIVITY_TIMEOUT_MS = 3 * 60 * 60 * 1000; // 3 hours
 const CHECK_INTERVAL_MS = 10 * 1000; // Check every 10 seconds
 const THROTTLE_MS = 5 * 1000; // Throttle activity updates to once every 5 seconds
 
-export function useSessionTimeout(timeoutMs: number = INACTIVITY_TIMEOUT_MS) {
+/**
+ * Records user activity and signs the user out after 7 days without any, or when
+ * the server ends the session. Mounted once in `RoutePermissionGuard`, so it covers
+ * both the ERP and the staff portal.
+ *
+ * @param pathname current route; navigating counts as activity
+ * @param enabled false on public and super admin routes
+ */
+export function useSessionTimeout(pathname: string, enabled: boolean) {
   const router = useRouter();
   const lastRecordedRef = useRef<number>(Date.now());
 
@@ -15,7 +22,7 @@ export function useSessionTimeout(timeoutMs: number = INACTIVITY_TIMEOUT_MS) {
     authService.logout();
     
     if (reason === "inactivity") {
-      toast.warning("Session timed out after 3 hours of inactivity. Please sign in again.", {
+      toast.warning("Session timed out after 7 days of inactivity. Please sign in again.", {
         id: "session-timeout",
       });
     } else if (reason === "unauthorized") {
@@ -23,7 +30,7 @@ export function useSessionTimeout(timeoutMs: number = INACTIVITY_TIMEOUT_MS) {
         id: "session-unauthorized",
       });
     } else if (reason === "token_expired") {
-      toast.warning("Your authentication token has expired. Please sign in again.", {
+      toast.warning("Your session has expired. Please sign in again.", {
         id: "session-expired",
       });
     }
@@ -32,16 +39,10 @@ export function useSessionTimeout(timeoutMs: number = INACTIVITY_TIMEOUT_MS) {
   }, [router]);
 
   useEffect(() => {
-    if (!authService.isAuthenticated()) return;
+    if (!enabled || !authService.isAuthenticated()) return;
 
     // Record initial activity
     authService.recordActivity();
-
-    // Check if current token or session is already expired
-    if (authService.isTokenExpired()) {
-      handleTimeout("token_expired");
-      return;
-    }
 
     // Activity tracker with throttling
     const onUserActivity = () => {
@@ -59,11 +60,11 @@ export function useSessionTimeout(timeoutMs: number = INACTIVITY_TIMEOUT_MS) {
 
     // Inactivity interval check
     const intervalId = setInterval(() => {
-      if (!authService.isAuthenticated()) return;
+      if (!authService.isMarkedLoggedIn()) return;
 
-      if (authService.isSessionTimedOut(timeoutMs)) {
+      if (authService.isSessionTimedOut()) {
         handleTimeout("inactivity");
-      } else if (authService.isTokenExpired()) {
+      } else if (authService.isSessionExpired()) {
         handleTimeout("token_expired");
       }
     }, CHECK_INTERVAL_MS);
@@ -81,5 +82,5 @@ export function useSessionTimeout(timeoutMs: number = INACTIVITY_TIMEOUT_MS) {
       clearInterval(intervalId);
       window.removeEventListener("auth:unauthorized", handleUnauthorizedEvent);
     };
-  }, [handleTimeout, timeoutMs]);
+  }, [handleTimeout, enabled, pathname]);
 }

@@ -41,7 +41,10 @@ export interface AuthUser {
 }
 
 export interface AuthResponse {
+  /** Access token, valid 1 hour. */
   token: string;
+  /** Renews the access token; replaced on every use. */
+  refreshToken?: string;
   user: AuthUser;
 }
 

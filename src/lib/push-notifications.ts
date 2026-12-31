@@ -263,25 +263,26 @@ export async function syncPushSubscription(): Promise<void> {
  * on this device is re-attached by `syncPushSubscription`. Needs the token captured
  * before it is cleared.
  */
-export function detachPushOnLogout(token: string, apiBase: string): void {
+export async function detachPushOnLogout(
+  token: string,
+  apiBase: string,
+): Promise<void> {
   if (!isPushSupported()) return;
-  void (async () => {
-    try {
-      const sub = await getCurrentSubscription();
-      if (!sub) return;
-      await fetch(`${apiBase}/api/push/unsubscribe`, {
-        method: "POST",
-        keepalive: true,
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ endpoint: sub.endpoint }),
-      });
-    } catch {
-      // ignore: logout must never be blocked by push cleanup
-    }
-  })();
+  try {
+    const sub = await getCurrentSubscription();
+    if (!sub) return;
+    await fetch(`${apiBase}/api/push/unsubscribe`, {
+      method: "POST",
+      keepalive: true,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ endpoint: sub.endpoint }),
+    });
+  } catch {
+    // ignore: logout must never be blocked by push cleanup
+  }
 }
 
 export async function sendTestPush(): Promise<{

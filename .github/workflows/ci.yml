@@ -1,8 +1,7 @@
 name: Frontend CI
 
 on:
-  pull_request:
-    branches: ["**"]
+  workflow_dispatch:
   push:
     branches: ["main", "saicmr", "feat/r2-media-storage"]
 

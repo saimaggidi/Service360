@@ -5,12 +5,21 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatDuration, formatUnixDateTime, superAdminApi } from "../shared-components/superadmin-api";
+import { LOGIN_EVENT_LABELS, loginEventLabel } from "../shared-components/login-events";
 import { SuperAdminLayout } from "../shared-components/SuperAdminLayout";
 
 export function LoginActivityPage({ mode = "login" }: { mode?: "login" | "logout" }) {
   const [search, setSearch] = useState("");
+  const [eventType, setEventType] = useState("all");
   const [events, setEvents] = useState<any[]>([]);
   const [sessions, setSessions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -20,7 +29,7 @@ export function LoginActivityPage({ mode = "login" }: { mode?: "login" | "logout
       setLoading(true);
       const [evRes, sesRes] = await Promise.all([
         superAdminApi.listLoginEvents({
-          eventType: mode === "logout" ? "logout" : undefined,
+          eventType: mode === "logout" ? "logout" : eventType,
           search: search.trim() || undefined,
           limit: 50,
         }),
@@ -36,7 +45,7 @@ export function LoginActivityPage({ mode = "login" }: { mode?: "login" | "logout
     } finally {
       setLoading(false);
     }
-  }, [mode, search]);
+  }, [mode, search, eventType]);
 
   useEffect(() => {
     void load();
@@ -155,7 +164,20 @@ export function LoginActivityPage({ mode = "login" }: { mode?: "login" | "logout
           </Card>
         </TabsContent>
 
-        <TabsContent value="events">
+        <TabsContent value="events" className="space-y-3">
+          {mode === "login" && (
+            <Select value={eventType} onValueChange={setEventType}>
+              <SelectTrigger className="h-9 w-56 bg-white text-xs" aria-label="Filter by event">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all" className="text-xs">All events</SelectItem>
+                {Object.entries(LOGIN_EVENT_LABELS).map(([value, label]) => (
+                  <SelectItem key={value} value={value} className="text-xs">{label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
           <Card>
             <CardContent className="p-0 overflow-x-auto">
               <table className="w-full text-xs">
@@ -175,7 +197,7 @@ export function LoginActivityPage({ mode = "login" }: { mode?: "login" | "logout
                     <tr key={ev.logId} className="hover:bg-slate-50">
                       <td className="px-4 py-3 font-semibold">{ev.usernameOrEmail}</td>
                       <td className="px-4 py-3">{ev.organizationName || "—"}</td>
-                      <td className="px-4 py-3">{ev.eventType}</td>
+                      <td className="px-4 py-3">{loginEventLabel(ev.eventType)}</td>
                       <td className="px-4 py-3">
                         <Badge
                           className={

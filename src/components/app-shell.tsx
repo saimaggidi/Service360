@@ -10,7 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { authService, useSessionTimeout } from "@/features/auth";
+import { authService } from "@/features/auth";
 
 import {
   Sidebar,
@@ -344,8 +344,6 @@ export function AppShell({
     onToggleTheme: handleToggleTheme,
   });
 
-  // Monitor user inactivity (3-hour auto-logout) and global auth events
-  useSessionTimeout();
   const badges = useNavBadges(!isAuthChecking);
 
   useEffect(() => {

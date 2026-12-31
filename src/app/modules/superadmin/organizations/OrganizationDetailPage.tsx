@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatBytes, getWarningBadgeMeta } from "../shared-components/format-bytes";
 import { formatDuration, formatUnixDateTime, superAdminApi } from "../shared-components/superadmin-api";
+import { loginEventLabel } from "../shared-components/login-events";
 import { SuperAdminLayout } from "../shared-components/SuperAdminLayout";
 
 export function OrganizationDetailPage() {
@@ -145,7 +146,7 @@ export function OrganizationDetailPage() {
                     {(data.loginHistory ?? []).map((l: any) => (
                       <tr key={l.logId}>
                         <td className="px-4 py-2.5 font-semibold">{l.usernameOrEmail}</td>
-                        <td className="px-4 py-2.5">{l.eventType}</td>
+                        <td className="px-4 py-2.5">{loginEventLabel(l.eventType)}</td>
                         <td className="px-4 py-2.5">
                           <Badge className={l.authenticationResult === "success" ? "bg-emerald-100 text-emerald-800 border-0" : "bg-rose-100 text-rose-800 border-0"}>
                             {l.authenticationResult}
