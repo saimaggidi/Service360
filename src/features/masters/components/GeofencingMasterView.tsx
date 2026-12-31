@@ -106,18 +106,39 @@ export function GeofencingMasterView() {
       return;
     }
     setLocating(true);
+
+    const onSuccess = (pos: GeolocationPosition) => {
+      setLatitude(pos.coords.latitude.toFixed(6));
+      setLongitude(pos.coords.longitude.toFixed(6));
+      setLocating(false);
+      toast.success(`Captured current GPS (±${Math.round(pos.coords.accuracy)} m)`);
+    };
+
+    const onError = (err: GeolocationPositionError) => {
+      setLocating(false);
+      const msg =
+        err.code === 1
+          ? "Location permission denied. Allow location access in browser settings."
+          : err.code === 3
+            ? "Location request timed out. Try again or paste a Google Maps link."
+            : err.message || "Could not capture current location.";
+      toast.error(msg);
+    };
+
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLatitude(pos.coords.latitude.toFixed(6));
-        setLongitude(pos.coords.longitude.toFixed(6));
-        setLocating(false);
-        toast.success(`Captured current GPS (±${Math.round(pos.coords.accuracy)} m)`);
-      },
+      onSuccess,
       (err) => {
-        setLocating(false);
-        toast.error(err.message || "Could not capture current location.");
+        if (err.code === 2 || err.code === 3) {
+          navigator.geolocation.getCurrentPosition(onSuccess, onError, {
+            enableHighAccuracy: false,
+            timeout: 12000,
+            maximumAge: 60000,
+          });
+          return;
+        }
+        onError(err);
       },
-      { enableHighAccuracy: true, timeout: 10000 },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 },
     );
   };
 
