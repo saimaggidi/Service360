@@ -1061,7 +1061,7 @@ export function AddStaffPage({ mode = "create", staffId: propStaffId }: AddStaff
               <div>
                 <Label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
                   <IndianRupee className="h-3.5 w-3.5 text-emerald-600" />
-                  <span>Monthly Base Salary (₹)</span> <span className="text-destructive font-bold">*</span>
+                  <span>Monthly Base Salary (₹)</span>
                 </Label>
                 <Input
                   type="number"

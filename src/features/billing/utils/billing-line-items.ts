@@ -70,6 +70,9 @@ export interface LineItem {
   taxAmount: number; // Calculated Tax for this line
   subtotal: number; // Taxable base
   total: number; // Line total with GST (taxable + taxAmount)
+  installationRequired?: boolean;
+  serviceRequired?: boolean;
+  addToCustomerProfile?: boolean;
 }
 
 export interface LineBreakdownTotals {
@@ -256,6 +259,8 @@ export function mapItemSearchResultsToCatalog(
         fieldStock: r.fieldStock !== undefined && r.fieldStock !== null ? Number(r.fieldStock) : undefined,
         totalStock: r.totalStock !== undefined && r.totalStock !== null ? Number(r.totalStock) : undefined,
         negativeStockAllowed: Boolean((r as { negativeStockAllowed?: boolean }).negativeStockAllowed),
+        installationRequired: (r as { installationRequired?: boolean }).installationRequired !== false,
+        serviceRequired: (r as { serviceRequired?: boolean }).serviceRequired !== false,
       };
     });
 }
@@ -403,6 +408,16 @@ export function calculateLineItem(
     taxAmount,
     subtotal: taxableAmount,
     total,
+    installationRequired:
+      updates.installationRequired !== undefined
+        ? updates.installationRequired
+        : target.installationRequired,
+    serviceRequired:
+      updates.serviceRequired !== undefined ? updates.serviceRequired : target.serviceRequired,
+    addToCustomerProfile:
+      updates.addToCustomerProfile !== undefined
+        ? updates.addToCustomerProfile
+        : target.addToCustomerProfile,
   };
 }
 
@@ -425,6 +440,7 @@ export interface SavedOrderItemInput {
   taxableAmount?: number | string | null;
   taxAmount?: number | string | null;
   lineTotal?: number | string | null;
+  addToCustomerProfile?: boolean | null;
 }
 
 /**
@@ -478,6 +494,10 @@ export function hydrateLineItemFromSavedOrder(
     subtotal,
     total,
     itemType: it.itemType || "product",
+    addToCustomerProfile:
+      it.addToCustomerProfile !== undefined && it.addToCustomerProfile !== null
+        ? Boolean(it.addToCustomerProfile)
+        : undefined,
   };
 }
 
@@ -592,6 +612,9 @@ export function populateItemFromCatalog(
     taxAmount,
     subtotal: taxableAmount,
     total,
+    installationRequired: itemType === "product" ? prod.installationRequired !== false : false,
+    serviceRequired: itemType === "product" ? prod.serviceRequired !== false : false,
+    addToCustomerProfile: undefined,
   };
 }
 

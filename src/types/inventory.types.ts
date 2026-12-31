@@ -38,6 +38,8 @@ export interface CatalogProductItem {
   warranty?: string;
   warrantyId?: string;
   warrantyMonths: number;
+  installationRequired?: boolean;
+  serviceRequired?: boolean;
   warrantyType: string;
   warrantyTypeId?: string;
   taxRate?: number;
@@ -178,6 +180,8 @@ export interface CatalogFormData {
   reorderLevel?: number | string;
   allowNegative?: boolean;
   negativeStockAllowed?: boolean;
+  installationRequired?: boolean;
+  serviceRequired?: boolean;
   isSparePart?: boolean;
   barcode?: string;
   barcodeOption?: "auto" | "manual" | string;
@@ -243,6 +247,8 @@ export interface CatalogItemInput {
   reorderLevel?: number | string;
   allowNegative?: boolean;
   negativeStockAllowed?: boolean;
+  installationRequired?: boolean;
+  serviceRequired?: boolean;
   isSparePart?: boolean;
   barcode?: string;
   barcodeOption?: "auto" | "manual" | string;

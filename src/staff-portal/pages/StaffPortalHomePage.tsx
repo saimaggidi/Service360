@@ -24,6 +24,16 @@ import { Badge } from "@/components/ui/badge";
 import { formatDisplayDateTime } from "@/lib/date-utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { StaffPortalLayout } from "../components/StaffPortalLayout";
 import { staffPortalService, type StaffPortalDashboardDto } from "../services/staff-portal.service";
 
@@ -36,6 +46,10 @@ export function StaffPortalHomePage() {
   const [data, setData] = useState<StaffPortalDashboardDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [acting, setActing] = useState(false);
+  const [confirmShift, setConfirmShift] = useState<{
+    action: "login" | "logout" | "break_start" | "break_end";
+    breakType?: "Lunch" | "Short Break";
+  } | null>(null);
   const [geoPolicy, setGeoPolicy] = useState<{
     geofenceMode: "everywhere" | "restricted";
     locations: Array<{
@@ -302,7 +316,7 @@ export function StaffPortalHomePage() {
             {todayState === "not_logged_in" && (
               <Button
                 disabled={acting || (geofenceCheck.restricted && !geofenceCheck.allowed)}
-                onClick={() => void handleShiftAction("login")}
+                onClick={() => setConfirmShift({ action: "login" })}
                 className="flex-1 min-h-12 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold gap-2 text-sm disabled:opacity-60"
               >
                 {acting ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
@@ -315,7 +329,7 @@ export function StaffPortalHomePage() {
                 <Button
                   disabled={acting}
                   variant="secondary"
-                  onClick={() => void handleShiftAction("break_start", "Short Break")}
+                  onClick={() => setConfirmShift({ action: "break_start", breakType: "Short Break" })}
                   className="flex-1 min-h-11 bg-white/15 hover:bg-white/25 text-white border-0 font-semibold gap-1.5"
                 >
                   <Coffee className="h-4 w-4" />
@@ -323,7 +337,7 @@ export function StaffPortalHomePage() {
                 </Button>
                 <Button
                   disabled={acting || (geofenceCheck.restricted && !geofenceCheck.allowed)}
-                  onClick={() => void handleShiftAction("logout")}
+                  onClick={() => setConfirmShift({ action: "logout" })}
                   className="flex-1 min-h-11 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold gap-1.5 disabled:opacity-60"
                 >
                   <LogOut className="h-4 w-4" />
@@ -335,7 +349,7 @@ export function StaffPortalHomePage() {
             {(todayState === "on_break" || todayState === "break_requested") && (
               <Button
                 disabled={acting}
-                onClick={() => void handleShiftAction("break_end")}
+                onClick={() => setConfirmShift({ action: "break_end" })}
                 className="flex-1 min-h-12 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold gap-2"
               >
                 Resume Shift
@@ -350,6 +364,55 @@ export function StaffPortalHomePage() {
           </div>
         </CardContent>
       </Card>
+
+      {/* Shift Action Confirmation Pop-up */}
+      <AlertDialog
+        open={confirmShift !== null}
+        onOpenChange={(open) => {
+          if (!open && !acting) setConfirmShift(null);
+        }}
+      >
+        <AlertDialogContent className="max-w-sm rounded-xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {confirmShift?.action === "login"
+                ? "Punch In?"
+                : confirmShift?.action === "logout"
+                  ? "Punch Out?"
+                  : confirmShift?.action === "break_start"
+                    ? "Start Break?"
+                    : "Resume Shift?"}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {confirmShift?.action === "login"
+                ? "Are you sure you want to punch in for today's shift?"
+                : confirmShift?.action === "logout"
+                  ? "Are you sure you want to punch out and end today's shift?"
+                  : confirmShift?.action === "break_start"
+                    ? "Are you sure you want to start your break?"
+                    : "Are you sure you want to end your break and resume shift?"}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={acting} className="cursor-pointer">
+              No
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={acting}
+              className="cursor-pointer gap-1.5"
+              onClick={async (e) => {
+                e.preventDefault();
+                if (!confirmShift || acting) return;
+                await handleShiftAction(confirmShift.action, confirmShift.breakType);
+                setConfirmShift(null);
+              }}
+            >
+              {acting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              Yes
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* 2. Field Agent Quick Action Cards */}
       {isFieldAgent && data?.fieldOps && (

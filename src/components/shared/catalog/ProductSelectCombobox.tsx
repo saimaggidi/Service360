@@ -40,6 +40,8 @@ export interface CatalogProductItem {
   warrantyName?: string | null;
   warrantyId?: string | null;
   warrantyCode?: string | null;
+  installationRequired?: boolean;
+  serviceRequired?: boolean;
   brand?: string | null;
   modelName?: string | null;
   modelNumber?: string | null;

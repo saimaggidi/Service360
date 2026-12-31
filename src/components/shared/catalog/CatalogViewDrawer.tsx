@@ -119,6 +119,8 @@ export interface CatalogViewItem {
   reorder?: number | string;
   reorderLevel?: number | string;
   allowNegative?: boolean;
+  installationRequired?: boolean;
+  serviceRequired?: boolean;
   referralCommissionEnabled?: boolean;
   referralRewardType?: string;
   referralRewardValue?: number | string;
@@ -510,6 +512,8 @@ export function CatalogViewDrawer({
                         ["Stock", item.stock ?? "—"],
                         ["Reorder Level", item.reorder ?? item.reorderLevel ?? "—"],
                         ["Allow Negative Stock", item.allowNegative ? "Yes" : "No"],
+                        ["Installation Required", item.installationRequired === false ? "No" : "Yes"],
+                        ["Annual / Periodic Service", item.serviceRequired === false ? "No" : "Yes"],
                         [
                           "Referral Commission",
                           item.referralCommissionEnabled === false ? "Disabled" : "Enabled",

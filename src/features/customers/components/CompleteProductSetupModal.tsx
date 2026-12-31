@@ -199,11 +199,21 @@ export function CompleteProductSetupModal({
     setModelName(product.modelName || product.productName || "");
     setWarrantyCode(product.warrantyCode || "");
 
+    const rawTl = (product.warrantyTimeline || "").trim();
+    const normTl = rawTl.toLowerCase();
+    const hasExplicitWarranty =
+      Boolean(product.warrantyCode?.trim()) ||
+      (Boolean(rawTl) &&
+        normTl !== "none" &&
+        normTl !== "no warranty" &&
+        normTl !== "0" &&
+        normTl !== "0 months");
     const isNoWarranty =
-      product.warrantyTimeline === "None" ||
-      product.warrantyTimeline === "No Warranty" ||
-      (!product.warrantyTimeline && !product.warrantyStartDate) ||
-      (product.productType === "existing" && !product.warrantyTimeline && !product.warrantyStartDate);
+      !hasExplicitWarranty &&
+      (normTl === "none" ||
+        normTl === "no warranty" ||
+        (!product.warrantyTimeline && !product.warrantyStartDate && !product.warrantyEndDate) ||
+        (product.productType === "existing" && !product.warrantyTimeline && !product.warrantyStartDate));
 
     if (isNoWarranty) {
       setWarrantyTimeline("None");
@@ -211,7 +221,7 @@ export function CompleteProductSetupModal({
       setWarrantyEndDate("");
       setFirstServiceDate("");
     } else {
-      setWarrantyTimeline(product.warrantyTimeline || "");
+      setWarrantyTimeline(rawTl || product.warrantyCode || "");
 
       const startD = product.warrantyStartDate || product.purchaseDate || todayStr;
       setWarrantyStartDate(startD);
@@ -219,7 +229,7 @@ export function CompleteProductSetupModal({
       if (product.warrantyEndDate) {
         setWarrantyEndDate(product.warrantyEndDate);
       } else {
-        const months = parseDurationMonths(product.warrantyTimeline) || 12;
+        const months = parseDurationMonths(rawTl || product.warrantyTimeline) || 12;
         const endD = new Date(startD);
         endD.setMonth(endD.getMonth() + months);
         setWarrantyEndDate(formatDateISO(endD));

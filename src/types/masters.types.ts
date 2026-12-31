@@ -573,6 +573,8 @@ export interface ItemSearchResultItem {
   isSparePart?: boolean;
   warrantyMonths?: number | null;
   warrantyName?: string | null;
+  installationRequired?: boolean;
+  serviceRequired?: boolean;
 }
 
 export interface ItemSearchParams {

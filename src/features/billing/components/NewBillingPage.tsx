@@ -452,6 +452,15 @@ export function NewBillingPage() {
     });
   }, [items]);
 
+  // Discriminator: True only when at least one product requires installation or annual/periodic service
+  const hasServiceableProducts = useMemo(() => {
+    return items.some((i) => {
+      const type = resolveItemType(i);
+      if (type !== "product" || !Boolean(i.productId || i.name.trim())) return false;
+      return i.installationRequired !== false || i.serviceRequired !== false;
+    });
+  }, [items]);
+
   const handleToggleGstOption = (newOption: "Included" | "Excluded") => {
     setGstOption(newOption);
     setItems((prev) => prev.map((item) => calculateLineItem(item, {}, newOption)));
@@ -967,11 +976,34 @@ export function NewBillingPage() {
         }
       }
 
-      // Phase 3 Orchestration: Auto-create Customer Profile only when opted in
+      const getEffectiveAddToProfile = (line: LineItem): boolean => {
+        if (resolveItemType(line) !== "product") return false;
+        const isServiceable =
+          line.installationRequired !== false || line.serviceRequired !== false;
+        if (customerSegment === "B2C" && !finalCustomerId) {
+          // New B2C customer: mandatory when installation or annual service is required; optional (default false) otherwise
+          return isServiceable ? true : Boolean(line.addToCustomerProfile ?? false);
+        }
+        if (customerSegment === "B2C" && finalCustomerId) {
+          // Existing B2C customer: default true for both serviceable and non-serviceable
+          return line.addToCustomerProfile ?? true;
+        }
+        // B2B customer: optional, default false
+        return line.addToCustomerProfile ?? false;
+      };
+
+      const hasAnyProfileProduct = items.some(
+        (i) =>
+          resolveItemType(i) === "product" &&
+          Boolean(i.productId || i.name.trim()) &&
+          getEffectiveAddToProfile(i)
+      );
+
+      // Phase 3 Orchestration: Auto-create Customer Profile only when opted in (or mandatory for serviceable B2C new customer)
       const shouldCreateProfile =
         !finalCustomerId && (
-          (customerSegment === "B2B" && createB2bProfile) ||
-          (customerSegment === "B2C" && (hasProducts || createCustomerProfileForSpares))
+          (customerSegment === "B2B" && (createB2bProfile || hasAnyProfileProduct)) ||
+          (customerSegment === "B2C" && (hasAnyProfileProduct || createCustomerProfileForSpares))
         );
 
       if (shouldCreateProfile) {
@@ -1014,7 +1046,10 @@ export function NewBillingPage() {
           }
         } catch (custCreateErr: unknown) {
           const cMsg = custCreateErr instanceof Error ? custCreateErr.message : String(custCreateErr);
-          console.warn("[Billing] Auto-create customer profile fallback:", cMsg);
+          toast.error(`Could not create customer profile: ${cMsg}`);
+          isSubmittingRef.current = false;
+          setSubmittingAction(null);
+          return;
         }
       }
 
@@ -1072,6 +1107,9 @@ export function NewBillingPage() {
             taxableAmount: i.subtotal,
             taxAmount: i.taxAmount,
             lineTotal: i.total,
+            ...(itemType === "product"
+              ? { addToCustomerProfile: getEffectiveAddToProfile(i) }
+              : {}),
           };
         });
 
@@ -1152,19 +1190,25 @@ export function NewBillingPage() {
         // Walk-in billing buyers (custTargetId === null) only record Invoice + DuePayment without creating a customer profile.
         const isB2BSale = customerSegment === "B2B";
 
-        if (custTargetId && !isB2BSale && status === "Completed") {
-          // 1. Auto-link sold products to Customer Profile (B2C)
-          // When salesOrderId is present, backend applyCompletion automatically generated the Pending Setup units atomically.
+        if (custTargetId && status === "Completed") {
+          // 1. Auto-link sold products to Customer Profile (respects per-line addToCustomerProfile checkbox)
+          // When salesOrderId is present, backend applyCompletion automatically generated the rows atomically.
           // Only if salesOrderId was not generated (e.g. offline fallback) do we create client-side records.
           if (!salesOrderId || !isUuid(salesOrderId)) {
             const productItems = items.filter(
-              (i) => resolveItemType(i) === "product" && Boolean(i.productId || i.name.trim())
+              (i) =>
+                resolveItemType(i) === "product" &&
+                Boolean(i.productId || i.name.trim()) &&
+                getEffectiveAddToProfile(i)
             );
             if (productItems.length > 0) {
               try {
                 const rows: Parameters<typeof customerProductService.create>[0][] = [];
                 productItems.forEach((prod) => {
                   const qty = Math.max(1, prod.qty || 1);
+                  const instReq = prod.installationRequired !== false;
+                  const svcReq = prod.serviceRequired !== false;
+                  const isOwnershipOnly = !instReq && !svcReq;
                   for (let u = 1; u <= qty; u++) {
                     rows.push({
                       customerId: custTargetId,
@@ -1178,10 +1222,15 @@ export function NewBillingPage() {
                       invoiceNumber: orderIdentifier,
                       salesOrderId: null,
                       purchaseDate: formatDateISO(new Date()),
-                      status: "Pending Setup",
-                      installationRequired: true,
-                      installationStatus: "Pending",
-                      registrationStatus: "Pending",
+                      status: isOwnershipOnly
+                        ? "Active"
+                        : instReq
+                          ? "Pending Setup"
+                          : "Pending Registration",
+                      installationRequired: instReq,
+                      serviceRequired: svcReq,
+                      installationStatus: instReq ? "Pending" : "Not Required",
+                      registrationStatus: isOwnershipOnly ? "Completed" : "Pending",
                       warrantyTimeline: null,
                       warrantyStartDate: null,
                     });
@@ -1200,7 +1249,7 @@ export function NewBillingPage() {
           // 2. Spare parts sold on Completed sales orders are tracked atomically by the backend in customer_spare_parts
           //    (covering Onboarded, Service Guest, and Walk-in buyers).
         } else {
-          console.info(`[Billing] B2B bulk invoice ${orderIdentifier} for ${finalCustomerName}. Invoice-only tracking: central stock and financial ledgers updated, individual asset rows omitted.`);
+          console.info(`[Billing] Invoice ${orderIdentifier} for ${finalCustomerName}. Invoice-only tracking: central stock and financial ledgers updated.`);
         }
 
         // 3. Centralized Unified Invoice & Due Payment
@@ -1451,7 +1500,18 @@ export function NewBillingPage() {
         return;
       }
     } else {
-      if (!customerName.trim() && (hasProducts || createCustomerProfileForSpares || duePayment > 0)) {
+      const needsProfile = items.some((line) => {
+        if (resolveItemType(line) !== "product" || !Boolean(line.productId || line.name.trim())) {
+          return false;
+        }
+        const isServiceable =
+          line.installationRequired !== false || line.serviceRequired !== false;
+        if (customerSegment === "B2C" && !customerId) {
+          return isServiceable ? true : Boolean(line.addToCustomerProfile ?? false);
+        }
+        return line.addToCustomerProfile ?? true;
+      });
+      if (!customerName.trim() && (needsProfile || createCustomerProfileForSpares || duePayment > 0)) {
         toast.error(
           duePayment > 0
             ? "Please enter customer name so the due payment can be tracked."
@@ -1591,10 +1651,12 @@ export function NewBillingPage() {
               {/* Segment guidance indicator */}
               <div className="text-[11px] text-muted-foreground">
                 {customerSegment === "B2C" ? (
-                  hasProducts ? (
+                  hasServiceableProducts ? (
                     <span className="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
-                      <Check className="h-3.5 w-3.5" /> Products detected • Customer profile will be auto-created & equipment linked
+                      <Check className="h-3.5 w-3.5" /> Serviceable products detected • Customer profile will be auto-created & equipment linked
                     </span>
+                  ) : hasProducts ? (
+                    <span>No-installation / no-service product sale • Optional customer profile</span>
                   ) : (
                     <span>Spare parts / Services sale • Optional customer profile</span>
                   )
@@ -1785,8 +1847,8 @@ export function NewBillingPage() {
                   />
                 </div>
 
-                {/* Checkbox when Spare Parts only (Flow Diagram Branch) & New Customer only */}
-                {!hasProducts && !customerId && (
+                {/* Checkbox when Spare Parts / Non-serviceable Retail Products only & New Customer only */}
+                {!hasServiceableProducts && !customerId && (
                   <div className="col-span-full pt-1">
                     <div className="flex items-center gap-2.5 p-3 rounded-lg border border-border/80 bg-muted/20">
                       <input
@@ -1797,7 +1859,9 @@ export function NewBillingPage() {
                         className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary cursor-pointer"
                       />
                       <label htmlFor="createCustProfileSpares" className="text-xs font-medium text-foreground cursor-pointer select-none">
-                        Create Customer Profile for this spare parts / services sale?
+                        {hasProducts
+                          ? "Create Customer Profile for this sale?"
+                          : "Create Customer Profile for this spare parts / services sale?"}
                         <span className="text-muted-foreground ml-1.5 block sm:inline">
                           (If unchecked, this will be saved as a quick Guest Invoice without creating a profile)
                         </span>
@@ -2382,6 +2446,63 @@ export function NewBillingPage() {
                         </span>
                       </div>
                     </div>
+
+                    {/* Per-line Customer Profile / Installation & Service Tracking Toggle */}
+                    {hasProduct && resolveItemType(row) === "product" && (() => {
+                      const instReq = row.installationRequired !== false;
+                      const svcReq = row.serviceRequired !== false;
+                      const isServiceable = instReq || svcReq;
+                      const isNewB2C = customerSegment === "B2C" && !customerId;
+                      const isLocked = isNewB2C && isServiceable;
+                      const isChecked = isLocked
+                        ? true
+                        : row.addToCustomerProfile !== undefined
+                          ? row.addToCustomerProfile
+                          : customerSegment === "B2C" && Boolean(customerId);
+                      const hint = !isChecked
+                        ? "Direct sale only — no customer product record or service tracking"
+                        : instReq && svcReq
+                          ? "Creates profile + pending installation & annual service tracking"
+                          : instReq && !svcReq
+                            ? "Creates profile + pending installation (no annual service)"
+                            : !instReq && svcReq
+                              ? "Creates profile + annual service tracking (no installation)"
+                              : "Ownership record only (no installation or service calls)";
+                      return (
+                        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-border/80 bg-muted/30 px-3 py-1.5 text-[11px]">
+                          <label
+                            className={cn(
+                              "flex items-center gap-2 font-medium text-foreground select-none",
+                              isLocked ? "cursor-not-allowed opacity-90" : "cursor-pointer"
+                            )}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              disabled={isLocked}
+                              onChange={(e) =>
+                                handleUpdateItem(idx, {
+                                  addToCustomerProfile: e.target.checked,
+                                })
+                              }
+                              className="h-3.5 w-3.5 rounded border-input accent-primary"
+                            />
+                            <span>Add to Customer Profile</span>
+                            {isLocked && (
+                              <Badge variant="outline" className="text-[9px] px-1.5 py-0 border-amber-400 text-amber-700 bg-amber-50 dark:bg-amber-950/50 dark:text-amber-300">
+                                Required
+                              </Badge>
+                            )}
+                            {!isServiceable && (
+                              <Badge variant="outline" className="text-[9px] px-1.5 py-0 border-slate-300 text-slate-600 bg-slate-50 dark:bg-slate-900 dark:text-slate-300">
+                                Retail / No Service
+                              </Badge>
+                            )}
+                          </label>
+                          <span className="text-[10px] text-muted-foreground">{hint}</span>
+                        </div>
+                      );
+                    })()}
                   </div>
                 );
               })}
