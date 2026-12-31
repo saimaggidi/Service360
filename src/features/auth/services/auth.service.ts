@@ -90,6 +90,69 @@ class AuthService {
   }
 
   /**
+   * Requests a password-reset OTP email (anti-enumeration safe response).
+   * POST /api/auth/forgot-password/request-otp
+   */
+  public async requestForgotPasswordOtp(email: string): Promise<{
+    sent: boolean;
+    expiresInSeconds: number;
+    resendAfterSeconds: number;
+  }> {
+    const response = await apiClient.post<{
+      data: {
+        sent: boolean;
+        expiresInSeconds: number;
+        resendAfterSeconds: number;
+      };
+    }>("/api/auth/forgot-password/request-otp", {
+      email: email.trim().toLowerCase(),
+    });
+    return response.data;
+  }
+
+  /**
+   * Resets a user's password using an emailed 6-digit OTP.
+   * POST /api/auth/forgot-password/reset
+   */
+  public async resetPasswordWithOtp(payload: {
+    email: string;
+    otp: string;
+    newPassword: string;
+  }): Promise<{ success: boolean }> {
+    const response = await apiClient.post<{
+      success?: boolean;
+      data?: { success: boolean };
+    }>("/api/auth/forgot-password/reset", {
+      email: payload.email.trim().toLowerCase(),
+      otp: payload.otp.trim(),
+      newPassword: payload.newPassword,
+    });
+    return unwrapApiData<{ success: boolean }>(response);
+  }
+
+  /**
+   * Activates a staff portal account / sets password via single-use emailed token
+   * and persists the returned session for auto-login.
+   * POST /api/auth/activate-password
+   */
+  public async activatePasswordWithToken(payload: {
+    email: string;
+    token: string;
+    newPassword: string;
+  }): Promise<AuthResponse> {
+    const response = await apiClient.post<AuthResponse | { data: AuthResponse }>(
+      "/api/auth/activate-password",
+      {
+        token: payload.token.trim(),
+        newPassword: payload.newPassword,
+      },
+    );
+    const authRes = unwrapApiData<AuthResponse>(response);
+    this.saveSession(authRes);
+    return authRes;
+  }
+
+  /**
    * Persists authenticated user session and updates global active user
    */
   public saveSession(
