@@ -65,7 +65,33 @@ import {
   ArrowLeftRight,
   RotateCw,
   Image as ImageIcon,
+  MoreVertical,
+  Upload,
+  Download,
+  FileSpreadsheet,
 } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  ProductBulkUploadDialog,
+  downloadProductBulkTemplate,
+  downloadProductMasterReference,
+} from "./ProductBulkUploadDialog";
+import {
+  SparePartBulkUploadDialog,
+  downloadSpareBulkTemplate,
+  downloadSpareMasterReference,
+} from "./SparePartBulkUploadDialog";
+import {
+  ServicePricingBulkUploadDialog,
+  downloadServicePricingBulkTemplate,
+} from "./ServicePricingBulkUploadDialog";
 import {
   Dialog,
   DialogContent,
@@ -456,6 +482,9 @@ export function InventoryPage() {
   const [viewItem, setViewItem] = useState<CatalogItem | null>(null);
 
   const [productView, setProductView] = useState<"table" | "card">("table");
+  const [productBulkUploadOpen, setProductBulkUploadOpen] = useState(false);
+  const [spareBulkUploadOpen, setSpareBulkUploadOpen] = useState(false);
+  const [pricingBulkUploadOpen, setPricingBulkUploadOpen] = useState(false);
   const [spareView, setSpareView] = useState<"table" | "card">("table");
   const [pricingView, setPricingView] = useState<"table" | "card">("table");
   
@@ -1139,6 +1168,49 @@ export function InventoryPage() {
                     activeCount={activeFilterCount}
                   />
 
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-9 px-3 flex items-center gap-1.5 cursor-pointer font-bold shrink-0 bg-background hover:bg-accent"
+                        title="More Actions"
+                      >
+                        <MoreVertical className="h-4 w-4 text-muted-foreground" />
+                        <span className="text-xs">More</span>
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-52 bg-card border-border shadow-md">
+                      <DropdownMenuLabel className="text-xs text-muted-foreground font-semibold">
+                        Product Actions
+                      </DropdownMenuLabel>
+                      <DropdownMenuSeparator />
+                      {hasPermission("inventory:create") && (
+                        <DropdownMenuItem
+                          onClick={() => setProductBulkUploadOpen(true)}
+                          className="cursor-pointer gap-2 text-xs font-medium hover:bg-accent"
+                        >
+                          <Upload className="h-4 w-4 text-primary" />
+                          <span>Bulk Upload</span>
+                        </DropdownMenuItem>
+                      )}
+                      <DropdownMenuItem
+                        onClick={downloadProductBulkTemplate}
+                        className="cursor-pointer gap-2 text-xs font-medium hover:bg-accent"
+                      >
+                        <FileSpreadsheet className="h-4 w-4 text-muted-foreground" />
+                        <span>Download Template</span>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onClick={() => void downloadProductMasterReference()}
+                        className="cursor-pointer gap-2 text-xs font-medium hover:bg-accent"
+                      >
+                        <Download className="h-4 w-4 text-muted-foreground" />
+                        <span>Download Master Values</span>
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+
                   <div className="flex items-center gap-0.5 rounded-lg border bg-muted/45 p-0.5 shrink-0">
                     <Button
                       variant={productView === "table" ? "secondary" : "ghost"}
@@ -1403,6 +1475,49 @@ export function InventoryPage() {
                     activeCount={activeFilterCount}
                   />
 
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-9 px-3 flex items-center gap-1.5 cursor-pointer font-bold shrink-0 bg-background hover:bg-accent"
+                        title="More Actions"
+                      >
+                        <MoreVertical className="h-4 w-4 text-muted-foreground" />
+                        <span className="text-xs">More</span>
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-52 bg-card border-border shadow-md">
+                      <DropdownMenuLabel className="text-xs text-muted-foreground font-semibold">
+                        Spare Part Actions
+                      </DropdownMenuLabel>
+                      <DropdownMenuSeparator />
+                      {hasPermission("inventory:create") && (
+                        <DropdownMenuItem
+                          onClick={() => setSpareBulkUploadOpen(true)}
+                          className="cursor-pointer gap-2 text-xs font-medium hover:bg-accent"
+                        >
+                          <Upload className="h-4 w-4 text-primary" />
+                          <span>Bulk Upload</span>
+                        </DropdownMenuItem>
+                      )}
+                      <DropdownMenuItem
+                        onClick={downloadSpareBulkTemplate}
+                        className="cursor-pointer gap-2 text-xs font-medium hover:bg-accent"
+                      >
+                        <FileSpreadsheet className="h-4 w-4 text-muted-foreground" />
+                        <span>Download Template</span>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onClick={() => void downloadSpareMasterReference()}
+                        className="cursor-pointer gap-2 text-xs font-medium hover:bg-accent"
+                      >
+                        <Download className="h-4 w-4 text-muted-foreground" />
+                        <span>Download Master Values</span>
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+
                   <div className="flex items-center gap-0.5 rounded-lg border bg-muted/45 p-0.5 shrink-0">
                     <Button
                       variant={spareView === "table" ? "secondary" : "ghost"}
@@ -1609,6 +1724,42 @@ export function InventoryPage() {
                 </div>
 
                 <div className="flex items-center gap-2 flex-wrap justify-end">
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-9 px-3 flex items-center gap-1.5 cursor-pointer font-bold shrink-0 bg-background hover:bg-accent"
+                        title="More Actions"
+                      >
+                        <MoreVertical className="h-4 w-4 text-muted-foreground" />
+                        <span className="text-xs">More</span>
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-52 bg-card border-border shadow-md">
+                      <DropdownMenuLabel className="text-xs text-muted-foreground font-semibold">
+                        Service &amp; Pricing Actions
+                      </DropdownMenuLabel>
+                      <DropdownMenuSeparator />
+                      {hasPermission("inventory:create") && (
+                        <DropdownMenuItem
+                          onClick={() => setPricingBulkUploadOpen(true)}
+                          className="cursor-pointer gap-2 text-xs font-medium hover:bg-accent"
+                        >
+                          <Upload className="h-4 w-4 text-primary" />
+                          <span>Bulk Upload</span>
+                        </DropdownMenuItem>
+                      )}
+                      <DropdownMenuItem
+                        onClick={downloadServicePricingBulkTemplate}
+                        className="cursor-pointer gap-2 text-xs font-medium hover:bg-accent"
+                      >
+                        <FileSpreadsheet className="h-4 w-4 text-muted-foreground" />
+                        <span>Download Template</span>
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+
                   <div className="flex items-center gap-0.5 rounded-lg border bg-muted/45 p-0.5 shrink-0">
                     <Button
                       variant={pricingView === "table" ? "secondary" : "ghost"}
@@ -1940,6 +2091,24 @@ export function InventoryPage() {
       </div>
 
       {/* Master-Aligned Catalog Form Drawer (Add / Edit) */}
+      <ProductBulkUploadDialog
+        open={productBulkUploadOpen}
+        onClose={() => setProductBulkUploadOpen(false)}
+        onImported={refreshProducts}
+      />
+
+      <SparePartBulkUploadDialog
+        open={spareBulkUploadOpen}
+        onClose={() => setSpareBulkUploadOpen(false)}
+        onImported={refreshSpares}
+      />
+
+      <ServicePricingBulkUploadDialog
+        open={pricingBulkUploadOpen}
+        onClose={() => setPricingBulkUploadOpen(false)}
+        onImported={refreshPricing}
+      />
+
       <CatalogFormDrawer
         open={formOpen}
         type={formType}

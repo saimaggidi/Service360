@@ -498,9 +498,6 @@ export function CatalogFormDrawer({
     if (isProductish && !String(currentBarcode || "").trim()) {
       nextErrors.barcode = "Barcode is required";
     }
-    if (type === "product" && !String(formData.brandId || formData.brand || "").trim()) {
-      nextErrors.brand = "Brand is required";
-    }
     if (isProductish && !String(formData.categoryId || formData.category || formData.categoryName || "").trim()) {
       nextErrors.category = "Category is required";
     }
@@ -792,7 +789,7 @@ export function CatalogFormDrawer({
                     </div>
 
                     <div className="grid grid-cols-3 gap-3">
-                      <Field label="Brand" required>
+                      <Field label="Brand">
                         <SearchableSelect
                           value={formData.brand || ""}
                           placeholder={
@@ -1833,42 +1830,20 @@ export function CatalogFormDrawer({
                 </Field>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="Standard Price (₹)" required>
-                  <Input
-                    type="number"
-                    value={formData.labor ?? formData.price ?? 0}
-                    onChange={(e) => {
-                      const val = e.target.value === "" ? 0 : Number(e.target.value);
-                      setFormData({
-                        ...formData,
-                        labor: val,
-                        price: val,
-                      });
-                    }}
-                  />
-                </Field>
-                <Field label="Color Theme">
-                  <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
-                    <Palette className="h-4 w-4 text-muted-foreground" />
-                    <input
-                      type="color"
-                      value={formData.color || "#3B82F6"}
-                      onChange={(e) =>
-                        setFormData({ ...formData, color: e.target.value })
-                      }
-                      className="h-6 w-10 cursor-pointer bg-transparent"
-                    />
-                    <Input
-                      value={formData.color || "#3B82F6"}
-                      onChange={(e) =>
-                        setFormData({ ...formData, color: e.target.value })
-                      }
-                      className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
-                    />
-                  </div>
-                </Field>
-              </div>
+              <Field label="Standard Price (₹)" required>
+                <Input
+                  type="number"
+                  value={formData.labor ?? formData.price ?? 0}
+                  onChange={(e) => {
+                    const val = e.target.value === "" ? 0 : Number(e.target.value);
+                    setFormData({
+                      ...formData,
+                      labor: val,
+                      price: val,
+                    });
+                  }}
+                />
+              </Field>
 
               <Field label="Description">
                 <Textarea
