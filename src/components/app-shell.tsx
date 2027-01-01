@@ -4,6 +4,7 @@ import {
   Moon,
   Sun,
   LogOut,
+  MonitorOff,
   Keyboard,
   ChevronDown,
   ChevronRight,
@@ -44,6 +45,16 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { ERP_NAV_SECTIONS, isRouteActive } from "@/components/navigation/navigation-config";
@@ -341,6 +352,9 @@ export function AppShell({
   const [isAuthChecking, setIsAuthChecking] = useState(true);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+  const [logoutAllOpen, setLogoutAllOpen] = useState(false);
+  const [loggingOutAll, setLoggingOutAll] = useState(false);
+  const [activeSessionCount, setActiveSessionCount] = useState<number | null>(null);
 
   useEffect(() => {
     const openSearch = () => setGlobalSearchOpen(true);
@@ -473,7 +487,13 @@ export function AppShell({
                     hasPermission("staff:edit"))
                 }
               />
-              <DropdownMenu>
+              <DropdownMenu
+                onOpenChange={(open) => {
+                  if (open) {
+                    void authService.getActiveSessionCount().then(setActiveSessionCount);
+                  }
+                }}
+              >
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" className="relative h-8 w-8 rounded-full p-0 flex items-center justify-center">
                     <Avatar className="h-8 w-8 border hover:ring-2 hover:ring-primary/60 transition">
@@ -538,6 +558,20 @@ export function AppShell({
                     </DropdownMenuItem>
                   )}
                   <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onClick={() => setLogoutAllOpen(true)}
+                    className="text-destructive font-medium text-xs cursor-pointer flex items-center justify-between gap-2"
+                  >
+                    <span className="flex items-center gap-2">
+                      <MonitorOff className="h-3.5 w-3.5" />
+                      <span>Logout for all devices</span>
+                    </span>
+                    {activeSessionCount !== null && (
+                      <span className="rounded-full bg-destructive/10 px-1.5 py-0.5 text-[10px] font-bold leading-none text-destructive tabular-nums">
+                        {activeSessionCount}
+                      </span>
+                    )}
+                  </DropdownMenuItem>
                   <DropdownMenuItem 
                     onClick={() => {
                       authService.logout();
@@ -598,6 +632,44 @@ export function AppShell({
         <MobileQuickCreateFab />
         <KeyboardShortcutsDrawer open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
         <GlobalSearchOverlay open={globalSearchOpen} onOpenChange={setGlobalSearchOpen} />
+        <AlertDialog
+          open={logoutAllOpen}
+          onOpenChange={(open) => {
+            if (!open && !loggingOutAll) setLogoutAllOpen(false);
+          }}
+        >
+          <AlertDialogContent className="inset-x-auto bottom-auto left-1/2 top-1/2 w-[calc(100vw-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-2xl p-5 sm:p-6 data-[state=closed]:slide-out-to-bottom-0 data-[state=open]:slide-in-from-bottom-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 [&>div:first-child]:hidden">
+            <AlertDialogHeader className="text-center sm:text-center">
+              <AlertDialogTitle>Logout for all devices?</AlertDialogTitle>
+              <AlertDialogDescription>
+                This will immediately sign you out from every device and browser where your account is currently logged in.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter className="grid grid-cols-2 gap-2 sm:flex sm:flex-row sm:justify-center">
+              <AlertDialogCancel disabled={loggingOutAll} className="cursor-pointer">
+                Cancel
+              </AlertDialogCancel>
+              <AlertDialogAction
+                disabled={loggingOutAll}
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90 cursor-pointer"
+                onClick={async (e) => {
+                  e.preventDefault();
+                  setLoggingOutAll(true);
+                  try {
+                    await authService.logoutAllDevices();
+                    toast.info("Logged out from all devices.");
+                    setLogoutAllOpen(false);
+                    void router.navigate({ to: "/login" });
+                  } finally {
+                    setLoggingOutAll(false);
+                  }
+                }}
+              >
+                {loggingOutAll ? "Logging out..." : "Logout All"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
         {pendingPrefix && (
           <div
             aria-live="polite"

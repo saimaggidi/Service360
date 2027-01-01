@@ -59,6 +59,7 @@ export function ForgotPasswordDialog({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isResending, setIsResending] = useState(false);
   const [resendAt, setResendAt] = useState(0);
+  const [sendsLeft, setSendsLeft] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const otpInputRef = useRef<HTMLInputElement>(null);
 
@@ -73,27 +74,35 @@ export function ForgotPasswordDialog({
       setShowConfirmPassword(false);
       setError(null);
       setResendAt(0);
+      setSendsLeft(null);
     }
   }, [open, initialEmail]);
 
   useEffect(() => {
-    if (!open || step !== "verify") return;
+    if (!open || resendAt <= 0) return;
     setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [open, step, resendAt]);
+  }, [open, resendAt]);
 
   const secondsLeft = Math.max(0, Math.ceil((resendAt - now) / 1000));
   const isWaiting = secondsLeft > 0;
+  const isLimitReached = sendsLeft === 0 && isWaiting;
 
   const requestOtp = async (targetEmail: string) => {
     try {
       const result = await authService.requestForgotPasswordOtp(targetEmail);
-      setResendAt(Date.now() + result.resendAfterSeconds * 1000);
+      setResendAt(Date.now() + (result.resendAfterSeconds ?? 60) * 1000);
+      if (typeof result.sendsLeft === "number") {
+        setSendsLeft(result.sendsLeft);
+      }
     } catch (err) {
       const retryAfter = ApiError.isApiError(err) ? err.details?.retryAfterSeconds : undefined;
       if (typeof retryAfter === "number") {
         setResendAt(Date.now() + retryAfter * 1000);
+        if (ApiError.isApiError(err) && err.status === 429) {
+          setSendsLeft(0);
+        }
       }
       throw err;
     }
@@ -185,7 +194,7 @@ export function ForgotPasswordDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md rounded-2xl">
+      <DialogContent className="inset-x-auto bottom-auto left-1/2 top-1/2 w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-2xl p-5 sm:p-6 data-[state=closed]:slide-out-to-bottom-0 data-[state=open]:slide-in-from-bottom-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 [&>div:first-child]:hidden">
         {step === "email" && (
           <>
             <DialogHeader>
@@ -242,11 +251,15 @@ export function ForgotPasswordDialog({
                 </Button>
                 <Button
                   type="submit"
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || isLimitReached}
                   className="h-10 bg-[#1e3a5f] hover:bg-[#162d4b] text-white text-xs sm:text-sm gap-1.5"
                 >
-                  {isSubmitting ? "Sending code..." : "Send Reset Code"}
-                  {!isSubmitting && <ArrowRight className="h-4 w-4" />}
+                  {isSubmitting
+                    ? "Sending code..."
+                    : isLimitReached
+                      ? `Wait ${formatWait(secondsLeft)}`
+                      : "Send Reset Code"}
+                  {!isSubmitting && !isLimitReached && <ArrowRight className="h-4 w-4" />}
                 </Button>
               </div>
             </form>
@@ -283,7 +296,7 @@ export function ForgotPasswordDialog({
                   <span className="font-semibold text-slate-700">6-digit verification code</span>
                   <button
                     type="button"
-                    disabled={isWaiting || isResending}
+                    disabled={isWaiting || isResending || sendsLeft === 0}
                     onClick={handleResend}
                     className="font-semibold text-[#1e3a5f] disabled:text-slate-400 hover:underline cursor-pointer disabled:cursor-not-allowed"
                   >
@@ -291,9 +304,18 @@ export function ForgotPasswordDialog({
                       ? "Sending..."
                       : isWaiting
                         ? `Resend in ${formatWait(secondsLeft)}`
-                        : "Resend code"}
+                        : sendsLeft === 0
+                          ? "Hourly limit reached"
+                          : "Resend code"}
                   </button>
                 </div>
+                {sendsLeft !== null && (
+                  <p className="text-[11px] text-slate-500 text-right">
+                    {sendsLeft === 0
+                      ? "Maximum 3 codes sent this hour."
+                      : `${sendsLeft} of 3 code${sendsLeft === 1 ? "" : "s"} remaining this hour`}
+                  </p>
+                )}
                 <InputOTP
                   ref={otpInputRef}
                   autoFocus

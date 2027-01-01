@@ -31,6 +31,41 @@ interface LoginPageProps {
   initialTab?: "login" | "register";
 }
 
+const PW_LOCKOUT_STORAGE_KEY = "service360_pw_lockout";
+
+function loadPwLockoutMap(): Record<string, number> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = localStorage.getItem(PW_LOCKOUT_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, number>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function savePwLockout(email: string, lockedUntilMs: number | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    const map = loadPwLockoutMap();
+    const key = email.trim().toLowerCase();
+    if (!key) return;
+    if (lockedUntilMs && lockedUntilMs > Date.now()) {
+      map[key] = lockedUntilMs;
+    } else {
+      delete map[key];
+    }
+    localStorage.setItem(PW_LOCKOUT_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function formatCountdown(seconds: number): string {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
 export function LoginPage({ initialTab = "login" }: LoginPageProps) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<"login" | "register">(initialTab);
@@ -48,7 +83,12 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
     email: string;
     expiresAt: number;
     resendAt: number;
+    sendsLeft?: number;
   } | null>(null);
+  const [pwLockUntilMap, setPwLockUntilMap] = useState<Record<string, number>>(() =>
+    loadPwLockoutMap(),
+  );
+  const [lockNow, setLockNow] = useState(() => Date.now());
 
   // Register States
   const [regFirstName, setRegFirstName] = useState("");
@@ -65,7 +105,27 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
     email: string;
     expiresAt: number;
     resendAt: number;
+    sendsLeft?: number;
   } | null>(null);
+
+  const normalizedLoginEmail = loginEmail.trim().toLowerCase();
+  const pwLockedUntil = normalizedLoginEmail ? (pwLockUntilMap[normalizedLoginEmail] ?? 0) : 0;
+  const pwLockSecondsLeft = Math.max(0, Math.ceil((pwLockedUntil - lockNow) / 1000));
+  const isPasswordLocked = pwLockSecondsLeft > 0;
+
+  useEffect(() => {
+    if (pwLockedUntil <= Date.now()) return;
+    setLockNow(Date.now());
+    const timer = setInterval(() => {
+      const now = Date.now();
+      setLockNow(now);
+      if (now >= pwLockedUntil) {
+        savePwLockout(normalizedLoginEmail, null);
+        setPwLockUntilMap(loadPwLockoutMap());
+      }
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [pwLockedUntil, normalizedLoginEmail]);
 
   useEffect(() => {
     // Check if query parameter specifies register
@@ -125,8 +185,23 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
         email: loginEmail.trim(),
         password: loginPassword,
       });
+      savePwLockout(loginEmail, null);
+      setPwLockUntilMap(loadPwLockoutMap());
       redirectAfterLogin(authRes.user);
     } catch (apiErr) {
+      if (
+        ApiError.isApiError(apiErr) &&
+        (apiErr.code === "Auth.passwordLocked" || apiErr.status === 429)
+      ) {
+        const retrySec =
+          typeof apiErr.details?.retryAfterSeconds === "number"
+            ? apiErr.details.retryAfterSeconds
+            : 600;
+        const lockedUntilMs = Date.now() + retrySec * 1000;
+        savePwLockout(loginEmail, lockedUntilMs);
+        setPwLockUntilMap(loadPwLockoutMap());
+        setLockNow(Date.now());
+      }
       const errorMsg =
         apiErr instanceof Error && apiErr.message
           ? apiErr.message
@@ -146,12 +221,19 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
         email,
         expiresAt: Date.now() + result.expiresInSeconds * 1000,
         resendAt: Date.now() + result.resendAfterSeconds * 1000,
+        sendsLeft: result.sendsLeft,
       });
     } catch (err) {
       const retryAfter = ApiError.isApiError(err) ? err.details?.retryAfterSeconds : undefined;
       if (typeof retryAfter === "number") {
         setSentLoginOtp((prev) =>
-          prev?.email === email ? { ...prev, resendAt: Date.now() + retryAfter * 1000 } : prev,
+          prev?.email === email
+            ? {
+                ...prev,
+                resendAt: Date.now() + retryAfter * 1000,
+                ...(ApiError.isApiError(err) && err.status === 429 ? { sendsLeft: 0 } : {}),
+              }
+            : prev,
         );
       }
       throw err;
@@ -196,6 +278,8 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
       email: loginEmail.trim(),
       otp,
     });
+    savePwLockout(loginEmail, null);
+    setPwLockUntilMap(loadPwLockoutMap());
     redirectAfterLogin(authRes.user);
   };
 
@@ -271,6 +355,7 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
         email,
         expiresAt: Date.now() + result.expiresInSeconds * 1000,
         resendAt: Date.now() + result.resendAfterSeconds * 1000,
+        sendsLeft: result.sendsLeft,
       });
     } catch (err) {
       // Show the server's wait on the resend button when a limit was hit.
@@ -479,6 +564,7 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
               <RegisterOtpStep
                 email={sentOtp.email}
                 resendAt={sentOtp.resendAt}
+                sendsLeft={sentOtp.sendsLeft}
                 onVerify={handleVerifyOtp}
                 onResend={sendRegistrationOtp}
                 onBack={() => setIsOtpStep(false)}
@@ -670,6 +756,7 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
               <RegisterOtpStep
                 email={sentLoginOtp.email}
                 resendAt={sentLoginOtp.resendAt}
+                sendsLeft={sentLoginOtp.sendsLeft}
                 title="Enter sign-in code"
                 submitLabel="Verify & Sign In"
                 verifyingLabel="Signing in..."
@@ -693,7 +780,37 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
                   </CardDescription>
                 </div>
 
-                {loginError && (
+                {loginMethod === "password" && isPasswordLocked && (
+                  <div className="rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs sm:text-sm text-amber-900 space-y-2">
+                    <div className="flex items-start gap-2">
+                      <AlertCircle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                      <div className="space-y-0.5">
+                        <p className="font-semibold">
+                          Password login frozen for {formatCountdown(pwLockSecondsLeft)}
+                        </p>
+                        <p className="text-xs text-amber-800">
+                          Too many wrong password attempts. You can use{" "}
+                          <strong>Login with OTP</strong> to sign in right away.
+                        </p>
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setLoginMethod("otp");
+                        setLoginError(null);
+                      }}
+                      className="h-8 w-full border-amber-400 bg-white text-amber-900 hover:bg-amber-100 text-xs font-semibold cursor-pointer gap-1.5"
+                    >
+                      <Mail className="h-3.5 w-3.5" />
+                      Switch to Login with OTP
+                    </Button>
+                  </div>
+                )}
+
+                {loginError && !(loginMethod === "password" && isPasswordLocked) && (
                   <div className="flex items-center gap-2 p-3 bg-red-50 border border-red-200 rounded-xl text-xs sm:text-sm text-red-700 animate-in fade-in-50">
                     <AlertCircle className="h-4 w-4 text-red-500 shrink-0" />
                     <span>{loginError}</span>
@@ -799,8 +916,9 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
                         type={showLoginPassword ? "text" : "password"}
                         placeholder="••••••••"
                         value={loginPassword}
+                        disabled={isPasswordLocked || isLoginSubmitting}
                         onChange={(e) => setLoginPassword(e.target.value)}
-                        className="h-11 bg-white border-slate-200 text-slate-900 placeholder:text-slate-400 focus-visible:ring-[#163463]/20 focus-visible:border-[#163463] text-sm pr-11"
+                        className="h-11 bg-white border-slate-200 text-slate-900 placeholder:text-slate-400 focus-visible:ring-[#163463]/20 focus-visible:border-[#163463] text-sm pr-11 disabled:opacity-60 disabled:cursor-not-allowed"
                         required
                       />
                       <button
@@ -816,14 +934,16 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
 
                   <Button
                     type="submit"
-                    disabled={isLoginSubmitting}
-                    className="w-full h-11 mt-1 font-semibold bg-[#1e3a5f] hover:bg-[#162d4b] text-white text-sm rounded-xl shadow-sm flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.99]"
+                    disabled={isLoginSubmitting || isPasswordLocked}
+                    className="w-full h-11 mt-1 font-semibold bg-[#1e3a5f] hover:bg-[#162d4b] text-white text-sm rounded-xl shadow-sm flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.99] disabled:opacity-60"
                   >
                     {isLoginSubmitting ? (
                       <div className="flex items-center gap-2">
                         <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
                         <span>Signing in...</span>
                       </div>
+                    ) : isPasswordLocked ? (
+                      <span>Frozen ({formatCountdown(pwLockSecondsLeft)})</span>
                     ) : (
                       <>
                         <span>Sign In</span>

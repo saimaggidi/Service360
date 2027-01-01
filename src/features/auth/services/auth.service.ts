@@ -129,15 +129,17 @@ class AuthService {
    * POST /api/auth/forgot-password/request-otp
    */
   public async requestForgotPasswordOtp(email: string): Promise<{
-    sent: boolean;
-    expiresInSeconds: number;
+    sent?: boolean;
+    expiresInSeconds?: number;
     resendAfterSeconds: number;
+    sendsLeft?: number;
   }> {
     const response = await apiClient.post<{
       data: {
-        sent: boolean;
-        expiresInSeconds: number;
+        sent?: boolean;
+        expiresInSeconds?: number;
         resendAfterSeconds: number;
+        sendsLeft?: number;
       };
     }>("/api/auth/forgot-password/request-otp", {
       email: email.trim().toLowerCase(),
@@ -410,6 +412,18 @@ class AuthService {
     }
   }
 
+  private clearLocalSession(): void {
+    this.lastRefreshAt = 0;
+    localStorage.removeItem(STORAGE_KEYS.TOKEN);
+    localStorage.removeItem(STORAGE_KEYS.REFRESH_TOKEN);
+    localStorage.removeItem(STORAGE_KEYS.LAST_ACTIVITY);
+    localStorage.setItem(STORAGE_KEYS.IS_LOGGED_IN, "false");
+    clearPersistedNavigationState();
+    clearOrganizationScopedCaches();
+    window.dispatchEvent(new Event("storage"));
+    window.dispatchEvent(new CustomEvent("auth:logout"));
+  }
+
   /**
    * Clears session and logs out cleanly
    */
@@ -419,16 +433,79 @@ class AuthService {
       if (token) {
         void this.endServerSession(token, localStorage.getItem(STORAGE_KEYS.REFRESH_TOKEN));
       }
-      this.lastRefreshAt = 0;
-      localStorage.removeItem(STORAGE_KEYS.TOKEN);
-      localStorage.removeItem(STORAGE_KEYS.REFRESH_TOKEN);
-      localStorage.removeItem(STORAGE_KEYS.LAST_ACTIVITY);
-      localStorage.setItem(STORAGE_KEYS.IS_LOGGED_IN, "false");
-      clearPersistedNavigationState();
-      clearOrganizationScopedCaches();
-      window.dispatchEvent(new Event("storage"));
-      window.dispatchEvent(new CustomEvent("auth:logout"));
+      this.clearLocalSession();
     }
+  }
+
+  /**
+   * Returns how many active non-expired sessions this user currently has across devices.
+   * Returns null on transient error so UI hides the badge instead of showing 0.
+   */
+  public async getActiveSessionCount(): Promise<number | null> {
+    if (typeof window === "undefined") return null;
+    try {
+      const res = await apiClient.get<{ data?: { count?: number } }>(
+        "/api/auth/active-sessions/count",
+      );
+      const count = res?.data?.count;
+      return typeof count === "number" && Number.isFinite(count) ? count : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Revokes every active session for this user across all devices, then clears local storage.
+   */
+  public async logoutAllDevices(): Promise<number> {
+    if (typeof window === "undefined") return 0;
+    let token = localStorage.getItem(STORAGE_KEYS.TOKEN);
+    let refreshToken = localStorage.getItem(STORAGE_KEYS.REFRESH_TOKEN);
+    let revokedSessions = 0;
+
+    if (token || refreshToken) {
+      const base = (
+        import.meta.env?.DEV ? import.meta.env?.VITE_API_BASE_URL || "" : APP_CONFIG.apiBaseUrl
+      ).replace(/\/+$/, "");
+      const post = (path: string, body: unknown, accessToken?: string | null) =>
+        fetch(`${base}${path}`, {
+          method: "POST",
+          keepalive: true,
+          headers: {
+            "Content-Type": "application/json",
+            ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+          },
+          body: JSON.stringify(body),
+        });
+
+      try {
+        if (refreshToken && token && isJwtExpired(token)) {
+          const refreshRes = await post("/api/auth/refresh", { refreshToken });
+          if (refreshRes.ok) {
+            const next = (await refreshRes.json()) as AuthResponse;
+            token = next.token;
+            refreshToken = next.refreshToken ?? refreshToken;
+          }
+        }
+        if (token) {
+          await detachPushOnLogout(token, base);
+        }
+        const res = await post(
+          "/api/auth/logout-all",
+          refreshToken ? { refreshToken } : {},
+          token,
+        );
+        if (res.ok) {
+          const body = (await res.json()) as { data?: { revokedSessions?: number } };
+          revokedSessions = Number(body?.data?.revokedSessions ?? 0);
+        }
+      } catch {
+        // Still complete local logout cleanly even if network fails.
+      }
+    }
+
+    this.clearLocalSession();
+    return revokedSessions;
   }
 }
 

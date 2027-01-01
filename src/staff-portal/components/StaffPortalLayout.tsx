@@ -14,6 +14,7 @@ import {
   LifeBuoy,
   LogOut,
   Menu,
+  MonitorOff,
   Package,
   PlusSquare,
   RotateCcw,
@@ -26,6 +27,16 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -78,6 +89,20 @@ export function StaffPortalLayout({
   const navItems = isFieldAgent ? AGENT_NAV_ITEMS : OFFICE_NAV_ITEMS;
   const [pwOpen, setPwOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [logoutAllOpen, setLogoutAllOpen] = useState(false);
+  const [loggingOutAll, setLoggingOutAll] = useState(false);
+  const [activeSessionCount, setActiveSessionCount] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    let active = true;
+    void authService.getActiveSessionCount().then((count) => {
+      if (active) setActiveSessionCount(count);
+    });
+    return () => {
+      active = false;
+    };
+  }, [menuOpen]);
   const { isInstalled, iosGuideOpen, setIosGuideOpen, promptInstall } = usePwaInstall();
   const [installHelpOpen, setInstallHelpOpen] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
@@ -352,13 +377,18 @@ export function StaffPortalLayout({
                   className="h-full w-full object-contain"
                 />
               </div>
-              <div className="min-w-0">
+              <div className="min-w-0 pr-7">
                 <SheetTitle className="text-sm font-bold text-white truncate">
                   {activeUser.name || "Staff Portal"}
                 </SheetTitle>
                 <p className="text-[11px] text-sky-200/80 truncate">
                   {activeUser.staffContext?.staffType || activeUser.role || "Staff Member"}
                 </p>
+                {activeUser.email && (
+                  <p className="text-[10px] text-sky-100/70 truncate mt-0.5">
+                    {activeUser.email}
+                  </p>
+                )}
               </div>
             </div>
           </SheetHeader>
@@ -475,7 +505,23 @@ export function StaffPortalLayout({
             </div>
           </div>
 
-          <div className="border-t border-slate-200 p-3">
+          <div className="border-t border-slate-200 p-3 space-y-2">
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
+                setLogoutAllOpen(true);
+              }}
+              className="w-full flex items-center justify-center gap-2 rounded-xl border border-rose-200 bg-white hover:bg-rose-50 text-rose-700 px-3 py-2.5 text-sm font-semibold transition-colors cursor-pointer"
+            >
+              <MonitorOff className="h-4 w-4" />
+              <span>Logout for all devices</span>
+              {activeSessionCount !== null && (
+                <span className="rounded-full bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold leading-none text-rose-700 tabular-nums">
+                  {activeSessionCount}
+                </span>
+              )}
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -642,6 +688,46 @@ export function StaffPortalLayout({
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* Centered Logout All Devices Confirmation */}
+      <AlertDialog
+        open={logoutAllOpen}
+        onOpenChange={(open) => {
+          if (!open && !loggingOutAll) setLogoutAllOpen(false);
+        }}
+      >
+        <AlertDialogContent className="inset-x-auto bottom-auto left-1/2 top-1/2 w-[calc(100vw-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-2xl p-5 sm:p-6 data-[state=closed]:slide-out-to-bottom-0 data-[state=open]:slide-in-from-bottom-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 [&>div:first-child]:hidden">
+          <AlertDialogHeader className="text-center sm:text-center">
+            <AlertDialogTitle>Logout for all devices?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will immediately sign you out from every device and browser where your account is currently logged in.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="grid grid-cols-2 gap-2 sm:flex sm:flex-row sm:justify-center">
+            <AlertDialogCancel disabled={loggingOutAll} className="cursor-pointer">
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={loggingOutAll}
+              className="bg-rose-600 text-white hover:bg-rose-700 cursor-pointer"
+              onClick={async (e) => {
+                e.preventDefault();
+                setLoggingOutAll(true);
+                try {
+                  await authService.logoutAllDevices();
+                  toast.info("Logged out from all devices.");
+                  setLogoutAllOpen(false);
+                  void router.navigate({ to: "/login" });
+                } finally {
+                  setLoggingOutAll(false);
+                }
+              }}
+            >
+              {loggingOutAll ? "Logging out..." : "Logout All"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
