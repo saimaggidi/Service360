@@ -96,11 +96,36 @@ function isChunkLoadError(err: Error): boolean {
   );
 }
 
+function purgeCachesAndReload(storageKey?: string) {
+  if (typeof window === "undefined") return;
+  try {
+    if (storageKey) {
+      sessionStorage.removeItem(storageKey);
+    }
+  } catch {
+    // Ignore storage errors in restricted environments
+  }
+
+  const purge =
+    "caches" in window
+      ? caches
+          .keys()
+          .then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+          .catch(() => {})
+      : Promise.resolve();
+
+  void purge.finally(() => {
+    window.location.reload();
+  });
+}
+
 function ErrorComponent({ error, reset }: ErrorComponentProps) {
   const err = error instanceof Error ? error : new Error(String(error));
   const router = useRouter();
   const transient = isTransientNavigationError(err);
   const chunkErr = isChunkLoadError(err);
+  const reloadKey =
+    typeof window !== "undefined" ? `chunk_reload_${window.location.pathname}` : "";
 
   useEffect(() => {
     if (transient) {
@@ -109,51 +134,92 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
       return;
     }
     if (chunkErr && typeof window !== "undefined") {
-      const key = `chunk_reload_${window.location.pathname}`;
-      if (!sessionStorage.getItem(key)) {
-        sessionStorage.setItem(key, "1");
-        window.location.reload();
-        return;
+      try {
+        if (!sessionStorage.getItem(reloadKey)) {
+          sessionStorage.setItem(reloadKey, "1");
+          purgeCachesAndReload();
+          return;
+        }
+      } catch {
+        // Fall through to showing the styled error card
       }
     }
     console.error(err);
     reportLovableError(err, { boundary: "tanstack_root_error_component" });
-  }, [err, transient, chunkErr, reset, router]);
+  }, [err, transient, chunkErr, reloadKey, reset, router]);
 
   if (transient) {
     return null;
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="max-w-md text-center">
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">
-          This page didn't load
+    <div className="min-h-dvh w-full bg-gradient-to-b from-slate-50 via-white to-sky-50/50 dark:from-slate-950 dark:via-slate-950 dark:to-slate-900 text-slate-900 dark:text-slate-100 flex flex-col items-center justify-center px-4 py-8 sm:px-6">
+      <div className="w-full max-w-2xl rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm shadow-xl shadow-slate-200/50 dark:shadow-black/40 p-6 sm:p-10 text-center">
+        {/* Brand Lockup */}
+        <div className="inline-flex items-center gap-2 rounded-full border border-slate-200/80 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1 mb-5">
+          <img
+            src="/brand/vyavast-icon.png"
+            alt="VYAVAST"
+            className="h-4 w-4 object-contain"
+          />
+          <span className="text-[11px] font-bold tracking-wider uppercase text-slate-700 dark:text-slate-200">
+            VYAVAST ERP
+          </span>
+        </div>
+
+        {/* Cohesive 3D Isometric Illustration */}
+        <div className="mx-auto mb-6 max-w-[300px] sm:max-w-[340px] overflow-hidden rounded-2xl border border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/50 shadow-xs">
+          <img
+            src="/brand/404-illustration.jpg"
+            alt={chunkErr ? "App update available" : "Page unavailable"}
+            className="w-full h-auto object-cover"
+          />
+        </div>
+
+        <div className="inline-flex items-center gap-1.5 rounded-full bg-sky-50 dark:bg-sky-950/60 border border-sky-200/80 dark:border-sky-800 px-3 py-0.5 text-xs font-bold text-sky-700 dark:text-sky-300">
+          {chunkErr ? "Update Available" : "Error 404"}
+        </div>
+        <h1 className="mt-3 text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-slate-50">
+          {chunkErr ? "New version available" : "Something went wrong"}
         </h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Something went wrong on our end. You can try refreshing or head back home.
+        <p className="mt-2 mx-auto max-w-md text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+          {chunkErr
+            ? "A newer version of VYAVAST ERP was deployed while this tab was open. Refresh the page to load the latest version."
+            : "This page couldn't be loaded right now. You can try refreshing or return to the home page."}
         </p>
-        {error ? (
-          <div className="mt-4 p-3 rounded-lg border bg-destructive/10 text-destructive text-left text-xs font-mono overflow-auto max-h-48 whitespace-pre-wrap">
-            {err.message || String(error)}
-            {err.stack && <div className="mt-2 opacity-70 text-[10px]">{err.stack}</div>}
-          </div>
+
+        {import.meta.env.DEV && error ? (
+          <details className="mt-5 mx-auto max-w-lg text-left">
+            <summary className="cursor-pointer text-xs font-medium text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 text-center">
+              Technical details (dev only)
+            </summary>
+            <div className="mt-2 p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 text-xs font-mono overflow-auto max-h-40 whitespace-pre-wrap">
+              {err.message || String(error)}
+              {err.stack && <div className="mt-2 opacity-70 text-[10px]">{err.stack}</div>}
+            </div>
+          </details>
         ) : null}
-        <div className="mt-6 flex flex-wrap justify-center gap-2">
+
+        <div className="mt-7 flex flex-col sm:flex-row items-center justify-center gap-3">
           <button
+            type="button"
             onClick={() => {
-              router.invalidate();
-              reset();
+              if (chunkErr) {
+                purgeCachesAndReload(reloadKey);
+              } else {
+                void router.invalidate();
+                reset();
+              }
             }}
-            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            className="w-full sm:w-auto inline-flex items-center justify-center rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 cursor-pointer"
           >
-            Try again
+            {chunkErr ? "Refresh Page" : "Try Again"}
           </button>
           <a
             href="/"
-            className="inline-flex items-center justify-center rounded-md border border-input bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+            className="w-full sm:w-auto inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-5 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-200 shadow-2xs transition-colors hover:bg-slate-50 dark:hover:bg-slate-700"
           >
-            Go home
+            Go to Home
           </a>
         </div>
       </div>
@@ -266,7 +332,20 @@ function RootComponent() {
       }
     };
 
+    const handlePreloadError = (event: Event) => {
+      event.preventDefault();
+      try {
+        const key = `chunk_reload_${window.location.pathname}`;
+        if (sessionStorage.getItem(key)) return;
+        sessionStorage.setItem(key, "1");
+      } catch {
+        // Proceed without sessionStorage guard if restricted
+      }
+      purgeCachesAndReload();
+    };
+
     window.addEventListener("error", handleResourceError, true);
+    window.addEventListener("vite:preloadError", handlePreloadError);
 
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker
@@ -284,6 +363,7 @@ function RootComponent() {
 
     return () => {
       window.removeEventListener("error", handleResourceError, true);
+      window.removeEventListener("vite:preloadError", handlePreloadError);
     };
   }, []);
 

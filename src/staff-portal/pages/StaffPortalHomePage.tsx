@@ -372,8 +372,8 @@ export function StaffPortalHomePage() {
           if (!open && !acting) setConfirmShift(null);
         }}
       >
-        <AlertDialogContent className="max-w-sm rounded-xl">
-          <AlertDialogHeader>
+        <AlertDialogContent className="inset-x-auto bottom-auto left-1/2 top-1/2 w-[calc(100vw-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-2xl p-5 sm:p-6 data-[state=closed]:slide-out-to-bottom-0 data-[state=open]:slide-in-from-bottom-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 [&>div:first-child]:hidden">
+          <AlertDialogHeader className="text-center sm:text-center">
             <AlertDialogTitle>
               {confirmShift?.action === "login"
                 ? "Punch In?"
@@ -393,7 +393,7 @@ export function StaffPortalHomePage() {
                     : "Are you sure you want to end your break and resume shift?"}
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <AlertDialogFooter>
+          <AlertDialogFooter className="grid grid-cols-2 gap-2 sm:flex sm:flex-row sm:justify-center">
             <AlertDialogCancel disabled={acting} className="cursor-pointer">
               No
             </AlertDialogCancel>
