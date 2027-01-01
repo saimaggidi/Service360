@@ -48,11 +48,18 @@ import {
   RefreshCcw, FileText, TrendingUp, Percent, Receipt,
   Wallet, PiggyBank, Mail, Send, FileCode2, Hash,
   Search, Plus, Download, Pencil, Trash2, History, ChevronRight, ChevronLeft, Palette,
-  LayoutGrid, List, Eye, Copy, Upload, X, Info, Star, ArrowLeft, Check,
+  LayoutGrid, List, Eye, Copy, Upload, FileSpreadsheet, X, Info, Star, ArrowLeft, Check,
   Barcode, Printer, Loader2, RefreshCw, Globe, Database, ChevronsUpDown,
   ShieldAlert,
   type LucideIcon,
 } from "lucide-react";
+import { ZoneBulkUploadDialog, downloadZoneBulkTemplate } from "./ZoneBulkUploadDialog";
+import {
+  SimpleMasterBulkUploadDialog,
+  downloadSimpleMasterBulkTemplate,
+  isSimpleBulkMasterKey,
+  type BulkMasterKey,
+} from "./SimpleMasterBulkUploadDialog";
 
 
 
@@ -447,6 +454,8 @@ export function MastersPage() {
   const [designerOpen, setDesignerOpen] = useState(false);
   const [designerRow, setDesignerRow] = useState<MasterRow | null>(null);
   const [bulkDesignerOpen, setBulkDesignerOpen] = useState(false);
+  const [zoneBulkUploadOpen, setZoneBulkUploadOpen] = useState(false);
+  const [simpleBulkUploadKey, setSimpleBulkUploadKey] = useState<BulkMasterKey | null>(null);
 
   const active = useMemo(
     () => localGroups.flatMap((g) => g.items).find((m) => m.key === activeKey) || localGroups[0].items[0],
@@ -675,6 +684,59 @@ export function MastersPage() {
                   className="h-9 pl-8 bg-background border-transparent"
                 />
               </div>
+              {active.key === "location" && (
+                <>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={downloadZoneBulkTemplate}
+                    className="gap-1.5 cursor-pointer"
+                  >
+                    <FileSpreadsheet className="h-4 w-4" />
+                    Download Template
+                  </Button>
+                  {hasPermission("masters:create") && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setZoneBulkUploadOpen(true)}
+                      className="gap-1.5 cursor-pointer"
+                    >
+                      <Upload className="h-4 w-4 text-primary" />
+                      Bulk Upload
+                    </Button>
+                  )}
+                </>
+              )}
+              {isSimpleBulkMasterKey(active.key) && (
+                <>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => downloadSimpleMasterBulkTemplate(active.key as BulkMasterKey)}
+                    className="gap-1.5 cursor-pointer"
+                  >
+                    <FileSpreadsheet className="h-4 w-4" />
+                    Download Template
+                  </Button>
+                  {hasPermission("masters:create") && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setSimpleBulkUploadKey(active.key as BulkMasterKey)}
+                      className="gap-1.5 cursor-pointer"
+                    >
+                      <Upload className="h-4 w-4 text-primary" />
+                      Bulk Upload
+                    </Button>
+                  )}
+                </>
+              )}
+              {active.kind === "barcode" && (
+                <Button variant="outline" size="sm" onClick={() => setBulkDesignerOpen(true)}>
+                  <Download className="h-4 w-4" />Bulk Download
+                </Button>
+              )}
               <div className="flex items-center gap-1 rounded-md border p-0.5">
                 <Button size="sm" variant={view === "list" ? "secondary" : "ghost"} className="h-7 px-2" onClick={() => setView("list")}>
                   <List className="h-4 w-4" />
@@ -683,11 +745,6 @@ export function MastersPage() {
                   <LayoutGrid className="h-4 w-4" />
                 </Button>
               </div>
-              {active.kind === "barcode" && (
-                <Button variant="outline" size="sm" onClick={() => setBulkDesignerOpen(true)}>
-                  <Download className="h-4 w-4" />Bulk Download
-                </Button>
-              )}
           </div>
           )}
 
@@ -776,6 +833,21 @@ export function MastersPage() {
         onClose={() => setBulkDesignerOpen(false)}
         master={active}
         rows={rows}
+      />
+
+      {/* Zone & Main Area Bulk Upload Dialog */}
+      <ZoneBulkUploadDialog
+        open={zoneBulkUploadOpen}
+        onClose={() => setZoneBulkUploadOpen(false)}
+        onImported={refresh}
+      />
+
+      {/* Simple Masters Bulk Upload Dialog (Customer Category, Brand, Product Category) */}
+      <SimpleMasterBulkUploadDialog
+        open={simpleBulkUploadKey !== null}
+        masterKey={simpleBulkUploadKey}
+        onClose={() => setSimpleBulkUploadKey(null)}
+        onImported={refresh}
       />
 
       {/* Delete confirm */}
@@ -1932,7 +2004,7 @@ function MasterFormSheet({ open, master, row, onClose, onSave }: {
       } else if (row?.description) {
         mainAreas = row.description.replace(/^Covers:\s*/i, "").split(/\s*[\+,]\s*/).filter(Boolean);
       } else {
-        mainAreas = ["Central Area"];
+        mainAreas = [];
       }
     }
 
@@ -2361,6 +2433,24 @@ function MasterCodeField({ code, isEdit }: { code?: string; isEdit?: boolean }) 
   );
 }
 
+const HIDE_COLOR_MASTER_KEYS = new Set([
+  "location",
+  "brand",
+  "prod-cat",
+  "uom",
+  "comp-type",
+  "skill",
+  "svc-status",
+  "amc",
+  "warranty",
+  "warranty-type",
+  "stk-reason",
+  "sales-status",
+  "tax",
+  "exp-cat",
+  "expense-for-persons",
+]);
+
 function GenericBasicsForm({
   master,
   row,
@@ -2434,24 +2524,26 @@ function GenericBasicsForm({
           onChange={(e) => updateField("description", e.target.value)}
         />
       </Field>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Color">
-          <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
-            <Palette className="h-4 w-4 text-muted-foreground" />
-            <input
-              type="color"
-              value={formData.color || "#3B82F6"}
-              onChange={(e) => updateField("color", e.target.value)}
-              className="h-6 w-10 cursor-pointer bg-transparent"
-            />
-            <Input
-              value={formData.color || "#3B82F6"}
-              onChange={(e) => updateField("color", e.target.value)}
-              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
-            />
-          </div>
-        </Field>
-      </div>
+      {!HIDE_COLOR_MASTER_KEYS.has(master.key) && (
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Color">
+            <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
+              <Palette className="h-4 w-4 text-muted-foreground" />
+              <input
+                type="color"
+                value={formData.color || "#3B82F6"}
+                onChange={(e) => updateField("color", e.target.value)}
+                className="h-6 w-10 cursor-pointer bg-transparent"
+              />
+              <Input
+                value={formData.color || "#3B82F6"}
+                onChange={(e) => updateField("color", e.target.value)}
+                className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
+              />
+            </div>
+          </Field>
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-3">
         <ToggleRow
           label="Set as default"
@@ -3198,30 +3290,12 @@ function AmcPlanForm({
         />
       </Field>
 
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Color">
-          <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
-            <Palette className="h-4 w-4 text-muted-foreground" />
-            <input
-              type="color"
-              value={formData.color || "#3B82F6"}
-              onChange={(e) => updateField("color", e.target.value)}
-              className="h-6 w-10 cursor-pointer bg-transparent"
-            />
-            <Input
-              value={formData.color || "#3B82F6"}
-              onChange={(e) => updateField("color", e.target.value)}
-              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
-            />
-          </div>
-        </Field>
-        <div className="flex items-center justify-between rounded-md border bg-muted/20 p-3 self-end h-[46px]">
-          <div className="text-sm font-medium">Active</div>
-          <Switch
-            checked={formData.status === "Active"}
-            onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
-          />
-        </div>
+      <div className="flex items-center justify-between rounded-md border bg-muted/20 p-3 h-[46px]">
+        <div className="text-sm font-medium">Active</div>
+        <Switch
+          checked={formData.status === "Active"}
+          onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
+        />
       </div>
 
       <div className="my-1">
@@ -3391,30 +3465,12 @@ function LocationForm({
         />
       </Field>
 
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Color">
-          <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
-            <Palette className="h-4 w-4 text-muted-foreground" />
-            <input
-              type="color"
-              value={formData.color || "#3B82F6"}
-              onChange={(e) => updateField("color", e.target.value)}
-              className="h-6 w-10 cursor-pointer bg-transparent"
-            />
-            <Input
-              value={formData.color || "#3B82F6"}
-              onChange={(e) => updateField("color", e.target.value)}
-              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
-            />
-          </div>
-        </Field>
-        <div className="flex items-center justify-between rounded-md border bg-muted/20 p-3 self-end h-[46px]">
-          <div className="text-sm font-medium">Active</div>
-          <Switch
-            checked={formData.status === "Active"}
-            onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
-          />
-        </div>
+      <div className="flex items-center justify-between rounded-md border bg-muted/20 p-3 h-[46px]">
+        <div className="text-sm font-medium">Active</div>
+        <Switch
+          checked={formData.status === "Active"}
+          onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
+        />
       </div>
 
       <div className="my-1">
@@ -3506,25 +3562,6 @@ function CategoryForm({
           onChange={(e) => updateField("description", e.target.value)}
         />
       </Field>
-
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Color">
-          <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
-            <Palette className="h-4 w-4 text-muted-foreground" />
-            <input
-              type="color"
-              value={formData.color || "#3B82F6"}
-              onChange={(e) => updateField("color", e.target.value)}
-              className="h-6 w-10 cursor-pointer bg-transparent"
-            />
-            <Input
-              value={formData.color || "#3B82F6"}
-              onChange={(e) => updateField("color", e.target.value)}
-              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
-            />
-          </div>
-        </Field>
-      </div>
 
       <div className="grid grid-cols-2 gap-3">
         <ToggleRow
@@ -3633,30 +3670,12 @@ function WarrantyForm({
         />
       </Field>
 
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Color">
-          <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
-            <Palette className="h-4 w-4 text-muted-foreground" />
-            <input
-              type="color"
-              value={formData.color || "#3B82F6"}
-              onChange={(e) => updateField("color", e.target.value)}
-              className="h-6 w-10 cursor-pointer bg-transparent"
-            />
-            <Input
-              value={formData.color || "#3B82F6"}
-              onChange={(e) => updateField("color", e.target.value)}
-              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
-            />
-          </div>
-        </Field>
-        <div className="flex items-center justify-between rounded-md border bg-muted/20 p-3 self-end h-[46px]">
-          <div className="text-sm font-medium">Active</div>
-          <Switch
-            checked={formData.status === "Active"}
-            onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
-          />
-        </div>
+      <div className="flex items-center justify-between rounded-md border bg-muted/20 p-3 h-[46px]">
+        <div className="text-sm font-medium">Active</div>
+        <Switch
+          checked={formData.status === "Active"}
+          onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
+        />
       </div>
     </Section>
   );
