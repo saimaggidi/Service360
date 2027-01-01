@@ -115,13 +115,13 @@ export function setActiveUser(user: UserSession) {
 }
 
 export function isAdministrator(): boolean {
-  if (typeof window === "undefined") return true;
+  if (typeof window === "undefined") return false;
   const active = getActiveUser();
   return active.securityRole?.code === "ADMINISTRATOR";
 }
 
 export function hasPermission(permission: PermissionKey): boolean {
-  if (typeof window === "undefined") return true;
+  if (typeof window === "undefined") return false;
   const activeUser = getActiveUser();
 
   if (activeUser.securityRole?.code === "ADMINISTRATOR") {
