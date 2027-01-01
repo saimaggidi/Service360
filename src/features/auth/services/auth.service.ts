@@ -90,6 +90,41 @@ class AuthService {
   }
 
   /**
+   * Requests a 6-digit sign-in OTP for a registered active user.
+   * POST /api/auth/login/request-otp
+   */
+  public async requestLoginOtp(email: string): Promise<RegistrationOtpResult> {
+    const response = await apiClient.post<{ data: RegistrationOtpResult }>(
+      "/api/auth/login/request-otp",
+      {
+        email: email.trim().toLowerCase(),
+      },
+    );
+    return response.data;
+  }
+
+  /**
+   * Signs in an existing user using an emailed 6-digit OTP.
+   * POST /api/auth/login/verify-otp
+   */
+  public async loginWithOtp(payload: {
+    email: string;
+    otp: string;
+  }): Promise<AuthResponse> {
+    const response = await apiClient.post<AuthResponse>(
+      "/api/auth/login/verify-otp",
+      {
+        email: payload.email.trim().toLowerCase(),
+        otp: payload.otp.trim(),
+      },
+    );
+
+    this.saveSession(response);
+
+    return response;
+  }
+
+  /**
    * Requests a password-reset OTP email (anti-enumeration safe response).
    * POST /api/auth/forgot-password/request-otp
    */

@@ -36,12 +36,19 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
   const [activeTab, setActiveTab] = useState<"login" | "register">(initialTab);
 
   // Sign In States
+  const [loginMethod, setLoginMethod] = useState<"password" | "otp">("password");
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [isLoginSubmitting, setIsLoginSubmitting] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
   const [forgotOpen, setForgotOpen] = useState(false);
+  const [isLoginOtpStep, setIsLoginOtpStep] = useState(false);
+  const [sentLoginOtp, setSentLoginOtp] = useState<{
+    email: string;
+    expiresAt: number;
+    resendAt: number;
+  } | null>(null);
 
   // Register States
   const [regFirstName, setRegFirstName] = useState("");
@@ -71,6 +78,35 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
     }
   }, []);
 
+  const redirectAfterLogin = (authUser: {
+    fullName?: string;
+    firstName?: string;
+    lastName?: string;
+    email: string;
+    portalAccess?: "staff_only" | "erp_only" | "both";
+    staffContext?: unknown;
+    securityRole?: unknown;
+  }) => {
+    const fullName =
+      authUser.fullName?.trim() ||
+      `${authUser.firstName || ""} ${authUser.lastName || ""}`.trim() ||
+      authUser.email;
+    toast.success(`Welcome back, ${fullName}! Successfully signed in.`);
+    const portalAccess =
+      authUser.portalAccess ??
+      (authUser.staffContext ? (authUser.securityRole ? "both" : "staff_only") : "erp_only");
+    if (portalAccess === "staff_only") {
+      router.navigate({ to: "/staff-portal" as never });
+      return;
+    }
+    if (portalAccess === "both") {
+      router.navigate({ to: "/portal-select" as never });
+      return;
+    }
+    const landingRoute = getFirstAuthorizedRoute(hasPermission);
+    router.navigate({ to: landingRoute as never });
+  };
+
   // Handle Sign In via real backend API
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -89,22 +125,7 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
         email: loginEmail.trim(),
         password: loginPassword,
       });
-
-      const fullName = authRes.user.fullName?.trim() || `${authRes.user.firstName || ""} ${authRes.user.lastName || ""}`.trim() || authRes.user.email;
-      toast.success(`Welcome back, ${fullName}! Successfully signed in.`);
-      const portalAccess =
-        authRes.user.portalAccess ??
-        (authRes.user.staffContext ? (authRes.user.securityRole ? "both" : "staff_only") : "erp_only");
-      if (portalAccess === "staff_only") {
-        router.navigate({ to: "/staff-portal" as never });
-        return;
-      }
-      if (portalAccess === "both") {
-        router.navigate({ to: "/portal-select" as never });
-        return;
-      }
-      const landingRoute = getFirstAuthorizedRoute(hasPermission);
-      router.navigate({ to: landingRoute as never });
+      redirectAfterLogin(authRes.user);
     } catch (apiErr) {
       const errorMsg =
         apiErr instanceof Error && apiErr.message
@@ -115,6 +136,67 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
     } finally {
       setIsLoginSubmitting(false);
     }
+  };
+
+  const sendLoginOtp = async () => {
+    const email = loginEmail.trim().toLowerCase();
+    try {
+      const result = await authService.requestLoginOtp(email);
+      setSentLoginOtp({
+        email,
+        expiresAt: Date.now() + result.expiresInSeconds * 1000,
+        resendAt: Date.now() + result.resendAfterSeconds * 1000,
+      });
+    } catch (err) {
+      const retryAfter = ApiError.isApiError(err) ? err.details?.retryAfterSeconds : undefined;
+      if (typeof retryAfter === "number") {
+        setSentLoginOtp((prev) =>
+          prev?.email === email ? { ...prev, resendAt: Date.now() + retryAfter * 1000 } : prev,
+        );
+      }
+      throw err;
+    }
+  };
+
+  const handleRequestLoginOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoginError(null);
+
+    const email = loginEmail.trim().toLowerCase();
+    if (!email) {
+      setLoginError("Please enter your email address.");
+      toast.error("Please enter your email address.");
+      return;
+    }
+
+    if (sentLoginOtp?.email === email && sentLoginOtp.expiresAt > Date.now()) {
+      setIsLoginOtpStep(true);
+      return;
+    }
+
+    setIsLoginSubmitting(true);
+    try {
+      await sendLoginOtp();
+      toast.success("Verification code sent to your email.");
+      setIsLoginOtpStep(true);
+    } catch (apiErr) {
+      const errorMsg =
+        apiErr instanceof Error && apiErr.message
+          ? apiErr.message
+          : "You are not authorized";
+      setLoginError(errorMsg);
+      toast.error(errorMsg);
+    } finally {
+      setIsLoginSubmitting(false);
+    }
+  };
+
+  const handleVerifyLoginOtp = async (otp: string) => {
+    const authRes = await authService.loginWithOtp({
+      email: loginEmail.trim(),
+      otp,
+    });
+    redirectAfterLogin(authRes.user);
   };
 
   // Registration step 1: check the details, then email a verification code
@@ -354,42 +436,43 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
 
           {/* Crisp White Auth Card */}
           <Card className="border border-slate-200/90 bg-white shadow-[0_20px_50px_-12px_rgba(15,23,42,0.08)] rounded-2xl text-slate-900 overflow-hidden">
-            {/* Segmented Tab Switcher */}
-            <div className="p-2 pb-0">
-              <div className="grid grid-cols-2 rounded-xl bg-slate-100 p-1 gap-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveTab("login");
-                    setLoginError(null);
-                  }}
-                  className={`min-h-10 py-2 px-3 text-xs sm:text-sm font-semibold rounded-lg transition-all flex items-center justify-center gap-2 cursor-pointer ${
-                    activeTab === "login"
-                      ? "bg-white text-slate-900 shadow-xs"
-                      : "text-slate-500 hover:text-slate-800"
-                  }`}
-                >
-                  <Lock className="h-3.5 w-3.5 shrink-0" />
-                  <span>Sign In</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveTab("register");
-                    setRegError(null);
-                  }}
-                  className={`min-h-10 py-2 px-3 text-xs sm:text-sm font-semibold rounded-lg transition-all flex items-center justify-center gap-2 cursor-pointer ${
-                    activeTab === "register"
-                      ? "bg-white text-slate-900 shadow-xs"
-                      : "text-slate-500 hover:text-slate-800"
-                  }`}
-                >
-                  <Building2 className="h-3.5 w-3.5 shrink-0" />
-                  <span className="sm:hidden">Register</span>
-                  <span className="hidden sm:inline">Register Org</span>
-                </button>
+            {/* Top Segmented Sign-In Method Switcher (shown on Sign In screen) */}
+            {activeTab === "login" && !isLoginOtpStep && (
+              <div className="p-2 pb-0">
+                <div className="grid grid-cols-2 rounded-xl bg-slate-100 p-1 gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLoginMethod("password");
+                      setLoginError(null);
+                    }}
+                    className={`min-h-10 py-2 px-3 text-xs sm:text-sm font-semibold rounded-lg transition-all flex items-center justify-center gap-2 cursor-pointer ${
+                      loginMethod === "password"
+                        ? "bg-white text-slate-900 shadow-xs"
+                        : "text-slate-500 hover:text-slate-800"
+                    }`}
+                  >
+                    <Lock className="h-3.5 w-3.5 shrink-0" />
+                    <span>Email &amp; Password</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLoginMethod("otp");
+                      setLoginError(null);
+                    }}
+                    className={`min-h-10 py-2 px-3 text-xs sm:text-sm font-semibold rounded-lg transition-all flex items-center justify-center gap-2 cursor-pointer ${
+                      loginMethod === "otp"
+                        ? "bg-white text-slate-900 shadow-xs"
+                        : "text-slate-500 hover:text-slate-800"
+                    }`}
+                  >
+                    <Mail className="h-3.5 w-3.5 shrink-0" />
+                    <span>Login with OTP</span>
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
 
             {/* REGISTER TAB CONTENT */}
             {activeTab === "register" && isOtpStep && sentOtp ? (
@@ -583,6 +666,21 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
                   </div>
                 </form>
               </div>
+            ) : isLoginOtpStep && sentLoginOtp ? (
+              <RegisterOtpStep
+                email={sentLoginOtp.email}
+                resendAt={sentLoginOtp.resendAt}
+                title="Enter sign-in code"
+                submitLabel="Verify & Sign In"
+                verifyingLabel="Signing in..."
+                backLabel="Change email"
+                onVerify={handleVerifyLoginOtp}
+                onResend={sendLoginOtp}
+                onBack={() => {
+                  setIsLoginOtpStep(false);
+                  setLoginError(null);
+                }}
+              />
             ) : (
               /* SIGN IN TAB CONTENT */
               <div className="p-5 sm:p-8 space-y-5">
@@ -602,6 +700,64 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
                   </div>
                 )}
 
+                {loginMethod === "otp" ? (
+                  <form onSubmit={handleRequestLoginOtp} className="space-y-4">
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="login-otp-email"
+                        className="text-xs sm:text-[13px] font-semibold text-slate-700 flex items-center gap-1.5"
+                      >
+                        <Mail className="h-3.5 w-3.5 text-slate-400" />
+                        Registered Email Address
+                      </label>
+                      <Input
+                        id="login-otp-email"
+                        name="email"
+                        autoComplete="email"
+                        type="email"
+                        placeholder="you@company.com"
+                        value={loginEmail}
+                        onChange={(e) => {
+                          setLoginEmail(e.target.value);
+                          if (loginError) setLoginError(null);
+                        }}
+                        className="h-11 bg-white border-slate-200 text-slate-900 placeholder:text-slate-400 focus-visible:ring-[#163463]/20 focus-visible:border-[#163463] text-sm"
+                        required
+                      />
+                    </div>
+
+                    <Button
+                      type="submit"
+                      disabled={isLoginSubmitting}
+                      className="w-full h-11 mt-1 font-semibold bg-[#1e3a5f] hover:bg-[#162d4b] text-white text-sm rounded-xl shadow-sm flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.99]"
+                    >
+                      {isLoginSubmitting ? (
+                        <div className="flex items-center gap-2">
+                          <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                          <span>Sending OTP...</span>
+                        </div>
+                      ) : (
+                        <>
+                          <span>Send OTP</span>
+                          <ArrowRight className="h-4 w-4" />
+                        </>
+                      )}
+                    </Button>
+
+                    <div className="text-center pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("register")}
+                        className="text-xs sm:text-[13px] text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
+                      >
+                        New organization?{" "}
+                        <span className="text-[#1e3a5f] font-semibold underline underline-offset-2">
+                          Create an account
+                        </span>
+                      </button>
+                    </div>
+                  </form>
+                ) : (
                 <form onSubmit={handleLogin} className="space-y-4">
                   <div className="space-y-1.5">
                     <label htmlFor="login-email" className="text-xs sm:text-[13px] font-semibold text-slate-700 flex items-center gap-1.5">
@@ -689,6 +845,7 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
                     </button>
                   </div>
                 </form>
+                )}
               </div>
             )}
           </Card>

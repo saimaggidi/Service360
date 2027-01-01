@@ -16,10 +16,14 @@ interface RegisterOtpStepProps {
   email: string;
   /** Epoch milliseconds from which another code may be requested. */
   resendAt: number;
-  /** Creates the organization. Rejects with the API error when the code is wrong. */
+  /** Verifies the code. Rejects with the API error when the code is wrong. */
   onVerify: (otp: string) => Promise<void>;
   onResend: () => Promise<void>;
   onBack: () => void;
+  title?: string;
+  submitLabel?: string;
+  verifyingLabel?: string;
+  backLabel?: string;
 }
 
 function formatWait(seconds: number): string {
@@ -33,6 +37,10 @@ export function RegisterOtpStep({
   onVerify,
   onResend,
   onBack,
+  title = "Verify your email",
+  submitLabel = "Verify & Create Organization",
+  verifyingLabel = "Creating Organization...",
+  backLabel = "Change email or details",
 }: RegisterOtpStepProps) {
   const [otp, setOtp] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -101,7 +109,7 @@ export function RegisterOtpStep({
       <div className="space-y-1.5">
         <CardTitle className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
           <MailCheck className="h-5 w-5 text-[#1e3a5f] shrink-0" />
-          Verify your email
+          {title}
         </CardTitle>
         <CardDescription className="text-slate-500 text-xs sm:text-sm">
           Enter the 6-digit code we sent to{" "}
@@ -160,11 +168,11 @@ export function RegisterOtpStep({
           {isVerifying ? (
             <>
               <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-              <span>Creating Organization...</span>
+              <span>{verifyingLabel}</span>
             </>
           ) : (
             <>
-              <span>Verify &amp; Create Organization</span>
+              <span>{submitLabel}</span>
               <ArrowRight className="h-4 w-4" />
             </>
           )}
@@ -178,7 +186,7 @@ export function RegisterOtpStep({
             className="flex items-center gap-1.5 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer disabled:opacity-50"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            Change email or details
+            {backLabel}
           </button>
           <button
             type="button"
