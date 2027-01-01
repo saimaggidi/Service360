@@ -16,6 +16,7 @@ interface RegisterOtpStepProps {
   email: string;
   /** Epoch milliseconds from which another code may be requested. */
   resendAt: number;
+  sendsLeft?: number;
   /** Verifies the code. Rejects with the API error when the code is wrong. */
   onVerify: (otp: string) => Promise<void>;
   onResend: () => Promise<void>;
@@ -34,6 +35,7 @@ function formatWait(seconds: number): string {
 export function RegisterOtpStep({
   email,
   resendAt,
+  sendsLeft,
   onVerify,
   onResend,
   onBack,
@@ -191,16 +193,25 @@ export function RegisterOtpStep({
           <button
             type="button"
             onClick={handleResend}
-            disabled={isWaiting || isResending || isVerifying}
+            disabled={isWaiting || isResending || isVerifying || sendsLeft === 0}
             className="font-semibold text-[#1e3a5f] underline underline-offset-2 cursor-pointer disabled:cursor-not-allowed disabled:text-slate-400 disabled:no-underline"
           >
             {isResending
               ? "Sending..."
               : isWaiting
                 ? `Resend code in ${formatWait(secondsLeft)}`
-                : "Resend code"}
+                : sendsLeft === 0
+                  ? "Hourly limit reached"
+                  : "Resend code"}
           </button>
         </div>
+        {typeof sendsLeft === "number" && (
+          <p className="text-[11px] text-slate-500 text-center">
+            {sendsLeft === 0
+              ? "Maximum 3 codes sent this hour. Try again after the timer expires."
+              : `${sendsLeft} of 3 code${sendsLeft === 1 ? "" : "s"} remaining this hour`}
+          </p>
+        )}
       </form>
     </div>
   );
