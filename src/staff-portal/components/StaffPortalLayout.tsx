@@ -545,7 +545,7 @@ export function StaffPortalLayout({
 
       {/* Self-Service Change Password Dialog */}
       <Dialog open={pwOpen} onOpenChange={setPwOpen}>
-        <DialogContent className="sm:max-w-sm">
+        <DialogContent className="inset-x-auto bottom-auto left-1/2 top-1/2 w-[calc(100vw-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-2xl p-5 sm:p-6 data-[state=closed]:slide-out-to-bottom-0 data-[state=open]:slide-in-from-bottom-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 [&>div:first-child]:hidden">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-base">
               <KeyRound className="h-4 w-4 text-[#1e3a5f]" />

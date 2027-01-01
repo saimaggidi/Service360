@@ -21,7 +21,7 @@ import {
   SpecsManager,
   SparesManager,
 } from "./CatalogPrimitives";
-import { useMasterOptions } from "@/features/masters/hooks/useMasterOptions";
+import { useMasterOptions, type MasterOptionItem } from "@/features/masters/hooks/useMasterOptions";
 import {
   parseColorData,
   type MasterObjectRef,
@@ -53,6 +53,55 @@ function extractName(val?: string | number | boolean | MasterObjectRef | Record<
     return String(o.name || o.title || o.code || "");
   }
   return String(val);
+}
+
+function resolveCategoryTaxAndHsn(
+  matchedCat: MasterOptionItem | undefined,
+  opt: { meta?: Record<string, unknown> } | undefined,
+  taxes: MasterOptionItem[],
+): Partial<CatalogFormData> {
+  const optMeta = opt?.meta as Record<string, unknown> | undefined;
+  const catMeta = matchedCat?.meta as Record<string, unknown> | undefined;
+
+  const catHsn = String(optMeta?.hsn || matchedCat?.hsn || catMeta?.hsn || "").trim();
+  const catTaxId = String(optMeta?.taxId || matchedCat?.taxId || catMeta?.taxId || "").trim();
+  const catTaxName = String(optMeta?.taxName || matchedCat?.taxName || catMeta?.taxName || "").trim();
+  const rawCatTaxRate =
+    optMeta?.taxRate ?? matchedCat?.taxRate ?? catMeta?.taxRate ?? undefined;
+  const catTaxRate =
+    rawCatTaxRate !== undefined && rawCatTaxRate !== null && rawCatTaxRate !== ""
+      ? Number(rawCatTaxRate)
+      : undefined;
+
+  const matchedTax =
+    (catTaxId ? taxes.find((t) => t.id === catTaxId) : undefined) ||
+    (catTaxName
+      ? taxes.find((t) => t.name.trim().toLowerCase() === catTaxName.toLowerCase())
+      : undefined) ||
+    (catTaxRate !== undefined && Number.isFinite(catTaxRate)
+      ? taxes.find((t) => t.rate !== undefined && Number(t.rate) === catTaxRate)
+      : undefined);
+
+  const patch: Partial<CatalogFormData> = {};
+  if (catHsn) {
+    patch.hsn = catHsn;
+  }
+  if (matchedTax) {
+    patch.taxId = matchedTax.id;
+    patch.tax = matchedTax.name;
+    if (matchedTax.rate !== undefined && Number.isFinite(Number(matchedTax.rate))) {
+      patch.taxRate = Number(matchedTax.rate);
+      patch.gst = Number(matchedTax.rate);
+    }
+  } else if (catTaxId) {
+    patch.taxId = catTaxId;
+    if (catTaxName) patch.tax = catTaxName;
+    if (catTaxRate !== undefined && Number.isFinite(catTaxRate)) {
+      patch.taxRate = catTaxRate;
+      patch.gst = catTaxRate;
+    }
+  }
+  return patch;
 }
 
 export function CatalogFormDrawer({
@@ -829,39 +878,12 @@ export function CatalogFormDrawer({
                             const matchedCat = categories.find(
                               (c) => (opt?.id && c.id === opt.id) || c.name === val
                             );
-                            const catHsn = String(
-                              (opt?.meta as Record<string, unknown> | undefined)?.hsn ||
-                                matchedCat?.hsn ||
-                                (matchedCat?.meta as Record<string, unknown> | undefined)?.hsn ||
-                                ""
-                            ).trim();
-                            const catTaxId = String(
-                              (opt?.meta as Record<string, unknown> | undefined)?.taxId ||
-                                matchedCat?.taxId ||
-                                (matchedCat?.meta as Record<string, unknown> | undefined)?.taxId ||
-                                ""
-                            ).trim();
-                            const matchedTax = catTaxId
-                              ? taxes.find((t) => t.id === catTaxId)
-                              : undefined;
-                            const catTaxRate =
-                              matchedTax?.rate ??
-                              matchedCat?.taxRate ??
-                              undefined;
+                            const catDefaults = resolveCategoryTaxAndHsn(matchedCat, opt, taxes);
                             setFormData({
                               ...formData,
                               category: val,
                               categoryId: opt?.id || matchedCat?.id,
-                              ...(catHsn ? { hsn: catHsn } : {}),
-                              ...(catTaxId
-                                ? {
-                                    taxId: catTaxId,
-                                    ...(matchedTax?.name ? { tax: matchedTax.name } : {}),
-                                    ...(catTaxRate !== undefined
-                                      ? { taxRate: Number(catTaxRate), gst: Number(catTaxRate) }
-                                      : {}),
-                                  }
-                                : {}),
+                              ...catDefaults,
                             });
                             if (validationErrors.category) {
                               setValidationErrors((p) => ({ ...p, category: undefined }));
@@ -1095,40 +1117,13 @@ export function CatalogFormDrawer({
                             const matchedCat = categories.find(
                               (c) => (opt?.id && c.id === opt.id) || c.name === val
                             );
-                            const catHsn = String(
-                              (opt?.meta as Record<string, unknown> | undefined)?.hsn ||
-                                matchedCat?.hsn ||
-                                (matchedCat?.meta as Record<string, unknown> | undefined)?.hsn ||
-                                ""
-                            ).trim();
-                            const catTaxId = String(
-                              (opt?.meta as Record<string, unknown> | undefined)?.taxId ||
-                                matchedCat?.taxId ||
-                                (matchedCat?.meta as Record<string, unknown> | undefined)?.taxId ||
-                                ""
-                            ).trim();
-                            const matchedTax = catTaxId
-                              ? taxes.find((t) => t.id === catTaxId)
-                              : undefined;
-                            const catTaxRate =
-                              matchedTax?.rate ??
-                              matchedCat?.taxRate ??
-                              undefined;
+                            const catDefaults = resolveCategoryTaxAndHsn(matchedCat, opt, taxes);
                             setFormData({
                               ...formData,
                               category: val,
                               categoryName: val,
                               categoryId: opt?.id || matchedCat?.id,
-                              ...(catHsn ? { hsn: catHsn } : {}),
-                              ...(catTaxId
-                                ? {
-                                    taxId: catTaxId,
-                                    ...(matchedTax?.name ? { tax: matchedTax.name } : {}),
-                                    ...(catTaxRate !== undefined
-                                      ? { taxRate: Number(catTaxRate), gst: Number(catTaxRate) }
-                                      : {}),
-                                  }
-                                : {}),
+                              ...catDefaults,
                             });
                             if (validationErrors.category) {
                               setValidationErrors((p) => ({ ...p, category: undefined }));
@@ -1391,6 +1386,7 @@ export function CatalogFormDrawer({
                             tax: val,
                             taxId: matched?.id,
                             taxRate: matched?.rate,
+                            gst: matched?.rate,
                           });
                         }}
                       >
