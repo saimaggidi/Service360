@@ -656,8 +656,18 @@ export function AppShell({
                   e.preventDefault();
                   setLoggingOutAll(true);
                   try {
-                    await authService.logoutAllDevices();
-                    toast.info("Logged out from all devices.");
+                    const result = await authService.logoutAllDevices();
+                    if (result.ok) {
+                      toast.success(
+                        result.revokedSessions > 1
+                          ? `Logged out from all ${result.revokedSessions} devices.`
+                          : "Logged out from all devices.",
+                      );
+                    } else {
+                      toast.warning(
+                        "Signed out of this device, but could not revoke other devices. Please try again.",
+                      );
+                    }
                     setLogoutAllOpen(false);
                     void router.navigate({ to: "/login" });
                   } finally {

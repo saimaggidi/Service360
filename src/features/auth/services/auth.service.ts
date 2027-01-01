@@ -457,18 +457,28 @@ class AuthService {
   /**
    * Revokes every active session for this user across all devices, then clears local storage.
    */
-  public async logoutAllDevices(): Promise<number> {
-    if (typeof window === "undefined") return 0;
+  public async logoutAllDevices(): Promise<{ ok: boolean; revokedSessions: number }> {
+    if (typeof window === "undefined") return { ok: false, revokedSessions: 0 };
     let token = localStorage.getItem(STORAGE_KEYS.TOKEN);
     let refreshToken = localStorage.getItem(STORAGE_KEYS.REFRESH_TOKEN);
     let revokedSessions = 0;
+    let ok = false;
 
     if (token || refreshToken) {
+      const isLocalhost =
+        window.location.hostname === "localhost" ||
+        window.location.hostname === "127.0.0.1" ||
+        window.location.hostname === "[::1]";
       const base = (
-        import.meta.env?.DEV ? import.meta.env?.VITE_API_BASE_URL || "" : APP_CONFIG.apiBaseUrl
+        isLocalhost
+          ? window.location.origin
+          : APP_CONFIG.apiBaseUrl?.trim() || "https://service-api.paychey.in"
       ).replace(/\/+$/, "");
-      const post = (path: string, body: unknown, accessToken?: string | null) =>
-        fetch(`${base}${path}`, {
+
+      const post = (path: string, body: unknown, accessToken?: string | null) => {
+        const normalizedPath =
+          base.endsWith("/api") && path.startsWith("/api") ? path.slice(4) : path;
+        return fetch(`${base}${normalizedPath}`, {
           method: "POST",
           keepalive: true,
           headers: {
@@ -477,6 +487,7 @@ class AuthService {
           },
           body: JSON.stringify(body),
         });
+      };
 
       try {
         if (refreshToken && token && isJwtExpired(token)) {
@@ -488,7 +499,7 @@ class AuthService {
           }
         }
         if (token) {
-          await detachPushOnLogout(token, base);
+          void detachPushOnLogout(token, base).catch(() => {});
         }
         const res = await post(
           "/api/auth/logout-all",
@@ -496,6 +507,7 @@ class AuthService {
           token,
         );
         if (res.ok) {
+          ok = true;
           const body = (await res.json()) as { data?: { revokedSessions?: number } };
           revokedSessions = Number(body?.data?.revokedSessions ?? 0);
         }
@@ -505,7 +517,7 @@ class AuthService {
     }
 
     this.clearLocalSession();
-    return revokedSessions;
+    return { ok, revokedSessions };
   }
 }
 
