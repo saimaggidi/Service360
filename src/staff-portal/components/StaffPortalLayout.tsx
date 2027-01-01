@@ -7,6 +7,7 @@ import {
   BellRing,
   CalendarDays,
   ChevronRight,
+  Download,
   Home,
   IndianRupee,
   KeyRound,
@@ -14,7 +15,9 @@ import {
   LogOut,
   Menu,
   Package,
+  PlusSquare,
   RotateCcw,
+  Share,
   Target,
   Wallet,
   Wrench,
@@ -22,7 +25,7 @@ import {
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -33,6 +36,7 @@ import { playLoudNotificationSound, unlockNotificationAudio } from "@/lib/notifi
 import { staffPortalService, type StaffNotificationItem } from "../services/staff-portal.service";
 import { PUSH_RECEIVED_MESSAGE, isPushActiveOnThisDevice } from "@/lib/push-notifications";
 import { PushNotificationToggle } from "@/components/notifications/PushNotificationToggle";
+import { usePwaInstall } from "@/hooks/use-pwa-install";
 
 interface FooterNavItem {
   label: string;
@@ -74,6 +78,8 @@ export function StaffPortalLayout({
   const navItems = isFieldAgent ? AGENT_NAV_ITEMS : OFFICE_NAV_ITEMS;
   const [pwOpen, setPwOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const { isInstalled, iosGuideOpen, setIosGuideOpen, promptInstall } = usePwaInstall();
+  const [installHelpOpen, setInstallHelpOpen] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [savingPw, setSavingPw] = useState(false);
@@ -191,6 +197,24 @@ export function StaffPortalLayout({
   const handleLogout = () => {
     authService.logout();
     void router.navigate({ to: "/login" });
+  };
+
+  const handleDownloadApp = async () => {
+    setMenuOpen(false);
+    if (isInstalled) {
+      toast.info("VYAVAST App is already installed on this device.");
+      return;
+    }
+    const hasNativePrompt = typeof window !== "undefined" && Boolean(window.__pwaInstallPrompt);
+    const isIos =
+      typeof window !== "undefined" &&
+      (/iPad|iPhone|iPod/.test(window.navigator.userAgent || "") ||
+        (window.navigator.platform === "MacIntel" && window.navigator.maxTouchPoints > 1));
+    if (hasNativePrompt || isIos) {
+      await promptInstall();
+      return;
+    }
+    setInstallHelpOpen(true);
   };
 
   return (
@@ -420,6 +444,18 @@ export function StaffPortalLayout({
                 <ChevronRight className="h-4 w-4 text-slate-400" />
               </button>
 
+              <button
+                type="button"
+                onClick={() => void handleDownloadApp()}
+                className="w-full flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium text-[#1e3a5f] hover:bg-[#1e3a5f]/5 transition-colors cursor-pointer"
+              >
+                <span className="flex items-center gap-3">
+                  <Download className="h-4 w-4 shrink-0" />
+                  <span>Download App</span>
+                </span>
+                <ChevronRight className="h-4 w-4 text-slate-400" />
+              </button>
+
               {hasDualPortal && (
                 <button
                   type="button"
@@ -565,6 +601,45 @@ export function StaffPortalLayout({
               {savingPw ? "Updating..." : "Update Password"}
             </Button>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Install App Guide (iOS / Browser Fallback) */}
+      <Dialog
+        open={iosGuideOpen || installHelpOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            setIosGuideOpen(false);
+            setInstallHelpOpen(false);
+          }
+        }}
+      >
+        <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2">
+              <Download className="h-4 w-4 text-primary" />
+              Download VYAVAST App
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Install VYAVAST on your device for fast, full-screen access:
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 pt-1 text-xs text-foreground">
+            <div className="flex items-center gap-3 rounded-lg border bg-muted/40 p-3">
+              <Share className="h-4 w-4 text-primary shrink-0" />
+              <span>
+                <strong>iPhone / iPad (Safari):</strong> Tap <strong>Share</strong>, then choose{" "}
+                <strong>Add to Home Screen</strong>.
+              </span>
+            </div>
+            <div className="flex items-center gap-3 rounded-lg border bg-muted/40 p-3">
+              <PlusSquare className="h-4 w-4 text-primary shrink-0" />
+              <span>
+                <strong>Android / Desktop (Chrome / Edge):</strong> Open the browser menu (⋮) and tap{" "}
+                <strong>Install app</strong> or <strong>Add to Home screen</strong>.
+              </span>
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
     </div>

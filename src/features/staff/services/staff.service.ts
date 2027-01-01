@@ -394,6 +394,46 @@ class StaffService {
     return unwrapApiData<{ success: boolean; email: string }>(res);
   }
 
+  public async requestPortalEmailChangeOtp(
+    staffId: string,
+    email: string,
+  ): Promise<{
+    email: string;
+    expiresInSeconds: number;
+    resendAfterSeconds: number;
+    sendsLeft: number;
+  }> {
+    const res = await apiClient.post<
+      | {
+          success?: boolean;
+          data: {
+            email: string;
+            expiresInSeconds: number;
+            resendAfterSeconds: number;
+            sendsLeft: number;
+          };
+        }
+      | {
+          email: string;
+          expiresInSeconds: number;
+          resendAfterSeconds: number;
+          sendsLeft: number;
+        }
+    >(`/api/staff/${encodeURIComponent(staffId)}/portal-email/request-otp`, { email });
+    return unwrapApiData(res);
+  }
+
+  public async confirmPortalEmailChange(
+    staffId: string,
+    email: string,
+    otp: string,
+  ): Promise<{ success: boolean; email: string }> {
+    const res = await apiClient.post<
+      { success?: boolean; data: { success: boolean; email: string } } | { success: boolean; email: string }
+    >(`/api/staff/${encodeURIComponent(staffId)}/portal-email/verify`, { email, otp });
+    return unwrapApiData<{ success: boolean; email: string }>(res);
+  }
+
   public async sendActivationEmail(
     staffId: string,
   ): Promise<{ sent: boolean; email: string; expiresInHours: number }> {

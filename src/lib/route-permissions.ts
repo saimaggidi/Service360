@@ -19,6 +19,7 @@ const PUBLIC_ROUTE_PREFIXES = [
   "/contact",
   "/login",
   "/register",
+  "/reset-password",
   "/public",
 ];
 
