@@ -3,6 +3,7 @@ import { hasPermission } from "@/lib/permissions";
 import { useState, useMemo, useRef, useEffect } from "react";
 import { AppShell } from "@/components/app-shell";
 import { BackButton } from "@/components/shared";
+import { useInventorySettings } from "@/features/inventory/hooks/useInventorySettings";
 import { mediaService } from "@/features/media/media.service";
 import {
   attachMediaIdsSafe,
@@ -164,6 +165,9 @@ export interface LineItem {
   subtotal: number;    // Taxable base (qty * offerPrice)
   total: number;       // Line total with GST (taxable + taxAmount)
   itemType?: string;   // "product" | "spare_part" | "service"
+  batchNumber?: string;
+  manufacturingDate?: string;
+  expiryDate?: string;
 }
 
 export interface AppliedPayment {
@@ -254,6 +258,10 @@ export function calculateLineItem(
     subtotal: taxableAmount,
     total,
     itemType: updates.itemType ?? target.itemType,
+    batchNumber: updates.batchNumber !== undefined ? updates.batchNumber : target.batchNumber,
+    manufacturingDate:
+      updates.manufacturingDate !== undefined ? updates.manufacturingDate : target.manufacturingDate,
+    expiryDate: updates.expiryDate !== undefined ? updates.expiryDate : target.expiryDate,
   };
 }
 
@@ -579,6 +587,7 @@ export function NewPurchasePage() {
 
   /* ── Section 2: Procurement Line Items ── */
   const [items, setItems] = useState<LineItem[]>([createEmptyLineItem()]);
+  const { isBatchMode } = useInventorySettings();
   const [gstOption, setGstOption] = useState<"Included" | "Excluded">("Included");
 
   const handleToggleGstOption = (newOption: "Included" | "Excluded") => {
@@ -777,7 +786,10 @@ export function NewPurchasePage() {
 
   const handleSelectProduct = (idx: number, selectedProd: CatalogProductItem) => {
     // Check if another existing row already has this item (ID-based deduplication)
-    const existingIdx = items.findIndex((it, i) => i !== idx && matchesItem(it, selectedProd));
+    // In Batch-wise mode, allow the same product on multiple rows for different batches.
+    const existingIdx = isBatchMode
+      ? -1
+      : items.findIndex((it, i) => i !== idx && matchesItem(it, selectedProd));
 
     if (existingIdx !== -1) {
       const existing = items[existingIdx];
@@ -1030,7 +1042,16 @@ export function NewPurchasePage() {
             const subtotal = Number(it.taxableAmount || cost * qty);
             const taxAmount = Number(it.taxAmount || (subtotal * gstRate) / 100);
             const total = Number(it.lineTotal || subtotal + taxAmount);
-            const rawItem = it as { itemId?: string; id?: string; name?: string; productName?: string; discountAmount?: number };
+            const rawItem = it as {
+              itemId?: string;
+              id?: string;
+              name?: string;
+              productName?: string;
+              discountAmount?: number;
+              batchNumber?: string | null;
+              manufacturingDate?: string | null;
+              expiryDate?: string | null;
+            };
             return {
               id: rawItem.itemId || rawItem.id || `item-${Date.now()}-${idx}`,
               productId: it.productId || undefined,
@@ -1051,6 +1072,9 @@ export function NewPurchasePage() {
               subtotal,
               total,
               itemType: it.itemType || "product",
+              batchNumber: rawItem.batchNumber || undefined,
+              manufacturingDate: rawItem.manufacturingDate || undefined,
+              expiryDate: rawItem.expiryDate || undefined,
             };
           });
           setItems(mappedItems);
@@ -1193,6 +1217,20 @@ export function NewPurchasePage() {
       toast.error("Please add at least one line item.");
       return;
     }
+    if (isBatchMode && status === "Completed") {
+      const missingBatch = validItems.find((i) => !String(i.batchNumber ?? "").trim());
+      if (missingBatch) {
+        toast.error(`Batch number is required for "${missingBatch.name || "item"}" in Batch-wise Inventory mode.`);
+        return;
+      }
+      const badExpiry = validItems.find(
+        (i) => i.manufacturingDate && i.expiryDate && i.expiryDate < i.manufacturingDate,
+      );
+      if (badExpiry) {
+        toast.error(`Expiry date cannot be before MFG date for "${badExpiry.name || "item"}".`);
+        return;
+      }
+    }
 
     const supplierObj = isGuest
       ? { id: null, name: guestName.trim() || "Guest Supplier", city: "", phone: guestPhone.trim(), email: "" }
@@ -1248,6 +1286,13 @@ export function NewPurchasePage() {
           taxableAmount: i.subtotal,
           taxAmount: i.taxAmount,
           lineTotal: i.total,
+          ...(isBatchMode
+            ? {
+                batchNumber: i.batchNumber?.trim() || null,
+                manufacturingDate: i.manufacturingDate || null,
+                expiryDate: i.expiryDate || null,
+              }
+            : {}),
         };
       }),
       payments:
@@ -1893,6 +1938,43 @@ export function NewPurchasePage() {
                         </div>
                       </div>
                     </div>
+                    {isBatchMode && hasProduct && (
+                      <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-3 gap-2.5 rounded-lg border border-dashed border-primary/30 bg-primary/5 p-2.5">
+                        <div className="space-y-1">
+                          <label className="text-[10px] font-bold text-foreground block">
+                            Batch Number <span className="text-rose-500">*</span>
+                          </label>
+                          <Input
+                            value={row.batchNumber || ""}
+                            onChange={(e) => handleUpdateItem(idx, { batchNumber: e.target.value })}
+                            placeholder="e.g. B2026-01"
+                            className="h-8 text-xs font-mono bg-background"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[10px] font-bold text-foreground block">
+                            MFG Date <span className="text-muted-foreground font-normal">(Optional)</span>
+                          </label>
+                          <Input
+                            type="date"
+                            value={row.manufacturingDate || ""}
+                            onChange={(e) => handleUpdateItem(idx, { manufacturingDate: e.target.value })}
+                            className="h-8 text-xs bg-background"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[10px] font-bold text-foreground block">
+                            Expiry Date <span className="text-muted-foreground font-normal">(Optional)</span>
+                          </label>
+                          <Input
+                            type="date"
+                            value={row.expiryDate || ""}
+                            onChange={(e) => handleUpdateItem(idx, { expiryDate: e.target.value })}
+                            className="h-8 text-xs bg-background"
+                          />
+                        </div>
+                      </div>
+                    )}
                   </div>
                 );
               })}
