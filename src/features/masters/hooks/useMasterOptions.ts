@@ -414,7 +414,9 @@ export async function fetchMasterOptionResource(
           records.every(
             (r) =>
               r.hsn === undefined &&
-              (r.meta as Record<string, unknown> | undefined)?.hsn === undefined
+              r.taxId === undefined &&
+              (r.meta as Record<string, unknown> | undefined)?.hsn === undefined &&
+              (r.meta as Record<string, unknown> | undefined)?.taxId === undefined
           )
         ) {
           const listResponse = await mastersService.list(

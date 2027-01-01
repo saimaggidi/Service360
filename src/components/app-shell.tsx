@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronRight,
   X,
+  ArrowLeftRight,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { authService } from "@/features/auth";
@@ -15,6 +16,7 @@ import { authService } from "@/features/auth";
 import {
   Sidebar,
   SidebarContent,
+  SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
   SidebarGroupLabel,
@@ -73,9 +75,11 @@ function loadCollapsedGroups(): Record<string, boolean> {
 }
 
 function AppSidebar({ badges }: { badges: NavBadgeMap }) {
+  const router = useRouter();
   const path = useRouterState({ select: (s) => s.location.pathname });
   const { state, usesDrawer, setOpenMobile } = useSidebar();
   const [currentUser, setCurrentUser] = useState(() => getActiveUser());
+  const hasDualPortal = currentUser.portalAccess === "both";
   const [menuSearch, setMenuSearch] = useState("");
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>(() =>
     loadCollapsedGroups(),
@@ -253,6 +257,25 @@ function AppSidebar({ badges }: { badges: NavBadgeMap }) {
             </div>
           )}
       </SidebarContent>
+      {hasDualPortal && (
+        <SidebarFooter className="border-t border-sidebar-border/80 p-2">
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                tooltip="Switch Portal"
+                onClick={() => {
+                  if (usesDrawer) setOpenMobile(false);
+                  void router.navigate({ to: "/portal-select" as never });
+                }}
+                className="cursor-pointer font-semibold text-amber-300 hover:bg-amber-500/15 hover:text-amber-200"
+              >
+                <ArrowLeftRight className="h-4 w-4 shrink-0" />
+                <span>Switch Portal</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarFooter>
+      )}
     </Sidebar>
   );
 }
@@ -503,6 +526,17 @@ export function AppShell({
                       ?
                     </kbd>
                   </DropdownMenuItem>
+                  {currentUser.portalAccess === "both" && (
+                    <DropdownMenuItem
+                      onClick={() => {
+                        void router.navigate({ to: "/portal-select" as never });
+                      }}
+                      className="text-xs font-semibold text-amber-700 dark:text-amber-400 cursor-pointer flex items-center gap-2"
+                    >
+                      <ArrowLeftRight className="h-3.5 w-3.5" />
+                      <span>Switch Portal</span>
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuSeparator />
                   <DropdownMenuItem 
                     onClick={() => {

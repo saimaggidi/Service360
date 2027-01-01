@@ -271,6 +271,47 @@ function findTaxMatch(raw: string, list: MasterRecord[]): string | null {
   return match ? getRecordId(match, "taxId") : null;
 }
 
+function getCategoryDefaults(
+  categoryId: string | null,
+  categories: MasterRecord[],
+  taxes: MasterRecord[],
+): { hsn: string; taxId: string | null } {
+  if (!categoryId) return { hsn: "", taxId: null };
+  const cat = categories.find((c) => getRecordId(c, "productCategoryId") === categoryId);
+  if (!cat) return { hsn: "", taxId: null };
+  const rec = cat as MasterRecord & {
+    hsn?: string | null;
+    taxId?: string | null;
+    taxName?: string | null;
+    taxRate?: number | null;
+    meta?: Record<string, unknown>;
+  };
+  const hsn = String(rec.hsn || rec.meta?.hsn || "").trim();
+  const rawTaxId = String(rec.taxId || rec.meta?.taxId || "").trim();
+  const rawTaxName = String(rec.taxName || rec.meta?.taxName || "").trim();
+  const rawTaxRate = rec.taxRate ?? rec.meta?.taxRate;
+
+  let resolvedTaxId: string | null = null;
+  if (rawTaxId) {
+    const exact = taxes.find((t) => getRecordId(t, "taxId") === rawTaxId);
+    resolvedTaxId = exact ? getRecordId(exact, "taxId") : rawTaxId;
+  }
+  if (!resolvedTaxId && rawTaxName) {
+    resolvedTaxId = findTaxMatch(rawTaxName, taxes);
+  }
+  if (!resolvedTaxId && rawTaxRate !== undefined && rawTaxRate !== null && rawTaxRate !== "") {
+    const rateNum = Number(rawTaxRate);
+    if (Number.isFinite(rateNum)) {
+      const match = taxes.find((t) => {
+        const rate = Number((t as MasterRecord & { rate?: number }).rate);
+        return Number.isFinite(rate) && rate === rateNum;
+      });
+      if (match) resolvedTaxId = getRecordId(match, "taxId");
+    }
+  }
+  return { hsn, taxId: resolvedTaxId };
+}
+
 type SpareRowStatus = "ready" | "needs_mapping" | "duplicate" | "error";
 
 interface MasterCatalogBundle {
@@ -490,6 +531,12 @@ export function SparePartBulkUploadDialog({
       if (sku) seenSkus.add(sLow);
       if (barcode) seenBarcodes.add(bLow);
 
+      const categoryId = findMasterMatch(rawCategory, catalog.categories, "productCategoryId");
+      const catDefaults = getCategoryDefaults(categoryId, catalog.categories, catalog.taxes);
+      const explicitTaxId = findTaxMatch(rawTax, catalog.taxes);
+      const taxId = explicitTaxId ?? (!rawTax ? catDefaults.taxId : null);
+      const resolvedHsn = hsn || catDefaults.hsn;
+
       const rowObj: ParsedSpareRow = {
         id: `spare-${i}`,
         rowNum: i + 1,
@@ -499,15 +546,15 @@ export function SparePartBulkUploadDialog({
         rawBrand,
         rawColor,
         rawTax,
-        categoryId: findMasterMatch(rawCategory, catalog.categories, "productCategoryId"),
+        categoryId,
         unitId: findMasterMatch(rawUnit, catalog.units, "unitId"),
         brandId: findMasterMatch(rawBrand, catalog.brands, "brandId"),
         colorId: findMasterMatch(rawColor, catalog.colors, "colorId"),
-        taxId: findTaxMatch(rawTax, catalog.taxes),
+        taxId,
         sku,
         barcodeOption,
         barcode,
-        hsn,
+        hsn: resolvedHsn,
         mrp: mrpRes.value,
         sellPrice: sellRes.value,
         cost: costRes.value,
@@ -543,7 +590,19 @@ export function SparePartBulkUploadDialog({
       prev.map((row) => {
         if (row.id !== rowId) return row;
         const next: ParsedSpareRow = { ...row, ...patch };
-        if (patch.categoryId !== undefined && patch.categoryId) next.rawCategory = "";
+        if (patch.categoryId !== undefined && patch.categoryId) {
+          next.rawCategory = "";
+          const catDefaults = getCategoryDefaults(
+            patch.categoryId,
+            catalog.categories,
+            catalog.taxes,
+          );
+          if (catDefaults.hsn) next.hsn = catDefaults.hsn;
+          if (catDefaults.taxId) {
+            next.taxId = catDefaults.taxId;
+            next.rawTax = "";
+          }
+        }
         if (patch.unitId !== undefined && patch.unitId) next.rawUnit = "";
         if (patch.brandId !== undefined) next.rawBrand = "";
         if (patch.colorId !== undefined) next.rawColor = "";
@@ -590,14 +649,28 @@ export function SparePartBulkUploadDialog({
     const catName =
       catalog.categories.find((c) => getRecordId(c, "productCategoryId") === categoryId)?.name ||
       "selected category";
+    const catDefaults = getCategoryDefaults(categoryId, catalog.categories, catalog.taxes);
     setRows((prev) =>
       prev.map((r) => {
-        const next = { ...r, categoryId, rawCategory: "" };
+        const next: ParsedSpareRow = {
+          ...r,
+          categoryId,
+          rawCategory: "",
+          ...(catDefaults.hsn ? { hsn: catDefaults.hsn } : {}),
+          ...(catDefaults.taxId ? { taxId: catDefaults.taxId, rawTax: "" } : {}),
+        };
         next.include = evaluateRowStatus(next) === "ready";
         return next;
       }),
     );
-    toast.success(`Applied "${catName}" to all ${rows.length} row${rows.length === 1 ? "" : "s"}.`);
+    const extras: string[] = [];
+    if (catDefaults.hsn) extras.push(`HSN ${catDefaults.hsn}`);
+    if (catDefaults.taxId) {
+      const tName = catalog.taxes.find((t) => getRecordId(t, "taxId") === catDefaults.taxId)?.name;
+      if (tName) extras.push(`Tax ${tName}`);
+    }
+    const suffix = extras.length ? ` (${extras.join(", ")})` : "";
+    toast.success(`Applied "${catName}"${suffix} to all ${rows.length} row${rows.length === 1 ? "" : "s"}.`);
   };
 
   const handleApplyBatchUnit = (unitId: string) => {
@@ -1361,6 +1434,11 @@ export function SparePartBulkUploadDialog({
                                     catalog.taxes.find((t) => getRecordId(t, "taxId") === row.taxId)
                                       ?.name
                                   }
+                                </div>
+                              ) : null}
+                              {row.hsn ? (
+                                <div className="text-[10px] font-mono text-muted-foreground">
+                                  HSN: {row.hsn}
                                 </div>
                               ) : null}
                             </td>
