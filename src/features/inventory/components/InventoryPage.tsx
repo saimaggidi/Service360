@@ -88,6 +88,8 @@ import {
   downloadSpareBulkTemplate,
   downloadSpareMasterReference,
 } from "./SparePartBulkUploadDialog";
+import { useInventorySettings } from "@/features/inventory/hooks/useInventorySettings";
+import { inventorySettingsService, type BatchSummaryDto } from "@/features/inventory/services/inventory-settings.service";
 import {
   ServicePricingBulkUploadDialog,
   downloadServicePricingBulkTemplate,
@@ -485,6 +487,27 @@ export function InventoryPage() {
   const [productBulkUploadOpen, setProductBulkUploadOpen] = useState(false);
   const [spareBulkUploadOpen, setSpareBulkUploadOpen] = useState(false);
   const [pricingBulkUploadOpen, setPricingBulkUploadOpen] = useState(false);
+  const { isBatchMode } = useInventorySettings();
+  const [batchSummary, setBatchSummary] = useState<BatchSummaryDto | null>(null);
+
+  useEffect(() => {
+    if (!isBatchMode) {
+      setBatchSummary(null);
+      return;
+    }
+    let active = true;
+    inventorySettingsService
+      .getBatchSummary()
+      .then((s) => {
+        if (active) setBatchSummary(s);
+      })
+      .catch(() => {
+        if (active) setBatchSummary(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isBatchMode]);
   const [spareView, setSpareView] = useState<"table" | "card">("table");
   const [pricingView, setPricingView] = useState<"table" | "card">("table");
   
@@ -1138,6 +1161,22 @@ export function InventoryPage() {
         />
         <StatCard label="In Stock" value={inStockCount} hint="Available items" icon={Layers} tone="info" />
       </div>
+
+      {isBatchMode && batchSummary && (batchSummary.expiringSoonBatches > 0 || batchSummary.expiredBatches > 0) && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-900 dark:text-amber-200">
+          <div className="flex items-center gap-2 font-medium">
+            <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+            <span>
+              Batch Expiry Alerts: <strong>{batchSummary.expiredBatches}</strong> expired batch(es) ({batchSummary.expiredQty} qty)
+              {" · "}
+              <strong>{batchSummary.expiringSoonBatches}</strong> expiring within {batchSummary.expiryAlertDays} days ({batchSummary.expiringSoonQty} qty).
+            </span>
+          </div>
+          <a href="/masters?tab=batch-mgmt" className="font-bold underline hover:opacity-80">
+            Manage Batches
+          </a>
+        </div>
+      )}
 
       <div className="mt-4">
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">

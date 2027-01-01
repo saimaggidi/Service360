@@ -59,6 +59,9 @@ function cleanPurchaseItem(i: PurchaseOrderItemInput): Record<string, unknown> {
     ...(numVal(r.taxAmount) !== undefined ? { taxAmount: numVal(r.taxAmount) } : {}),
     ...(numVal(r.taxableAmount ?? r.subtotal) !== undefined ? { taxableAmount: numVal(r.taxableAmount ?? r.subtotal) } : {}),
     ...(numVal(r.lineTotal ?? r.total) !== undefined ? { lineTotal: numVal(r.lineTotal ?? r.total) } : {}),
+    ...(strVal(r.batchNumber) ? { batchNumber: strVal(r.batchNumber) } : {}),
+    ...(strVal(r.manufacturingDate) ? { manufacturingDate: strVal(r.manufacturingDate) } : {}),
+    ...(strVal(r.expiryDate) ? { expiryDate: strVal(r.expiryDate) } : {}),
   };
 }
 

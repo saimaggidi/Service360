@@ -19,6 +19,9 @@ import { toast } from "sonner";
 import { useMasters, useAllMasterCounts } from "../hooks/useMasters";
 import { useMasterOptions } from "../hooks/useMasterOptions";
 import { GeofencingMasterView } from "./GeofencingMasterView";
+import { InventorySettingsView } from "./InventorySettingsView";
+import { BatchManagementView } from "./BatchManagementView";
+import { useInventorySettings } from "@/features/inventory/hooks/useInventorySettings";
 import { mastersService, type MasterRow } from "../services/masters.service";
 import type { MasterAuditRecord } from "@/types/masters.types";
 import { getActiveUser, isAdministrator } from "@/lib/permissions";
@@ -51,6 +54,8 @@ import {
   LayoutGrid, List, Eye, Copy, Upload, FileSpreadsheet, X, Info, Star, ArrowLeft, Check,
   Barcode, Printer, Loader2, RefreshCw, Globe, Database, ChevronsUpDown,
   ShieldAlert,
+  Boxes,
+  Settings2,
   type LucideIcon,
 } from "lucide-react";
 import { ZoneBulkUploadDialog, downloadZoneBulkTemplate } from "./ZoneBulkUploadDialog";
@@ -302,6 +307,12 @@ const groups: MasterGroup[] = [
   {
     label: "Inventory", items: [
       {
+        key: "inv-settings", name: "Inventory Settings", description: "Choose Normal or Batch-wise inventory tracking mode", icon: Settings2, kind: "generic", rows: []
+      },
+      {
+        key: "batch-mgmt", name: "Batch Management", description: "Manage batch numbers, expiry dates, and stock reconciliation", icon: Boxes, kind: "generic", rows: []
+      },
+      {
         key: "barcode", name: "Barcode Management Master", description: "Product & spare part barcode generation list", icon: Barcode, kind: "barcode", rows: mk("BCM", [
           ["RO Membrane 100 GPD", "Water purifier spare", "#3B82F6", false, { productSku: "RM100", barcode: "890123456789", type: "Auto Generated" }],
           ["Sediment Filter 20in", "Pre-filtration filter", "#10B981", false, { productSku: "SF20I", barcode: "890123456790", type: "Auto Generated" }],
@@ -486,6 +497,8 @@ export function MastersPage() {
     initialFallbackRows: active?.rows || [],
   });
 
+  const { isBatchMode } = useInventorySettings();
+
   const {
     getCount,
     refreshAllCounts,
@@ -493,12 +506,16 @@ export function MastersPage() {
   } = useAllMasterCounts();
 
   const filteredGroups = useMemo(() => {
-    if (!query.trim()) return localGroups;
+    const modeFiltered = localGroups.map((g) => ({
+      ...g,
+      items: g.items.filter((i) => (i.key === "batch-mgmt" ? isBatchMode : true)),
+    }));
+    if (!query.trim()) return modeFiltered;
     const q = query.toLowerCase();
-    return localGroups
+    return modeFiltered
       .map((g) => ({ ...g, items: g.items.filter((i) => i.name.toLowerCase().includes(q)) }))
       .filter((g) => g.items.length);
-  }, [query, localGroups]);
+  }, [query, localGroups, isBatchMode]);
 
   const totalMasters = localGroups.reduce((n, g) => n + g.items.length, 0);
 
@@ -546,12 +563,12 @@ export function MastersPage() {
             <RefreshCw className={cn("h-3.5 w-3.5", (loading || countsLoading) && "animate-spin")} />
             <span className="hidden sm:inline">Refresh</span>
           </Button>
-          {active.kind !== "tax" && active.kind !== "geofence" && (
+          {active.kind !== "tax" && active.kind !== "geofence" && activeKey !== "inv-settings" && activeKey !== "batch-mgmt" && (
             <Button variant="outline" size="sm" onClick={() => setHistoryOpen(true)} className="h-8 gap-1.5">
               <History className="h-3.5 w-3.5" />Audit
             </Button>
           )}
-          {active.kind !== "tax" && active.kind !== "barcode" && active.kind !== "geofence" && (
+          {active.kind !== "tax" && active.kind !== "barcode" && active.kind !== "geofence" && activeKey !== "inv-settings" && activeKey !== "batch-mgmt" && (
             <Button size="sm" onClick={() => setMode({ kind: "add" })} className="h-8 gap-1.5">
               <Plus className="h-3.5 w-3.5" />Add {shortName(active)}
             </Button>
@@ -659,6 +676,7 @@ export function MastersPage() {
                     <p className="text-sm text-muted-foreground">{active.description}</p>
                   </div>
                 </div>
+                {activeKey !== "inv-settings" && activeKey !== "batch-mgmt" && (
                 <div className="flex flex-wrap items-center gap-3 rounded-md border bg-muted/30 px-3 py-1.5 text-xs">
                   <Stat label="Total" value={totalCount} />
                   <span className="text-border">|</span>
@@ -669,11 +687,12 @@ export function MastersPage() {
                   <Stat label="Default" value={defaultCount} tone="info" />
                   {loading && <Loader2 className="h-3.5 w-3.5 animate-spin text-primary ml-1" />}
                 </div>
+                )}
               </div>
           </Card>
 
           {/* Toolbar */}
-          {active.kind !== "geofence" && (
+          {active.kind !== "geofence" && activeKey !== "inv-settings" && activeKey !== "batch-mgmt" && (
           <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card p-2 shadow-[var(--shadow-elegant)]">
               <div className="relative min-w-[220px] flex-1">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -751,6 +770,10 @@ export function MastersPage() {
           {/* Body */}
           {active.kind === "geofence" ? (
             <GeofencingMasterView />
+          ) : activeKey === "inv-settings" ? (
+            <InventorySettingsView onOpenBatchManagement={() => setActiveKey("batch-mgmt")} />
+          ) : activeKey === "batch-mgmt" ? (
+            <BatchManagementView />
           ) : activeKey === "inv-tpl" ? (
             <InvoiceTemplatesVisualPanel />
           ) : view === "list" ? (

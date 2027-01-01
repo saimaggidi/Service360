@@ -28,6 +28,7 @@ export type PermissionKey =
   | "inventory:create"
   | "inventory:edit"
   | "inventory:view_cost"
+  | "inventory:configure"
   | "services:view"
   | "services:create"
   | "services:edit"

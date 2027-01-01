@@ -27,6 +27,11 @@ export interface SalesOrderItemInput {
   taxAmount: number;
   lineTotal: number;
   addToCustomerProfile?: boolean;
+  batchAllocationMode?: "FEFO" | "MANUAL";
+  batchAllocations?: Array<{
+    batchId: string;
+    quantity: number;
+  }>;
   id?: string;
   returnedQuantity?: number;
   availableReturnQuantity?: number;

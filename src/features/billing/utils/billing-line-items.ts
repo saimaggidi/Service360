@@ -73,6 +73,13 @@ export interface LineItem {
   installationRequired?: boolean;
   serviceRequired?: boolean;
   addToCustomerProfile?: boolean;
+  batchAllocationMode?: "FEFO" | "MANUAL";
+  batchAllocations?: Array<{
+    batchId: string;
+    batchNumber: string;
+    expiryDate: string | null;
+    quantity: number;
+  }>;
 }
 
 export interface LineBreakdownTotals {
@@ -418,6 +425,14 @@ export function calculateLineItem(
       updates.addToCustomerProfile !== undefined
         ? updates.addToCustomerProfile
         : target.addToCustomerProfile,
+    batchAllocationMode:
+      updates.batchAllocationMode !== undefined
+        ? updates.batchAllocationMode
+        : target.batchAllocationMode,
+    batchAllocations:
+      updates.batchAllocations !== undefined
+        ? updates.batchAllocations
+        : target.batchAllocations,
   };
 }
 

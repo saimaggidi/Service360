@@ -96,6 +96,25 @@ export function cleanSalesOrderItem(item: SalesOrderItemInput): Record<string, u
     ...(item.sku?.trim() ? { sku: item.sku.trim() } : {}),
     ...(item.hsn?.trim() ? { hsn: item.hsn.trim() } : {}),
     ...(item.taxId && isUuid(item.taxId) ? { taxId: item.taxId.trim() } : {}),
+    ...(item.salesOrderItemId && isUuid(item.salesOrderItemId)
+      ? { salesOrderItemId: item.salesOrderItemId.trim() }
+      : {}),
+    ...(itemType === "product" && item.addToCustomerProfile !== undefined
+      ? { addToCustomerProfile: Boolean(item.addToCustomerProfile) }
+      : {}),
+    ...(item.batchAllocationMode === "FEFO" || item.batchAllocationMode === "MANUAL"
+      ? { batchAllocationMode: item.batchAllocationMode }
+      : {}),
+    ...(Array.isArray(item.batchAllocations) && item.batchAllocations.length > 0
+      ? {
+          batchAllocations: item.batchAllocations
+            .filter((a) => isUuid(a.batchId) && Number(a.quantity) > 0)
+            .map((a) => ({
+              batchId: a.batchId.trim(),
+              quantity: Math.floor(Number(a.quantity)),
+            })),
+        }
+      : {}),
   };
 }
 

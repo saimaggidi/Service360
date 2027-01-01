@@ -43,6 +43,9 @@ export interface PurchaseOrderItemInput {
   taxableAmount?: number;
   taxAmount?: number;
   lineTotal?: number;
+  batchNumber?: string | null;
+  manufacturingDate?: string | null;
+  expiryDate?: string | null;
   // UI aliases for backwards compatibility with local display components
   name?: string;
   productName?: string;

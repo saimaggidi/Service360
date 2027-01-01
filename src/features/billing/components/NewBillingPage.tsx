@@ -4,6 +4,8 @@ import { useState, useMemo, useRef, useEffect } from "react";
 import { AppShell } from "@/components/app-shell";
 import { BackButton } from "@/components/shared";
 import { CustomerAdvanceBalanceCard } from "./CustomerAdvanceBalanceCard";
+import { BatchSelectStrip } from "./BatchSelectStrip";
+import { useInventorySettings } from "@/features/inventory/hooks/useInventorySettings";
 import { mediaService } from "@/features/media/media.service";
 import {
   attachMediaIdsSafe,
@@ -442,6 +444,7 @@ export function NewBillingPage() {
 
   /* ── Section 2: Line Items ── */
   const [items, setItems] = useState<LineItem[]>([createEmptyLineItem()]);
+  const { settings: invSettings, isBatchMode } = useInventorySettings();
   const [gstOption, setGstOption] = useState<"Included" | "Excluded">("Included");
 
   // Discriminator: Detect whether any physical product is present in the line items
@@ -1109,6 +1112,19 @@ export function NewBillingPage() {
             lineTotal: i.total,
             ...(itemType === "product"
               ? { addToCustomerProfile: getEffectiveAddToProfile(i) }
+              : {}),
+            ...(isBatchMode && (itemType === "product" || itemType === "spare_part")
+              ? {
+                  batchAllocationMode: i.batchAllocationMode || invSettings.defaultAllocationStrategy || "FEFO",
+                  ...(i.batchAllocationMode === "MANUAL" && i.batchAllocations?.length
+                    ? {
+                        batchAllocations: i.batchAllocations.map((a) => ({
+                          batchId: a.batchId,
+                          quantity: a.quantity,
+                        })),
+                      }
+                    : {}),
+                }
               : {}),
           };
         });
@@ -2446,6 +2462,34 @@ export function NewBillingPage() {
                         </span>
                       </div>
                     </div>
+
+                    {/* Per-line Batch Selection Strip (only when Batch-wise Inventory is enabled) */}
+                    {isBatchMode && hasProduct && (() => {
+                      const lt = resolveItemType(row);
+                      if (lt !== "product" && lt !== "spare_part") return null;
+                      const bItemId = String(
+                        (lt === "spare_part" ? row.sparePartId || row.productId : row.productId || row.sparePartId) || "",
+                      );
+                      if (!bItemId) return null;
+                      return (
+                        <BatchSelectStrip
+                          itemType={lt}
+                          itemId={bItemId}
+                          itemName={row.name}
+                          requiredQty={Math.max(1, row.qty || 1)}
+                          allowManual={invSettings.allowManualBatchSelection}
+                          blockExpiredSales={invSettings.blockExpiredSales}
+                          mode={row.batchAllocationMode || invSettings.defaultAllocationStrategy || "FEFO"}
+                          allocations={row.batchAllocations || []}
+                          onChange={(nextMode, nextAllocations) =>
+                            handleUpdateItem(idx, {
+                              batchAllocationMode: nextMode,
+                              batchAllocations: nextAllocations,
+                            })
+                          }
+                        />
+                      );
+                    })()}
 
                     {/* Per-line Customer Profile / Installation & Service Tracking Toggle */}
                     {hasProduct && resolveItemType(row) === "product" && (() => {
