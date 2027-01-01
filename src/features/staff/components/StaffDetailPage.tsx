@@ -52,6 +52,8 @@ import { generateStrongPassword } from "@/features/users/utils/password-generato
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -327,6 +329,77 @@ export function StaffDetailPage() {
   const [newPortalPassword, setNewPortalPassword] = useState("");
   const [showNewPortalPassword, setShowNewPortalPassword] = useState(false);
   const [isSavingPassword, setIsSavingPassword] = useState(false);
+
+  // Change Staff Login Email ID (OTP Verification) States
+  const [isChangeEmailOpen, setIsChangeEmailOpen] = useState(false);
+  const [emailChangeStep, setEmailChangeStep] = useState<"email" | "otp">("email");
+  const [newLoginEmail, setNewLoginEmail] = useState("");
+  const [emailChangeOtp, setEmailChangeOtp] = useState("");
+  const [isRequestingEmailOtp, setIsRequestingEmailOtp] = useState(false);
+  const [isVerifyingEmailOtp, setIsVerifyingEmailOtp] = useState(false);
+  const [emailOtpCooldown, setEmailOtpCooldown] = useState(0);
+  const [emailOtpSendsLeft, setEmailOtpSendsLeft] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (emailOtpCooldown <= 0) return;
+    const t = window.setInterval(() => {
+      setEmailOtpCooldown((c) => (c > 1 ? c - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(t);
+  }, [emailOtpCooldown]);
+
+  const openChangeEmailModal = () => {
+    setEmailChangeStep("email");
+    setNewLoginEmail("");
+    setEmailChangeOtp("");
+    setEmailOtpCooldown(0);
+    setEmailOtpSendsLeft(null);
+    setIsChangeEmailOpen(true);
+  };
+
+  const handleRequestEmailOtp = async () => {
+    if (!member) return;
+    const trimmed = newLoginEmail.trim().toLowerCase();
+    if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      toast.error("Please enter a valid email address.");
+      return;
+    }
+    setIsRequestingEmailOtp(true);
+    try {
+      const res = await staffService.requestPortalEmailChangeOtp(member.id, trimmed);
+      setNewLoginEmail(res.email || trimmed);
+      setEmailOtpCooldown(res.resendAfterSeconds || 60);
+      setEmailOtpSendsLeft(typeof res.sendsLeft === "number" ? res.sendsLeft : null);
+      setEmailChangeStep("otp");
+      toast.success(`Verification OTP sent to ${res.email || trimmed}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to send OTP.");
+    } finally {
+      setIsRequestingEmailOtp(false);
+    }
+  };
+
+  const handleVerifyEmailChange = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!member) return;
+    const trimmedEmail = newLoginEmail.trim().toLowerCase();
+    const trimmedOtp = emailChangeOtp.trim();
+    if (!/^\d{6}$/.test(trimmedOtp)) {
+      toast.error("Please enter the 6-digit OTP code.");
+      return;
+    }
+    setIsVerifyingEmailOtp(true);
+    try {
+      const res = await staffService.confirmPortalEmailChange(member.id, trimmedEmail, trimmedOtp);
+      toast.success(`Login email updated to ${res.email}. Active sessions revoked.`);
+      setIsChangeEmailOpen(false);
+      await fetchStaffMember(true);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Invalid or expired OTP.");
+    } finally {
+      setIsVerifyingEmailOtp(false);
+    }
+  };
   const [editBasic, setEditBasic] = useState(0);
   const [editHra, setEditHra] = useState(0);
   const [editConveyance, setEditConveyance] = useState(0);
@@ -967,19 +1040,30 @@ export function StaffDetailPage() {
               Sync
             </Button>
             {hasPermission("staff:change_password") && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="cursor-pointer gap-1.5 h-8 text-xs font-semibold"
-                onClick={() => {
-                  setNewPortalPassword("");
-                  setShowNewPortalPassword(false);
-                  setIsChangePasswordOpen(true);
-                }}
-              >
-                <KeyRound className="h-3.5 w-3.5" />
-                Change Password
-              </Button>
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="cursor-pointer gap-1.5 h-8 text-xs font-semibold"
+                  onClick={openChangeEmailModal}
+                >
+                  <Mail className="h-3.5 w-3.5" />
+                  Change Email ID
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="cursor-pointer gap-1.5 h-8 text-xs font-semibold"
+                  onClick={() => {
+                    setNewPortalPassword("");
+                    setShowNewPortalPassword(false);
+                    setIsChangePasswordOpen(true);
+                  }}
+                >
+                  <KeyRound className="h-3.5 w-3.5" />
+                  Change Password
+                </Button>
+              </>
             )}
             {hasPermission("staff:edit") && (
               <Button
@@ -2246,6 +2330,152 @@ export function StaffDetailPage() {
               </div>
             </div>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Change Staff Login Email ID Dialog (OTP Verified) */}
+      <Dialog
+        open={isChangeEmailOpen}
+        onOpenChange={(open) => {
+          if (!isRequestingEmailOtp && !isVerifyingEmailOtp) {
+            setIsChangeEmailOpen(open);
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base">
+              <Mail className="h-4 w-4 text-primary" />
+              Change Login Email ID
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              {emailChangeStep === "email"
+                ? `Enter a new email ID for ${member.name}. We will send a 6-digit OTP to verify it before updating login access.`
+                : `Enter the 6-digit OTP sent to ${newLoginEmail}. Once verified, both profile and login email will update.`}
+            </DialogDescription>
+          </DialogHeader>
+
+          {emailChangeStep === "email" ? (
+            <div className="space-y-4 pt-1">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-muted-foreground">
+                  Current Email ID
+                </label>
+                <Input
+                  value={member.email || "No email set"}
+                  disabled
+                  className="h-9 text-xs bg-muted/50"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-foreground">
+                  New Email ID <span className="text-rose-500">*</span>
+                </label>
+                <Input
+                  type="email"
+                  autoFocus
+                  placeholder="e.g. staff.new@company.com"
+                  value={newLoginEmail}
+                  onChange={(e) => setNewLoginEmail(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      void handleRequestEmailOtp();
+                    }
+                  }}
+                  className="h-9 text-xs"
+                />
+              </div>
+              <DialogFooter className="gap-2 pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsChangeEmailOpen(false)}
+                  disabled={isRequestingEmailOtp}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => void handleRequestEmailOtp()}
+                  disabled={isRequestingEmailOtp || !newLoginEmail.trim()}
+                  className="gap-1.5"
+                >
+                  {isRequestingEmailOtp ? "Sending OTP..." : "Send OTP"}
+                </Button>
+              </DialogFooter>
+            </div>
+          ) : (
+            <form onSubmit={(e) => void handleVerifyEmailChange(e)} className="space-y-4 pt-1">
+              <div className="rounded-lg border border-primary/20 bg-primary/5 px-3 py-2 text-xs flex items-center justify-between gap-2">
+                <span className="truncate font-medium text-foreground">{newLoginEmail}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEmailChangeStep("email");
+                    setEmailChangeOtp("");
+                  }}
+                  className="text-[11px] font-semibold text-primary hover:underline shrink-0 cursor-pointer"
+                >
+                  Change Email
+                </button>
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-foreground">
+                  6-Digit Verification OTP <span className="text-rose-500">*</span>
+                </label>
+                <Input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  autoFocus
+                  placeholder="Enter 6-digit code"
+                  value={emailChangeOtp}
+                  onChange={(e) => setEmailChangeOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  className="h-10 text-center font-mono text-base tracking-[0.35em]"
+                />
+                <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1">
+                  <span>
+                    {emailOtpSendsLeft !== null ? `${emailOtpSendsLeft} resend(s) left this hour` : "Code expires in 10 min"}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={emailOtpCooldown > 0 || isRequestingEmailOtp}
+                    onClick={() => void handleRequestEmailOtp()}
+                    className={cn(
+                      "font-semibold",
+                      emailOtpCooldown > 0 || isRequestingEmailOtp
+                        ? "text-muted-foreground cursor-not-allowed"
+                        : "text-primary hover:underline cursor-pointer",
+                    )}
+                  >
+                    {emailOtpCooldown > 0 ? `Resend in ${emailOtpCooldown}s` : "Resend OTP"}
+                  </button>
+                </div>
+              </div>
+              <DialogFooter className="gap-2 pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsChangeEmailOpen(false)}
+                  disabled={isVerifyingEmailOtp}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={isVerifyingEmailOtp || emailChangeOtp.length !== 6}
+                  className="gap-1.5"
+                >
+                  {isVerifyingEmailOtp ? "Verifying..." : "Verify & Update Email"}
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
         </DialogContent>
       </Dialog>
     </AppShell>
