@@ -3,13 +3,11 @@ import {
   AlertTriangle,
   ArrowUpDown,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   ExternalLink,
   Phone,
   UserPlus,
 } from "lucide-react";
-import { StatusBadge, type StatusTone } from "@/components/data-primitives";
+import { PaginationBar, StatusBadge, type StatusTone } from "@/components/data-primitives";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -31,8 +29,11 @@ interface WorkQueueListViewProps {
   items: WorkQueueItemDto[];
   total: number;
   page: number;
+  limit?: number;
   totalPages: number;
+  loading?: boolean;
   onPageChange: (page: number) => void;
+  onLimitChange?: (limit: number) => void;
   sortBy: WorkQueueSortBy;
   sortOrder?: TableSortOrder;
   onToggleSort: (col: WorkQueueSortBy) => void;
@@ -127,8 +128,11 @@ export function WorkQueueListView({
   items,
   total,
   page,
-  totalPages,
+  limit = 25,
+  totalPages: _totalPages,
+  loading = false,
   onPageChange,
+  onLimitChange,
   sortBy,
   sortOrder = "asc",
   onToggleSort,
@@ -623,37 +627,23 @@ export function WorkQueueListView({
         </Card>
       )}
 
-      {/* Server Pagination (25 / page) */}
+      {/* Standardized Server Pagination */}
       {total > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-muted-foreground">
-          <span>
-            Showing page {page} of {Math.max(1, totalPages)} ({total} total calls)
-          </span>
-          <div className="flex items-center gap-1.5">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={page <= 1}
-              onClick={() => onPageChange(page - 1)}
-              className="h-7 cursor-pointer gap-1 px-2.5 text-xs"
-            >
-              <ChevronLeft className="h-3.5 w-3.5" />
-              Prev
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={page >= totalPages}
-              onClick={() => onPageChange(page + 1)}
-              className="h-7 cursor-pointer gap-1 px-2.5 text-xs"
-            >
-              Next
-              <ChevronRight className="h-3.5 w-3.5" />
-            </Button>
-          </div>
-        </div>
+        <Card className="overflow-hidden border-border/70">
+          <PaginationBar
+            currentPage={page}
+            pageSize={limit}
+            totalItems={total}
+            disabled={loading}
+            pageSizeOptions={[10, 25, 50, 100]}
+            onPageChange={onPageChange}
+            onPageSizeChange={(next) => {
+              if (onLimitChange) onLimitChange(next);
+              else onPageChange(1);
+            }}
+            className="border-t-0 mb-0"
+          />
+        </Card>
       )}
     </div>
   );

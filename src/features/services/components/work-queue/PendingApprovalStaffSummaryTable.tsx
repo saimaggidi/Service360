@@ -7,7 +7,7 @@ import {
   Phone,
   Users,
 } from "lucide-react";
-import { StatusBadge, type StatusTone } from "@/components/data-primitives";
+import { PaginationBar, StatusBadge, type StatusTone } from "@/components/data-primitives";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -97,6 +97,9 @@ export function PendingApprovalStaffSummaryTable({
   onOpenSr,
 }: PendingApprovalStaffSummaryTableProps) {
   const [expandedKeys, setExpandedKeys] = useState<Set<string>>(() => new Set());
+  const [staffPage, setStaffPage] = useState(1);
+  const [staffPageSize, setStaffPageSize] = useState(10);
+  const [childPageMap, setChildPageMap] = useState<Record<string, { page: number; size: number }>>({});
 
   const { groups, totals } = useMemo(() => {
     const map = new Map<string, StaffApprovalGroup>();
@@ -252,8 +255,15 @@ export function PendingApprovalStaffSummaryTable({
             </tr>
           </thead>
           <tbody className="divide-y">
-            {groups.map((group) => {
+            {groups
+              .slice((staffPage - 1) * staffPageSize, staffPage * staffPageSize)
+              .map((group) => {
               const isExpanded = expandedKeys.has(group.key);
+              const childPaging = childPageMap[group.key] ?? { page: 1, size: 10 };
+              const pagedGroupItems = group.items.slice(
+                (childPaging.page - 1) * childPaging.size,
+                childPaging.page * childPaging.size,
+              );
               return (
                 <Fragment key={group.key}>
                   <tr
@@ -360,7 +370,7 @@ export function PendingApprovalStaffSummaryTable({
                                 </tr>
                               </thead>
                               <tbody className="divide-y">
-                                {group.items.map((item) => {
+                                {pagedGroupItems.map((item) => {
                                   const billing = Math.max(0, Number(item.totalCharges || 0));
                                   const direct = Math.max(0, Number(item.directOfficeAmount || 0));
                                   const collected = Math.max(
@@ -502,6 +512,27 @@ export function PendingApprovalStaffSummaryTable({
                               </tbody>
                             </table>
                           </div>
+                          {group.items.length > 10 && (
+                            <PaginationBar
+                              compact
+                              currentPage={childPaging.page}
+                              pageSize={childPaging.size}
+                              totalItems={group.items.length}
+                              pageSizeOptions={[10, 25, 50, 100]}
+                              onPageChange={(nextPage) =>
+                                setChildPageMap((prev) => ({
+                                  ...prev,
+                                  [group.key]: { ...childPaging, page: nextPage },
+                                }))
+                              }
+                              onPageSizeChange={(nextSize) =>
+                                setChildPageMap((prev) => ({
+                                  ...prev,
+                                  [group.key]: { page: 1, size: nextSize },
+                                }))
+                              }
+                            />
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -511,6 +542,19 @@ export function PendingApprovalStaffSummaryTable({
             })}
           </tbody>
         </table>
+        {groups.length > 0 && (
+          <PaginationBar
+            currentPage={staffPage}
+            pageSize={staffPageSize}
+            totalItems={groups.length}
+            pageSizeOptions={[10, 25, 50, 100]}
+            onPageChange={setStaffPage}
+            onPageSizeChange={(size) => {
+              setStaffPageSize(size);
+              setStaffPage(1);
+            }}
+          />
+        )}
       </div>
     </div>
   );

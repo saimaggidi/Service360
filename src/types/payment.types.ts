@@ -579,6 +579,11 @@ export interface OrgLedgerResponse {
   netChange: number;
   finalClosingBalance: number;
   days: OrgDayWiseLedgerRow[];
+  page?: number;
+  limit?: number;
+  total?: number;
+  totalElements?: number;
+  totalPages?: number;
 }
 
 export interface OrgPendingDueItem {
@@ -623,6 +628,9 @@ export interface OrgLedgerQueryParams {
   direction?: "all" | OrgTransactionDirection;
   category?: string;
   tzOffsetMinutes?: number;
+  page?: number;
+  limit?: number;
+  includeTransactions?: boolean;
 }
 
 export interface OrgDuesQueryParams {

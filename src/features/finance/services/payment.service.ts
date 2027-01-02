@@ -111,12 +111,15 @@ class PaymentService {
 
   /**
    * Retrieve all active & settled due accounts grouped by customer or walk-in billing buyer.
+   * Defaults to excluding already-settled historical invoices from embedded arrays to keep payload small.
    */
-  async getDueCustomers(): Promise<DueCustomerSummaryRecord[]> {
+  async getDueCustomers(opts?: { includeSettled?: boolean }): Promise<DueCustomerSummaryRecord[]> {
     try {
-      const res = await apiClient.get<ApiResponse<DueCustomerSummaryRecord[]>>(
-        '/api/payments/due-customers'
-      );
+      const includeSettled = opts?.includeSettled === true;
+      const url = includeSettled
+        ? '/api/payments/due-customers?includeSettled=true'
+        : '/api/payments/due-customers?includeSettled=false';
+      const res = await apiClient.get<ApiResponse<DueCustomerSummaryRecord[]>>(url);
       return res?.data || [];
     } catch (err: unknown) {
       if (isNotFoundError(err)) return [];

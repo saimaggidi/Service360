@@ -511,6 +511,8 @@ export interface PaginationBarProps {
   onPageChange: (page: number) => void;
   onPageSizeChange: (size: number) => void;
   pageSizeOptions?: number[];
+  disabled?: boolean;
+  compact?: boolean;
   className?: string;
 }
 
@@ -521,26 +523,48 @@ export function PaginationBar({
   onPageChange,
   onPageSizeChange,
   pageSizeOptions = [5, 10, 25, 50, 100],
+  disabled = false,
+  compact = false,
   className,
 }: PaginationBarProps) {
-  const totalPages = Math.ceil(totalItems / pageSize) || 1;
-  const activePage = Math.min(currentPage, totalPages);
-  const startIndex = (activePage - 1) * pageSize;
-  const endIndex = Math.min(startIndex + pageSize, totalItems);
+  const safePageSize = Math.max(1, pageSize);
+  const totalPages = Math.max(1, Math.ceil(totalItems / safePageSize));
+  const activePage = Math.min(Math.max(1, currentPage), totalPages);
+  const startIndex = (activePage - 1) * safePageSize;
+  const endIndex = Math.min(startIndex + safePageSize, totalItems);
+  const maxButtons = Math.min(compact ? 3 : 5, totalPages);
+  let windowStart = Math.max(1, activePage - Math.floor(maxButtons / 2));
+  if (windowStart + maxButtons - 1 > totalPages) {
+    windowStart = Math.max(1, totalPages - maxButtons + 1);
+  }
 
   return (
-    <div className={cn("flex flex-wrap items-center justify-between gap-4 border-t bg-muted/20 px-4 py-3 mb-8 lg:mb-0 text-xs text-muted-foreground rounded-b-lg", className)}>
-      <div className="flex items-center gap-2">
+    <div
+      className={cn(
+        "flex flex-wrap items-center justify-between border-t bg-muted/20 text-muted-foreground rounded-b-lg",
+        compact
+          ? "gap-2 px-3 py-2 text-[11px] mb-0"
+          : "gap-4 px-4 py-3 mb-8 lg:mb-0 text-xs",
+        className,
+      )}
+    >
+      <div className="flex items-center gap-1.5">
         <span>Show</span>
         <Select
-          value={String(pageSize)}
+          value={String(safePageSize)}
+          disabled={disabled}
           onValueChange={(val) => {
             onPageSizeChange(Number(val));
             onPageChange(1);
           }}
         >
-          <SelectTrigger className="h-7 w-[70px] bg-background border-border">
-            <SelectValue placeholder={String(pageSize)} />
+          <SelectTrigger
+            className={cn(
+              "bg-background border-border",
+              compact ? "h-6 w-[60px] text-[11px]" : "h-7 w-[70px]",
+            )}
+          >
+            <SelectValue placeholder={String(safePageSize)} />
           </SelectTrigger>
           <SelectContent>
             {pageSizeOptions.map((opt) => (
@@ -550,38 +574,49 @@ export function PaginationBar({
             ))}
           </SelectContent>
         </Select>
-        <span>entries</span>
+        {!compact && <span>entries</span>}
       </div>
 
-      <span>
-        Showing {totalItems === 0 ? 0 : startIndex + 1} to {endIndex} of {totalItems} entries
+      <span className="tabular-nums">
+        {compact ? (
+          <>
+            {totalItems === 0 ? 0 : (startIndex + 1).toLocaleString("en-IN")}–
+            {endIndex.toLocaleString("en-IN")} of {totalItems.toLocaleString("en-IN")}
+          </>
+        ) : (
+          <>
+            Showing {totalItems === 0 ? 0 : (startIndex + 1).toLocaleString("en-IN")} to{" "}
+            {endIndex.toLocaleString("en-IN")} of {totalItems.toLocaleString("en-IN")} entries
+          </>
+        )}
       </span>
 
       <div className="flex items-center gap-1">
         <Button
+          type="button"
           variant="ghost"
           size="sm"
           onClick={() => onPageChange(Math.max(1, activePage - 1))}
-          disabled={activePage <= 1}
-          className="h-8 px-2 cursor-pointer"
+          disabled={disabled || activePage <= 1}
+          className={cn("cursor-pointer", compact ? "h-7 px-1.5 text-[11px]" : "h-8 px-2")}
         >
-          <ChevronLeft className="h-4 w-4" />
-          Prev
+          <ChevronLeft className={compact ? "h-3.5 w-3.5" : "h-4 w-4"} />
+          {!compact && "Prev"}
         </Button>
 
-        {Array.from({ length: Math.min(5, totalPages) }, (_, idx) => {
-          let pageNum = idx + 1;
-          if (totalPages > 5 && activePage > 3) {
-            pageNum = Math.min(activePage - 2 + idx, totalPages - 4 + idx);
-          }
+        {Array.from({ length: maxButtons }, (_, idx) => {
+          const pageNum = windowStart + idx;
           return (
             <Button
               key={pageNum}
+              type="button"
               variant={pageNum === activePage ? "default" : "ghost"}
               size="sm"
+              disabled={disabled}
               onClick={() => onPageChange(pageNum)}
               className={cn(
-                "h-8 w-8 p-0 text-xs cursor-pointer",
+                "p-0 cursor-pointer tabular-nums",
+                compact ? "h-7 min-w-[1.75rem] px-1.5 text-[11px]" : "h-8 min-w-[2rem] px-2 text-xs",
                 pageNum === activePage && "bg-primary text-primary-foreground font-bold",
               )}
             >
@@ -591,14 +626,15 @@ export function PaginationBar({
         })}
 
         <Button
+          type="button"
           variant="ghost"
           size="sm"
           onClick={() => onPageChange(Math.min(totalPages, activePage + 1))}
-          disabled={activePage >= totalPages}
-          className="h-8 px-2 cursor-pointer"
+          disabled={disabled || activePage >= totalPages}
+          className={cn("cursor-pointer", compact ? "h-7 px-1.5 text-[11px]" : "h-8 px-2")}
         >
-          Next
-          <ChevronRight className="h-4 w-4" />
+          {!compact && "Next"}
+          <ChevronRight className={compact ? "h-3.5 w-3.5" : "h-4 w-4"} />
         </Button>
       </div>
     </div>

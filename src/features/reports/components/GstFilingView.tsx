@@ -27,7 +27,7 @@ import {
   ActiveFilterChips,
   type ActiveFilterChipItem,
 } from "@/components/shared";
-import { StatCard, StatusBadge, type StatusTone } from "@/components/data-primitives";
+import { PaginationBar, StatCard, StatusBadge, type StatusTone } from "@/components/data-primitives";
 import { formatInrCurrency } from "@/features/sales/utils/sales-analytics";
 import { formatDisplayDate } from "@/lib/date-utils";
 import { cn } from "@/lib/utils";
@@ -1198,55 +1198,18 @@ export function GstFilingView() {
 
           {/* Pagination */}
           {totalElements > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3 text-xs text-muted-foreground">
-              <span>
-                Showing {(page - 1) * limit + 1}–{Math.min(page * limit, totalElements)} of{" "}
-                {totalElements} GST invoices
-              </span>
-              <div className="flex items-center gap-2">
-                <Select
-                  value={String(limit)}
-                  onValueChange={(v) => {
-                    setLimit(Number(v));
-                    setPage(1);
-                  }}
-                >
-                  <SelectTrigger className="h-8 w-20 bg-background text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {[25, 50, 100, 200].map((sz) => (
-                      <SelectItem key={sz} value={String(sz)} className="text-xs">
-                        {sz}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={page <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="h-8 cursor-pointer px-2"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </Button>
-                <span className="font-mono">
-                  {page} / {totalPages}
-                </span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={page >= totalPages}
-                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  className="h-8 cursor-pointer px-2"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
+            <PaginationBar
+              currentPage={page}
+              pageSize={limit}
+              totalItems={totalElements}
+              disabled={loading}
+              pageSizeOptions={[25, 50, 100, 200]}
+              onPageChange={setPage}
+              onPageSizeChange={(sz) => {
+                setLimit(sz);
+                setPage(1);
+              }}
+            />
           )}
         </Card>
       )}

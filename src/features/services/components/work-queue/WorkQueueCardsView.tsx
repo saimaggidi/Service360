@@ -6,7 +6,7 @@ import {
   User,
   Wrench,
 } from "lucide-react";
-import { StatusBadge, type StatusTone } from "@/components/data-primitives";
+import { PaginationBar, StatusBadge, type StatusTone } from "@/components/data-primitives";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,12 @@ import type { WorkQueueItemDto } from "@/types/service-work-queue.types";
 
 interface WorkQueueCardsViewProps {
   items: WorkQueueItemDto[];
+  total?: number;
+  page?: number;
+  limit?: number;
+  loading?: boolean;
+  onPageChange?: (page: number) => void;
+  onLimitChange?: (limit: number) => void;
   onOpenSr: (item: WorkQueueItemDto) => void;
   onAssign: (ids: string[], mode: "assign" | "reassign") => void;
 }
@@ -54,6 +60,12 @@ function statusBadgeInfo(item: WorkQueueItemDto): { label: string; tone: StatusT
 
 export function WorkQueueCardsView({
   items,
+  total = 0,
+  page = 1,
+  limit = 25,
+  loading = false,
+  onPageChange,
+  onLimitChange,
   onOpenSr,
   onAssign,
 }: WorkQueueCardsViewProps) {
@@ -68,6 +80,7 @@ export function WorkQueueCardsView({
   }
 
   return (
+    <div className="space-y-3">
     <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 xl:grid-cols-3">
       {items.map((s) => {
         const st = statusBadgeInfo(s);
@@ -186,6 +199,21 @@ export function WorkQueueCardsView({
           </Card>
         );
       })}
+    </div>
+    {total > 0 && onPageChange && onLimitChange && (
+      <Card className="overflow-hidden border-border/70">
+        <PaginationBar
+          currentPage={page}
+          pageSize={limit}
+          totalItems={total}
+          disabled={loading}
+          pageSizeOptions={[10, 25, 50, 100]}
+          onPageChange={onPageChange}
+          onPageSizeChange={onLimitChange}
+          className="border-t-0 mb-0"
+        />
+      </Card>
+    )}
     </div>
   );
 }

@@ -5,6 +5,8 @@ import type {
   UpdateCustomerProductInput,
   CustomerProductListResult,
   ListCustomerProductsParams,
+  ServiceScheduleCounts,
+  ServiceScheduleFilterOptions,
   ServiceScheduleQuery,
   ServiceScheduleResponse,
 } from "@/types/customer-product.types";
@@ -220,10 +222,47 @@ class CustomerProductService {
   }
 
   /**
+   * Fetches separate lightweight tab counts for Service List
+   * GET /api/customer-products/service-schedule/counts
+   */
+  async getServiceScheduleCounts(params?: ServiceScheduleQuery): Promise<ServiceScheduleCounts> {
+    const queryParams: Record<string, string | number | boolean | undefined> = {
+      search: params?.search || undefined,
+      zoneId: params?.zoneId || undefined,
+      area: params?.area || undefined,
+      productName: params?.productName || undefined,
+      productCategoryId: params?.productCategoryId || undefined,
+      categoryId: params?.categoryId || undefined,
+      customerTypeId: params?.customerTypeId || undefined,
+      duePeriod: params?.duePeriod,
+      fromDate: params?.fromDate || undefined,
+      toDate: params?.toDate || undefined,
+    };
+    const res = await apiClient.get<ServiceScheduleCounts | { data: ServiceScheduleCounts }>(
+      "/api/customer-products/service-schedule/counts",
+      queryParams
+    );
+    return unwrapResponse(res);
+  }
+
+  /**
+   * Fetches separate filter dropdown options for Service List
+   * GET /api/customer-products/service-schedule/filter-options
+   */
+  async getServiceScheduleFilterOptions(): Promise<ServiceScheduleFilterOptions> {
+    const res = await apiClient.get<ServiceScheduleFilterOptions | { data: ServiceScheduleFilterOptions }>(
+      "/api/customer-products/service-schedule/filter-options"
+    );
+    return unwrapResponse(res);
+  }
+
+  /**
    * Fetches product-level service schedule (AMC, Warranty, Paid, Pending/Missed)
    * GET /api/customer-products/service-schedule
    */
-  async getServiceSchedule(params?: ServiceScheduleQuery): Promise<ServiceScheduleResponse> {
+  async getServiceSchedule(
+    params?: ServiceScheduleQuery & { includeMeta?: boolean },
+  ): Promise<ServiceScheduleResponse> {
     const queryParams: Record<string, string | number | boolean | undefined> = {
       tab: params?.tab,
       search: params?.search || undefined,
@@ -238,7 +277,8 @@ class CustomerProductService {
       toDate: params?.toDate || undefined,
       page: params?.page,
       limit: params?.limit,
-      exportAll: params?.exportAll,
+      exportAll: params?.exportAll ? true : undefined,
+      includeMeta: params?.includeMeta === false ? false : undefined,
       sortBy: params?.sortBy || undefined,
       sortOrder: params?.sortOrder || undefined,
     };

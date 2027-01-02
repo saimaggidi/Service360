@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { StatCard, StatusBadge, type StatusTone } from "@/components/data-primitives";
+import { PaginationBar, StatCard, StatusBadge, type StatusTone } from "@/components/data-primitives";
 import {
   ActiveFilterChips,
   TableSortHeader,
@@ -39,8 +39,6 @@ import {
   Calendar,
   Check,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   Clock,
   CreditCard,
   ExternalLink,
@@ -1404,68 +1402,18 @@ export function DuePaymentsPage() {
                 </table>
               </div>
 
-              {/* Pagination Footer */}
-              <div className="flex flex-wrap items-center justify-between gap-4 border-t bg-muted/20 px-4 py-3 text-xs text-muted-foreground rounded-b-lg">
-                <div className="flex items-center gap-2">
-                  <span>Show</span>
-                  <Select
-                    value={String(pageSize)}
-                    onValueChange={(val) => {
-                      setPageSize(Number(val));
-                      setCurrentPage(1);
-                    }}
-                  >
-                    <SelectTrigger className="h-7 w-[70px] bg-background border-border text-xs">
-                      <SelectValue placeholder={String(pageSize)} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="5">5</SelectItem>
-                      <SelectItem value="10">10</SelectItem>
-                      <SelectItem value="25">25</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <span>entries</span>
-                </div>
-
-                <span>
-                  Showing {totalItems === 0 ? 0 : startIndex + 1} to {endIndex} of {totalItems} entries
-                </span>
-
-                <div className="flex items-center gap-1">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                    disabled={activePage === 1}
-                    className="h-8 px-2 cursor-pointer"
-                  >
-                    <ChevronLeft className="h-4 w-4" /> Prev
-                  </Button>
-                  {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-                    <Button
-                      key={p}
-                      variant={p === activePage ? "default" : "ghost"}
-                      size="sm"
-                      onClick={() => setCurrentPage(p)}
-                      className={cn(
-                        "h-8 w-8 p-0 cursor-pointer",
-                        p === activePage && "bg-primary text-primary-foreground font-bold"
-                      )}
-                    >
-                      {p}
-                    </Button>
-                  ))}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                    disabled={activePage === totalPages}
-                    className="h-8 px-2 cursor-pointer"
-                  >
-                    Next <ChevronRight className="h-4 w-4" />
-                  </Button>
-                </div>
-              </div>
+              <PaginationBar
+                currentPage={activePage}
+                pageSize={pageSize}
+                totalItems={totalItems}
+                disabled={loading}
+                pageSizeOptions={[5, 10, 25, 50]}
+                onPageChange={setCurrentPage}
+                onPageSizeChange={(size) => {
+                  setPageSize(size);
+                  setCurrentPage(1);
+                }}
+              />
             </Card>
           ) : (
             <div className="space-y-4">

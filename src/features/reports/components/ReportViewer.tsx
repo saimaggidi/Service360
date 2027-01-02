@@ -17,7 +17,7 @@ import {
   ActiveFilterChips,
   type ActiveFilterChipItem,
 } from "@/components/shared";
-import { StatCard, StatusBadge, type StatusTone } from "@/components/data-primitives";
+import { PaginationBar, StatCard, StatusBadge, type StatusTone } from "@/components/data-primitives";
 import { formatInrCurrency } from "@/features/sales/utils/sales-analytics";
 import type { ReportPeriodPreset } from "../hooks/useReports";
 import { formatDisplayDate } from "@/lib/date-utils";
@@ -41,7 +41,6 @@ import {
 import {
   AlertTriangle,
   ChevronDown,
-  ChevronLeft,
   ChevronRight,
   Loader2,
   Search,
@@ -264,16 +263,17 @@ export function ReportViewer({
   onRefresh,
 }: ReportViewerProps) {
   const [expandedRows, setExpandedRows] = useState<Set<number>>(() => new Set());
+  const [childPagingMap, setChildPagingMap] = useState<Record<number, { page: number; size: number }>>({});
   const [showFilters, setShowFilters] = useState(false);
   const columns = data?.columns ?? meta.columns;
   const childColumns = data?.childColumns;
   const rows = data?.rows ?? [];
   const hasCollapsibleRows = Boolean(childColumns && childColumns.length > 0);
   const totalElements = data?.totalElements ?? 0;
-  const totalPages = Math.max(1, data?.totalPages ?? 1);
 
   useEffect(() => {
     setExpandedRows(new Set());
+    setChildPagingMap({});
   }, [meta.key, page, granularity, segmentFilter, itemNameFilter, customerTypeFilter, paidToFilter]);
 
   const toggleRow = (idx: number) => {
@@ -304,8 +304,6 @@ export function ReportViewer({
     return { xCol, yCols };
   }, [meta.supportsChart, columns, rows.length]);
 
-  const startEntry = totalElements === 0 ? 0 : (page - 1) * limit + 1;
-  const endEntry = Math.min(page * limit, totalElements);
 
   const hasAnyFilter =
     meta.supportsDateRange ||
@@ -846,7 +844,14 @@ export function ReportViewer({
                             </td>
                           )}
                         </tr>
-                        {canExpand && isExpanded && childColumns && (
+                        {canExpand && isExpanded && childColumns && (() => {
+                          const childPaging = childPagingMap[idx] ?? { page: 1, size: 10 };
+                          const childOffset = (childPaging.page - 1) * childPaging.size;
+                          const pagedChildren = children.slice(
+                            childOffset,
+                            childOffset + childPaging.size,
+                          );
+                          return (
                           <tr className="border-b bg-muted/15">
                             <td
                               colSpan={columns.length + (hasCollapsibleRows ? 2 : 1)}
@@ -871,13 +876,13 @@ export function ReportViewer({
                                     </tr>
                                   </thead>
                                   <tbody>
-                                    {children.map((child, cIdx) => (
+                                    {pagedChildren.map((child, cIdx) => (
                                       <tr
-                                        key={cIdx}
+                                        key={childOffset + cIdx}
                                         className="border-b last:border-0 transition-colors hover:bg-muted/20"
                                       >
                                         <td className="px-3.5 py-2.5 font-mono text-xs text-muted-foreground">
-                                          {String(cIdx + 1).padStart(2, "0")}
+                                          {String(childOffset + cIdx + 1).padStart(2, "0")}
                                         </td>
                                         {childColumns.map((cc, ccIdx) => (
                                           <td
@@ -894,10 +899,32 @@ export function ReportViewer({
                                     ))}
                                   </tbody>
                                 </table>
+                                {children.length > 10 && (
+                                  <PaginationBar
+                                    compact
+                                    currentPage={childPaging.page}
+                                    pageSize={childPaging.size}
+                                    totalItems={children.length}
+                                    pageSizeOptions={[10, 25, 50, 100]}
+                                    onPageChange={(nextPage) =>
+                                      setChildPagingMap((prev) => ({
+                                        ...prev,
+                                        [idx]: { ...childPaging, page: nextPage },
+                                      }))
+                                    }
+                                    onPageSizeChange={(nextSize) =>
+                                      setChildPagingMap((prev) => ({
+                                        ...prev,
+                                        [idx]: { page: 1, size: nextSize },
+                                      }))
+                                    }
+                                  />
+                                )}
                               </div>
                             </td>
                           </tr>
-                        )}
+                          );
+                        })()}
                       </Fragment>
                     );
                   })
@@ -906,80 +933,18 @@ export function ReportViewer({
             </table>
           </div>
 
-          {/* Billing / Quotations-style Pagination Footer */}
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-b-lg border-t bg-muted/20 px-4 py-3 text-xs text-muted-foreground">
-            <div className="flex items-center gap-2">
-              <span>Show</span>
-              <Select
-                value={String(limit)}
-                onValueChange={(val) => {
-                  onLimitChange(Number(val));
-                  onPageChange(1);
-                }}
-              >
-                <SelectTrigger className="h-7 w-[70px] border-border bg-background">
-                  <SelectValue placeholder={String(limit)} />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="10">10</SelectItem>
-                  <SelectItem value="25">25</SelectItem>
-                  <SelectItem value="50">50</SelectItem>
-                  <SelectItem value="100">100</SelectItem>
-                </SelectContent>
-              </Select>
-              <span>entries</span>
-            </div>
-
-            <span>
-              Showing {startEntry} to {endEntry} of {totalElements} entries
-            </span>
-
-            <div className="flex items-center gap-1">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => onPageChange(Math.max(1, page - 1))}
-                disabled={page <= 1 || loading}
-                className="h-8 px-2 cursor-pointer"
-              >
-                <ChevronLeft className="h-4 w-4" />
-                Prev
-              </Button>
-
-              {Array.from({ length: Math.min(5, totalPages) }, (_, idx) => {
-                let pageNum = idx + 1;
-                if (totalPages > 5 && page > 3) {
-                  pageNum = Math.min(page - 2 + idx, totalPages - 4 + idx);
-                }
-                return (
-                  <Button
-                    key={pageNum}
-                    type="button"
-                    variant={page === pageNum ? "default" : "ghost"}
-                    size="sm"
-                    onClick={() => onPageChange(pageNum)}
-                    disabled={loading}
-                    className="h-8 w-8 p-0 text-xs cursor-pointer"
-                  >
-                    {pageNum}
-                  </Button>
-                );
-              })}
-
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => onPageChange(Math.min(totalPages, page + 1))}
-                disabled={page >= totalPages || loading}
-                className="h-8 px-2 cursor-pointer"
-              >
-                Next
-                <ChevronRight className="h-4 w-4" />
-              </Button>
-            </div>
-          </div>
+          <PaginationBar
+            currentPage={page}
+            pageSize={limit}
+            totalItems={totalElements}
+            disabled={loading}
+            pageSizeOptions={[10, 25, 50, 100]}
+            onPageChange={onPageChange}
+            onPageSizeChange={(val) => {
+              onLimitChange(val);
+              onPageChange(1);
+            }}
+          />
         </Card>
       )}
     </div>
