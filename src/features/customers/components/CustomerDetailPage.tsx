@@ -28,6 +28,7 @@ import type { CustomerServiceRequest } from "@/types/customer-service-request.ty
 import { ServiceCompletionClosureModal } from "@/features/services/components/ServiceCompletionClosureModal";
 import { CompletedServiceDetailsModal } from "@/features/services/components/CompletedServiceDetailsModal";
 import { ServiceRequestViewDialog } from "@/features/services/components/ServiceRequestViewDialog";
+import { parseHistoricalSparesFromNotes } from "@/features/services/utils/historical-spares";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -2218,6 +2219,34 @@ export function CustomerDetailPage() {
   const [sparesLoaded, setSparesLoaded] = useState(false);
 
   // Load live customer spare parts from PostgreSQL API
+  const historicalServiceSpares = useMemo(() => {
+    const items: Array<{
+      id: string;
+      requestNumber: string;
+      serviceDate: string;
+      technicianName: string;
+      partName: string;
+      quantity: number;
+      remark?: string;
+    }> = [];
+    for (const sr of liveServiceRequests) {
+      const parsed = parseHistoricalSparesFromNotes(sr.internalNotes);
+      if (parsed.length === 0) continue;
+      for (const sp of parsed) {
+        items.push({
+          id: `${sr.serviceRequestId}-${sp.id}`,
+          requestNumber: sr.requestNumber || "IMP-HIS",
+          serviceDate: sr.completedDate || sr.scheduledDate || "",
+          technicianName: sr.technicianName || "—",
+          partName: sp.name,
+          quantity: sp.quantity,
+          remark: sp.remark,
+        });
+      }
+    }
+    return items.sort((a, b) => (b.serviceDate || "").localeCompare(a.serviceDate || ""));
+  }, [liveServiceRequests]);
+
   const loadCustomerSpareParts = useCallback(async () => {
     const isSegmentB2B = (customer?.customerSegment || customer?.customer_segment || "").toString().toUpperCase() === "B2B";
     if (!customer?.id || customer.id === "unknown" || isSegmentB2B) return;
@@ -2323,8 +2352,13 @@ export function CustomerDetailPage() {
       !invoicesLoading
     ) {
       loadInvoices();
-    } else if (activeTab === "spare-parts" && !sparesLoaded && !sparesLoading && !isB2B) {
-      loadCustomerSpareParts();
+    } else if (activeTab === "spare-parts" && !isB2B) {
+      if (!sparesLoaded && !sparesLoading) {
+        loadCustomerSpareParts();
+      }
+      if (!serviceRequestsLoaded && !serviceRequestsLoading) {
+        loadCustomerServiceRequests();
+      }
     } else if (activeTab === "exchange" && !exchangeLoaded && !exchangeLoading) {
       loadExchangeTransactions();
     } else if (activeTab === "amc" && !isB2B) {
@@ -6236,7 +6270,10 @@ export function CustomerDetailPage() {
                       variant="outline"
                       size="sm"
                       className="h-8 w-8 p-0"
-                      onClick={() => loadCustomerSpareParts()}
+                      onClick={() => {
+                        loadCustomerSpareParts();
+                        loadCustomerServiceRequests();
+                      }}
                       title="Refresh Spare Parts"
                       disabled={sparesLoading}
                     >
@@ -6419,6 +6456,69 @@ export function CustomerDetailPage() {
                   </div>
                 )}
               </Card>
+
+              {historicalServiceSpares.length > 0 && (
+                <Card className="mt-4 border-border/70 shadow-xs overflow-hidden">
+                  <div className="p-4 border-b flex flex-wrap justify-between items-center bg-muted/10 gap-2">
+                    <div className="flex items-center gap-2">
+                      <Wrench className="h-4 w-4 text-primary" />
+                      <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">
+                        Historical Service Spare Parts
+                      </h3>
+                      <Badge variant="secondary" className="text-[10px]">
+                        Read-Only Archive ({historicalServiceSpares.length})
+                      </Badge>
+                    </div>
+                    <span className="text-xs text-muted-foreground">
+                      Parsed from imported service history (zero stock deduction)
+                    </span>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground">
+                          <th className="px-4 py-2.5 font-medium">Service Call #</th>
+                          <th className="px-4 py-2.5 font-medium">Date</th>
+                          <th className="px-4 py-2.5 font-medium">Part Name</th>
+                          <th className="px-4 py-2.5 font-medium text-center">Qty</th>
+                          <th className="px-4 py-2.5 font-medium">Remark</th>
+                          <th className="px-4 py-2.5 font-medium">Technician</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y">
+                        {historicalServiceSpares.map((item) => (
+                          <tr key={item.id} className="hover:bg-muted/20">
+                            <td className="px-4 py-2.5 font-mono text-xs font-semibold text-primary">
+                              {item.requestNumber}
+                            </td>
+                            <td className="px-4 py-2.5 text-xs whitespace-nowrap">
+                              {item.serviceDate ? formatDisplayDate(item.serviceDate) : "—"}
+                            </td>
+                            <td className="px-4 py-2.5 text-xs font-medium text-foreground">
+                              {item.partName}
+                            </td>
+                            <td className="px-4 py-2.5 text-xs text-center tabular-nums">
+                              {item.quantity}
+                            </td>
+                            <td className="px-4 py-2.5 text-xs text-muted-foreground">
+                              {item.remark ? (
+                                <Badge variant="outline" className="text-[10px]">
+                                  {item.remark}
+                                </Badge>
+                              ) : (
+                                "—"
+                              )}
+                            </td>
+                            <td className="px-4 py-2.5 text-xs text-muted-foreground">
+                              {item.technicianName}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </Card>
+              )}
 
               {/* Spare Part Details Dialog */}
               <Dialog
@@ -8501,8 +8601,8 @@ export function CustomerDetailPage() {
                           <th className="px-4 py-3">Date</th>
                           <th className="px-4 py-3">Reference #</th>
                           <th className="px-4 py-3">Description</th>
-                          <th className="px-4 py-3 text-right text-rose-600">Debit (Charges)</th>
-                          <th className="px-4 py-3 text-right text-emerald-600">Credit (Payments)</th>
+                          <th className="px-4 py-3 text-right text-rose-600">Billed (Dr)</th>
+                          <th className="px-4 py-3 text-right text-emerald-600">Paid (Cr)</th>
                           <th className="px-4 py-3 text-right">Running Balance</th>
                         </tr>
                       </thead>
@@ -8550,6 +8650,30 @@ export function CustomerDetailPage() {
                           </tr>
                         )}
                       </tbody>
+                      {filteredLedgerRows.length > 0 && (() => {
+                        const totDr = filteredLedgerRows.reduce((s, x) => s + Number(x.debit || 0), 0);
+                        const totCr = filteredLedgerRows.reduce((s, x) => s + Number(x.credit || 0), 0);
+                        const closing = Math.round((totDr - totCr) * 100) / 100;
+                        return (
+                          <tfoot>
+                            <tr className="border-t-2 bg-muted/40 font-bold text-xs">
+                              <td colSpan={3} className="px-4 py-3 text-right uppercase tracking-wide text-muted-foreground">
+                                Summary Total
+                              </td>
+                              <td className="px-4 py-3 text-right text-rose-600 tabular-nums">
+                                ₹{totDr.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              </td>
+                              <td className="px-4 py-3 text-right text-emerald-600 tabular-nums">
+                                ₹{totCr.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              </td>
+                              <td className="px-4 py-3 text-right text-foreground tabular-nums">
+                                ₹{closing.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                {closing > 0 ? " Due" : ""}
+                              </td>
+                            </tr>
+                          </tfoot>
+                        );
+                      })()}
                     </table>
                   )}
                 </div>

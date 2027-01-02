@@ -51,6 +51,7 @@ import {
   type InvoiceTemplateName,
   type ServiceReplacedSpare,
 } from "@/features/invoice-templates";
+import { parseHistoricalSparesFromNotes } from "../utils/historical-spares";
 import type { CustomerServiceRequest } from "@/types/customer-service-request.types";
 import type { UnifiedInvoice } from "@/types/invoice.types";
 
@@ -230,15 +231,32 @@ export function CompletedServiceDetailsModal({
     };
   }, [open, activeServiceRequestId, activeInvoiceId, activeCustomerId, branding.defaultGstRate]);
 
+  const historicalSpares = useMemo(
+    () => parseHistoricalSparesFromNotes(serviceRequest?.internalNotes),
+    [serviceRequest?.internalNotes],
+  );
+
+  const effectiveSpareParts = useMemo<ServiceReplacedSpare[]>(() => {
+    if (spareParts.length > 0) return spareParts;
+    return historicalSpares.map((sp) => ({
+      id: sp.id,
+      name: sp.remark ? `${sp.name} (${sp.remark})` : sp.name,
+      quantity: sp.quantity,
+      unitPrice: 0,
+      gstRate: 0,
+      lineTotal: 0,
+    }));
+  }, [spareParts, historicalSpares]);
+
   const breakdown = useMemo(() => {
     if (!serviceRequest) return null;
     return extractServiceBillingBreakdown(
       serviceRequest,
       linkedInvoice,
-      spareParts,
+      effectiveSpareParts,
       parseGstRate(branding.defaultGstRate, 18)
     );
-  }, [serviceRequest, linkedInvoice, spareParts, branding.defaultGstRate]);
+  }, [serviceRequest, linkedInvoice, effectiveSpareParts, branding.defaultGstRate]);
 
   const templateData = useMemo(() => {
     if (!serviceRequest) return null;
@@ -246,8 +264,8 @@ export function CompletedServiceDetailsModal({
       productCategoryName && !serviceRequest.productCategoryName
         ? { ...serviceRequest, productCategoryName }
         : serviceRequest;
-    return mapServiceRequestToTemplateData(enriched, branding, linkedInvoice, spareParts);
-  }, [serviceRequest, productCategoryName, branding, linkedInvoice, spareParts]);
+    return mapServiceRequestToTemplateData(enriched, branding, linkedInvoice, effectiveSpareParts);
+  }, [serviceRequest, productCategoryName, branding, linkedInvoice, effectiveSpareParts]);
 
   if (!serviceRequest || !breakdown || !templateData) return null;
 
@@ -626,6 +644,35 @@ export function CompletedServiceDetailsModal({
                         {serviceRequest.internalNotes || "—"}
                       </td>
                     </tr>
+                    {historicalSpares.length > 0 && spareParts.length === 0 && (
+                      <tr className="hover:bg-muted/20">
+                        <td className="w-44 whitespace-nowrap px-3.5 py-2 font-semibold text-muted-foreground align-top">
+                          Spare Parts / Chemicals Used
+                        </td>
+                        <td className="px-3.5 py-2">
+                          <div className="overflow-x-auto rounded-md border border-border/70 bg-muted/15">
+                            <table className="w-full text-xs">
+                              <thead className="border-b bg-muted/40 text-muted-foreground">
+                                <tr>
+                                  <th className="px-2.5 py-1.5 text-left font-medium">Part Name</th>
+                                  <th className="px-2.5 py-1.5 text-center font-medium w-16">Qty</th>
+                                  <th className="px-2.5 py-1.5 text-left font-medium w-28">Remark</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-border/50">
+                                {historicalSpares.map((sp) => (
+                                  <tr key={sp.id}>
+                                    <td className="px-2.5 py-1.5 font-medium text-foreground">{sp.name}</td>
+                                    <td className="px-2.5 py-1.5 text-center tabular-nums">{sp.quantity}</td>
+                                    <td className="px-2.5 py-1.5 text-muted-foreground">{sp.remark || "—"}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
                     {(() => {
                       const hasLiveHandover =
                         serviceRequest.cashHandedOver !== undefined &&

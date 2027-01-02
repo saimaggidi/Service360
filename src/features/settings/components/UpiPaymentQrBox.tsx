@@ -67,7 +67,7 @@ export function UpiPaymentQrBox({
             <div className="absolute bottom-1 left-1 w-2.5 h-2.5 border-b-2 border-l-2 border-primary" />
             <div className="absolute bottom-1 right-1 w-2.5 h-2.5 border-b-2 border-r-2 border-primary" />
 
-            {!imgError ? (
+            {!imgError && activeQrSrc ? (
               <img
                 src={activeQrSrc}
                 alt={`Scan to Pay via UPI to ${upiId}`}

@@ -74,6 +74,23 @@ function getStatusBadgeTone(status: CalendarEventStatus): StatusTone {
 
 const hours = Array.from({ length: 12 }, (_, i) => i + 8);
 
+function getDefaultMonthRange(): { fromDate: string; toDate: string } {
+  const today = new Date();
+  const start = new Date(today.getFullYear(), today.getMonth(), 1, 12, 0, 0);
+  const end = new Date(today.getFullYear(), today.getMonth() + 1, 0, 12, 0, 0);
+  return {
+    fromDate: formatDateISO(start),
+    toDate: formatDateISO(end),
+  };
+}
+
+function parseLocalDateStr(dateStr: string): Date | null {
+  const m = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return null;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
 function getDefaultWeekRange(): { fromDate: string; toDate: string } {
   const today = new Date();
   const day = today.getDay();
@@ -143,10 +160,10 @@ function FL({
 export function CalendarPage() {
   const router = useRouter();
 
-  // Calendar Dates state (default to current week)
-  const defaultWeek = useMemo(() => getDefaultWeekRange(), []);
-  const [fromDate, setFromDate] = useState(defaultWeek.fromDate);
-  const [toDate, setToDate] = useState(defaultWeek.toDate);
+  // Calendar Dates state (default to current month so upcoming reminders are immediately visible)
+  const defaultMonth = useMemo(() => getDefaultMonthRange(), []);
+  const [fromDate, setFromDate] = useState(defaultMonth.fromDate);
+  const [toDate, setToDate] = useState(defaultMonth.toDate);
 
   // Live aggregated calendar events from backend
   const {
@@ -187,7 +204,7 @@ export function CalendarPage() {
   // Filters State (derived from current events + newly created/edited options)
   const [statusFilter, setStatusFilter] =
     useState<CalendarStatusFilter>("active");
-  const [viewMode, setViewMode] = useState<CalendarViewMode>("week");
+  const [viewMode, setViewMode] = useState<CalendarViewMode>("agenda");
   const [selectedDayStr, setSelectedDayStr] = useState<string>(() =>
     formatDateISO(new Date()),
   );
@@ -238,13 +255,13 @@ export function CalendarPage() {
     }
   };
 
-  // Calculate dynamic list of days
+  // Calculate dynamic list of days using local noon dates (avoids UTC/IST ±1 day shift)
   const daysArray = useMemo(() => {
     if (!fromDate || !toDate) return [];
-    const start = new Date(fromDate);
-    const end = new Date(toDate);
+    const start = parseLocalDateStr(fromDate);
+    const end = parseLocalDateStr(toDate);
 
-    if (isNaN(start.getTime()) || isNaN(end.getTime())) {
+    if (!start || !end || start > end) {
       return [];
     }
 
@@ -253,11 +270,11 @@ export function CalendarPage() {
 
     const curr = new Date(start);
     let count = 0;
-    while (curr <= end && count < 31) {
+    while (curr <= end && count < 62) {
       list.push({
         dayName: weekdays[curr.getDay()],
         dayNum: curr.getDate(),
-        dateStr: curr.toISOString().split("T")[0],
+        dateStr: formatDateISO(curr),
       });
       curr.setDate(curr.getDate() + 1);
       count++;
