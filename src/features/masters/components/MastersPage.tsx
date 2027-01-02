@@ -865,7 +865,7 @@ export function MastersPage() {
         onImported={refresh}
       />
 
-      {/* Simple Masters Bulk Upload Dialog (Customer Category, Brand, Product Category) */}
+      {/* Simple & Lookup Masters Bulk Upload Dialog (Customer Category/Type/Tag, Lead Source, AMC Plan, Warranty, Brand, Product Category) */}
       <SimpleMasterBulkUploadDialog
         open={simpleBulkUploadKey !== null}
         masterKey={simpleBulkUploadKey}
