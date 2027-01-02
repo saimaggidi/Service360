@@ -549,7 +549,8 @@ export function WorkQueueListView({
                 })()}
               </div>
               <div className="text-xs text-muted-foreground">
-                {item.serviceCategory} · {item.equipment || item.warrantyType}
+                {item.equipment || item.serviceCategory}
+                {item.productCategoryName ? ` · ${item.productCategoryName}` : ""}
               </div>
               <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                 <span>

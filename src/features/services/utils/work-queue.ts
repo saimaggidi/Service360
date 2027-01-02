@@ -143,7 +143,7 @@ export function buildActiveFilterChips(filters: WorkQueueFilters): ActiveFilterC
   if (filters.productCategoryId.length > 0) {
     chips.push({
       key: "productCategoryId",
-      label: `Category (${filters.productCategoryId.length})`,
+      label: `Product Category (${filters.productCategoryId.length})`,
       onRemove: (p) => ({ ...p, productCategoryId: [] }),
     });
   }

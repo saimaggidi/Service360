@@ -97,6 +97,7 @@ interface ServiceImportRowPayload {
   amountReceived: string | null;
   balanceAmt: string | null;
   paymentMode: string | null;
+  jobComplete: string | null;
 }
 
 interface ServiceImportError {
@@ -209,6 +210,7 @@ function parseServiceCsv(text: string, importMode: ServiceImportMode): ServiceIm
         amountReceived: null,
         balanceAmt: null,
         paymentMode: null,
+        jobComplete: null,
       });
     } else {
       const techComment = col(r, "technician comment", "tech comment") || null;
@@ -249,6 +251,7 @@ function parseServiceCsv(text: string, importMode: ServiceImportMode): ServiceIm
         amountReceived: col(r, "amount received", "paid amount") || null,
         balanceAmt: col(r, "balance amt", "balance due") || null,
         paymentMode: col(r, "payment mode") || null,
+        jobComplete: col(r, "job complete", "completed") || null,
       });
     }
   }
