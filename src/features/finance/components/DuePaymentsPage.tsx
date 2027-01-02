@@ -60,9 +60,12 @@ import {
   RotateCw,
   Search,
   Sparkles,
+  Upload,
   Users,
   X,
 } from "lucide-react";
+import { hasPermission } from "@/lib/permissions";
+import { OpeningDuesBulkImportDialog } from "./OpeningDuesBulkImportDialog";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { formatDateISO, formatDisplayDate, toSafeDate } from "@/lib/date-utils";
@@ -233,6 +236,7 @@ export function DuePaymentsPage() {
 
   const [accounts, setAccounts] = useState<DueCustomerSummaryRecord[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [importOpen, setImportOpen] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [q, setQ] = useState("");
@@ -548,6 +552,19 @@ export function DuePaymentsPage() {
         ) : (
           "Due Payments"
         )
+      }
+      actions={
+        !selectedCustKey && hasPermission("payments:collect") ? (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setImportOpen(true)}
+            className="gap-1.5 cursor-pointer"
+          >
+            <Upload className="h-3.5 w-3.5" />
+            Import Opening Dues CSV
+          </Button>
+        ) : undefined
       }
     >
       {selectedCustKey && selectedAccount ? (
@@ -1674,6 +1691,11 @@ export function DuePaymentsPage() {
           </div>
         </DialogContent>
       </Dialog>
+      <OpeningDuesBulkImportDialog
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        onImported={() => void loadDueCustomers()}
+      />
     </AppShell>
   );
 }

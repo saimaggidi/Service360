@@ -169,6 +169,7 @@ export const ERP_NAV_SECTIONS: NavSection[] = [
       { title: "Reports", url: "/reports", icon: BarChart3, permission: "reports:view" },
       { title: "Staff Performance", url: "/performance", icon: Target, permission: "staff:view" },
       { title: "Audit Trail", url: "/audit", icon: History, permission: "audit:view" },
+      { title: "Data Migration", url: "/migration", icon: Database, permission: "settings:manage" },
       { title: "Settings", url: "/settings", icon: Settings, permission: "settings:manage" },
       { title: "Support Us", url: "/support", icon: LifeBuoy },
     ],

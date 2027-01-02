@@ -4,6 +4,13 @@ import { AppShell } from "@/components/app-shell";
 import { StatCard, StatusBadge, type StatusTone } from "@/components/data-primitives";
 import { salesService } from "@/features/sales/services/sales.service";
 import { mastersService } from "@/features/masters/services/masters.service";
+import { apiClient, unwrapApiData } from "@/services/api/api-client";
+import { HistoricalInvoiceBulkImportDialog } from "./HistoricalInvoiceBulkImportDialog";
+import {
+  HistoricalInvoicePreviewDialog,
+  extractOriginalInvoiceNumber,
+  type HistoricalInvoiceRecord,
+} from "./HistoricalInvoicePreviewDialog";
 import type { SalesOrderListDto } from "@/types/sales.types";
 import { formatDateTimeParts, formatDisplayDate } from "@/lib/date-utils";
 import { Loader2 } from "lucide-react";
@@ -34,6 +41,7 @@ import {
   Plus,
   Eye,
   Search,
+  Upload,
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
@@ -86,6 +94,40 @@ export function BillingPage() {
   const [pageSize, setPageSize] = useState(10);
   const [totalPages, setTotalPages] = useState(1);
   const [totalElements, setTotalElements] = useState(0);
+  const [importOpen, setImportOpen] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [billingTab, setBillingTab] = useState<"orders" | "archive">("orders");
+  const [archiveInvoices, setArchiveInvoices] = useState<HistoricalInvoiceRecord[]>([]);
+  const [archiveLoading, setArchiveLoading] = useState(false);
+  const [selectedArchiveInvoice, setSelectedArchiveInvoice] = useState<HistoricalInvoiceRecord | null>(null);
+
+  useEffect(() => {
+    if (billingTab !== "archive") return;
+    let active = true;
+    setArchiveLoading(true);
+    apiClient
+      .get<
+        { data?: typeof archiveInvoices } | typeof archiveInvoices
+      >(
+        `/api/invoices?category=${encodeURIComponent("Historical Invoice")}${
+          searchQuery.trim() ? `&search=${encodeURIComponent(searchQuery.trim())}` : ""
+        }`,
+      )
+      .then((res) => {
+        if (!active) return;
+        const data = unwrapApiData<typeof archiveInvoices>(res);
+        setArchiveInvoices(Array.isArray(data) ? data : []);
+      })
+      .catch(() => {
+        if (active) setArchiveInvoices([]);
+      })
+      .finally(() => {
+        if (active) setArchiveLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [billingTab, searchQuery, reloadKey]);
 
   // Load Product Category master options for filtering
   useEffect(() => {
@@ -159,7 +201,7 @@ export function BillingPage() {
     return () => {
       isCancelled = true;
     };
-  }, [currentPage, pageSize, searchQuery, statusFilter, paymentStatusFilter, customerSegmentFilter, categoryFilter, dateFilter, startDate, endDate, sortOrder]);
+  }, [currentPage, pageSize, searchQuery, statusFilter, paymentStatusFilter, customerSegmentFilter, categoryFilter, dateFilter, startDate, endDate, sortOrder, reloadKey]);
 
   // Reset to page 1 whenever search query or filters change
   useEffect(() => {
@@ -270,10 +312,21 @@ export function BillingPage() {
       title="Billing & Invoices"
       actions={
         hasPermission("billing:create") ? (
-          <Button size="sm" onClick={() => router.navigate({ to: "/billing/new" })} className="cursor-pointer">
-            <Plus className="h-4 w-4" />
-            New Invoice
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setImportOpen(true)}
+              className="cursor-pointer"
+            >
+              <Upload className="h-4 w-4 mr-1" />
+              Import Historical Invoices
+            </Button>
+            <Button size="sm" onClick={() => router.navigate({ to: "/billing/new" })} className="cursor-pointer">
+              <Plus className="h-4 w-4" />
+              New Invoice
+            </Button>
+          </div>
         ) : undefined
       }
     >
@@ -308,6 +361,130 @@ export function BillingPage() {
         />
       </div>
 
+      {/* View Switcher: Live Sales Orders vs Imported Historical Archive */}
+      <div className="mt-4 inline-flex items-center rounded-lg border bg-muted/40 p-1 gap-1">
+        <button
+          type="button"
+          onClick={() => setBillingTab("orders")}
+          className={cn(
+            "px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer",
+            billingTab === "orders"
+              ? "bg-background text-foreground shadow-sm"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          Sales Orders ({totalOrdersCount})
+        </button>
+        <button
+          type="button"
+          onClick={() => setBillingTab("archive")}
+          className={cn(
+            "px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer",
+            billingTab === "archive"
+              ? "bg-background text-foreground shadow-sm"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          Historical Archive
+          {archiveInvoices.length > 0 ? ` (${archiveInvoices.length})` : ""}
+        </button>
+      </div>
+
+      {billingTab === "archive" && (
+        <Card className="mt-3 overflow-hidden border-border/70">
+          <div className="p-3 border-b flex items-center justify-between gap-3">
+            <div className="relative w-full md:max-w-xs">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search archive invoice # or customer…"
+                className="h-9 rounded-full border-border/70 pl-9 text-xs bg-background"
+              />
+            </div>
+            <span className="text-xs text-muted-foreground shrink-0">
+              Read-only imported invoices
+            </span>
+          </div>
+          {archiveLoading ? (
+            <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Loading historical archive…
+            </div>
+          ) : archiveInvoices.length === 0 ? (
+            <div className="py-12 text-center text-sm text-muted-foreground">
+              No imported historical invoices found. Use <strong>Import Historical Invoices</strong> to upload an archive CSV.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-muted/40 border-b text-xs text-muted-foreground">
+                  <tr>
+                    <th className="py-2.5 px-4 text-left font-medium">Invoice #</th>
+                    <th className="py-2.5 px-4 text-left font-medium">Date</th>
+                    <th className="py-2.5 px-4 text-left font-medium">Customer</th>
+                    <th className="py-2.5 px-4 text-right font-medium">Subtotal</th>
+                    <th className="py-2.5 px-4 text-right font-medium">Tax</th>
+                    <th className="py-2.5 px-4 text-right font-medium">Grand Total</th>
+                    <th className="py-2.5 px-4 text-left font-medium">Items / Notes</th>
+                    <th className="py-2.5 px-4 text-right font-medium">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {archiveInvoices.map((inv) => (
+                    <tr
+                      key={inv.invoiceId}
+                      onClick={() => setSelectedArchiveInvoice(inv)}
+                      className="hover:bg-muted/30 cursor-pointer transition-colors"
+                    >
+                      <td className="py-2.5 px-4 font-mono text-xs font-medium text-primary">
+                        {extractOriginalInvoiceNumber(inv)}
+                      </td>
+                      <td className="py-2.5 px-4 text-xs whitespace-nowrap">
+                        {inv.invoiceDate ? formatDisplayDate(inv.invoiceDate * 1000) : "—"}
+                      </td>
+                      <td className="py-2.5 px-4 text-xs">
+                        <div className="font-medium">{inv.customerName}</div>
+                        {inv.customerPhone && (
+                          <div className="text-muted-foreground">{inv.customerPhone}</div>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-4 text-right text-xs">
+                        ₹{Number(inv.subtotal || 0).toLocaleString("en-IN")}
+                      </td>
+                      <td className="py-2.5 px-4 text-right text-xs">
+                        ₹{Number(inv.taxAmount || 0).toLocaleString("en-IN")}
+                      </td>
+                      <td className="py-2.5 px-4 text-right text-xs font-semibold">
+                        ₹{Number(inv.grandTotal || 0).toLocaleString("en-IN")}
+                      </td>
+                      <td className="py-2.5 px-4 text-xs text-muted-foreground max-w-xs truncate" title={inv.notes || ""}>
+                        {inv.notes || "—"}
+                      </td>
+                      <td className="py-2.5 px-4 text-right">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedArchiveInvoice(inv);
+                          }}
+                          className="h-7 px-2.5 text-xs cursor-pointer"
+                        >
+                          <Eye className="h-3.5 w-3.5 mr-1" />
+                          View
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      )}
+
+      <div className={billingTab === "orders" ? "" : "hidden"}>
       {/* Dynamic Date and Status Filters */}
       <div className="mt-4 rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)] border-border/70">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
@@ -661,6 +838,19 @@ export function BillingPage() {
           </div>
         </div>
       </Card>
+      </div>
+      <HistoricalInvoiceBulkImportDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        onImported={() => setReloadKey((k) => k + 1)}
+      />
+      <HistoricalInvoicePreviewDialog
+        invoice={selectedArchiveInvoice}
+        open={Boolean(selectedArchiveInvoice)}
+        onOpenChange={(open) => {
+          if (!open) setSelectedArchiveInvoice(null);
+        }}
+      />
     </AppShell>
   );
 }
