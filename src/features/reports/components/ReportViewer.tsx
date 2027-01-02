@@ -50,9 +50,11 @@ import {
 const PERIOD_OPTIONS: Array<{ value: ReportPeriodPreset; label: string }> = [
   { value: "all", label: "All" },
   { value: "today", label: "Today" },
+  { value: "yesterday", label: "Yesterday" },
   { value: "7d", label: "Last 7 Days" },
   { value: "30d", label: "Last 30 Days" },
   { value: "month", label: "This Month" },
+  { value: "last_month", label: "Last Month" },
   { value: "90d", label: "Last 90 Days" },
   { value: "month_pick", label: "Specific Month" },
   { value: "custom", label: "Custom Date" },
