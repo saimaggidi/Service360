@@ -40,6 +40,9 @@ class SummaryService {
       fromDate: params?.fromDate,
       toDate: params?.toDate,
       search: params?.search?.trim() || undefined,
+      sectionId: params?.sectionId || undefined,
+      page: params?.page,
+      limit: params?.limit,
     };
     const res = await apiClient.get<
       SummaryTabResponseDto | { data: SummaryTabResponseDto }

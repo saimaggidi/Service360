@@ -69,6 +69,11 @@ interface PaymentsDayWiseLedgerTabProps {
   loading: boolean;
   error?: string | null;
   exportingCsv: boolean;
+  page?: number;
+  pageSize?: number;
+  onPageChange?: (page: number) => void;
+  onPageSizeChange?: (size: number) => void;
+  onLoadDayTransactions?: (dateKey: string) => Promise<OrgUnifiedTransaction[]>;
   onExportCsv: () => void;
   onRetry?: () => void;
   onInspectTransaction: (tx: OrgUnifiedTransaction) => void;
@@ -82,6 +87,11 @@ export function PaymentsDayWiseLedgerTab({
   loading,
   error,
   exportingCsv,
+  page,
+  pageSize: externalPageSize,
+  onPageChange,
+  onPageSizeChange,
+  onLoadDayTransactions,
   onExportCsv,
   onRetry,
   onInspectTransaction,
@@ -95,8 +105,14 @@ export function PaymentsDayWiseLedgerTab({
   const [dayTypeFilter, setDayTypeFilter] = useState("all");
   const [dayModeFilter, setDayModeFilter] = useState("all");
   const [dayStatusFilter, setDayStatusFilter] = useState("all");
-  const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(25);
+  const [localPage, setLocalPage] = useState(1);
+  const [localPageSize, setLocalPageSize] = useState(25);
+  const [loadedDayTxns, setLoadedDayTxns] = useState<Record<string, OrgUnifiedTransaction[]>>({});
+  const [loadingDayKey, setLoadingDayKey] = useState<string | null>(null);
+
+  const isServerPaged = Boolean(onPageChange && onPageSizeChange);
+  const currentPage = isServerPaged ? (page ?? ledger?.page ?? 1) : localPage;
+  const pageSize = isServerPaged ? (externalPageSize ?? ledger?.limit ?? 25) : localPageSize;
 
   useEffect(() => {
     setDaySearch("");
@@ -105,18 +121,51 @@ export function PaymentsDayWiseLedgerTab({
     setDayStatusFilter("all");
   }, [expandedDateKey]);
 
+  // Clear lazy-loaded day cache whenever the parent ledger filter/period changes
+  useEffect(() => {
+    setLoadedDayTxns({});
+    setExpandedDateKey(null);
+  }, [ledger?.totalCredit, ledger?.totalDebit, ledger?.openingBalanceBeforeRange]);
+
   const days = ledger?.days ?? [];
+  const totalDays = isServerPaged ? (ledger?.totalElements ?? ledger?.total ?? days.length) : days.length;
 
   useEffect(() => {
-    setCurrentPage(1);
-  }, [days.length]);
+    if (!isServerPaged) setLocalPage(1);
+  }, [days.length, isServerPaged]);
 
   const paginatedDays = useMemo(() => {
+    if (isServerPaged) return days;
     const totalPages = Math.ceil(days.length / pageSize) || 1;
     const activePage = Math.min(currentPage, totalPages);
     const start = (activePage - 1) * pageSize;
     return days.slice(start, start + pageSize);
-  }, [days, currentPage, pageSize]);
+  }, [days, currentPage, pageSize, isServerPaged]);
+
+  const handleToggleDay = (day: OrgDayWiseLedgerRow) => {
+    const isExpanded = expandedDateKey === day.dateKey;
+    if (isExpanded) {
+      setExpandedDateKey(null);
+      return;
+    }
+    setExpandedDateKey(day.dateKey);
+    const alreadyHas =
+      (day.transactions && day.transactions.length > 0) ||
+      Boolean(loadedDayTxns[day.dateKey]);
+    if (!alreadyHas && onLoadDayTransactions && day.transactionCount > 0) {
+      setLoadingDayKey(day.dateKey);
+      onLoadDayTransactions(day.dateKey)
+        .then((txns) => {
+          setLoadedDayTxns((prev) => ({ ...prev, [day.dateKey]: txns }));
+        })
+        .catch(() => {
+          setLoadedDayTxns((prev) => ({ ...prev, [day.dateKey]: [] }));
+        })
+        .finally(() => {
+          setLoadingDayKey((prev) => (prev === day.dateKey ? null : prev));
+        });
+    }
+  };
 
   return (
     <Card className="border-border/70 shadow-sm overflow-hidden">
@@ -277,9 +326,7 @@ export function PaymentsDayWiseLedgerTab({
                 return (
                   <Fragment key={day.dateKey}>
                     <tr
-                      onClick={() =>
-                        setExpandedDateKey(isExpanded ? null : day.dateKey)
-                      }
+                      onClick={() => handleToggleDay(day)}
                       className="hover:bg-muted/30 transition-colors cursor-pointer"
                     >
                       <td className="px-4 py-3 text-muted-foreground">
@@ -333,17 +380,32 @@ export function PaymentsDayWiseLedgerTab({
                     </tr>
 
                     {isExpanded && (() => {
+                      const dayTxns =
+                        day.transactions && day.transactions.length > 0
+                          ? day.transactions
+                          : (loadedDayTxns[day.dateKey] ?? []);
+                      const isDayLoading = loadingDayKey === day.dateKey;
+                      if (isDayLoading) {
+                        return (
+                          <tr className="bg-muted/15">
+                            <td colSpan={8} className="px-4 py-6 text-center text-xs text-muted-foreground border-t border-border/50">
+                              <Loader2 className="h-4 w-4 animate-spin inline-block mr-2 text-primary" />
+                              Loading entries for {formatDisplayDate(day.dateKey)}…
+                            </td>
+                          </tr>
+                        );
+                      }
                       const availableTypes = Array.from(
-                        new Set(day.transactions.map((t) => t.category)),
+                        new Set(dayTxns.map((t) => t.category)),
                       );
                       const availableModes = Array.from(
-                        new Set(day.transactions.map((t) => t.channel || t.paymentMode)),
+                        new Set(dayTxns.map((t) => t.channel || t.paymentMode)),
                       );
                       const availableStatuses = Array.from(
-                        new Set(day.transactions.map((t) => t.documentStatus ?? t.status)),
+                        new Set(dayTxns.map((t) => t.documentStatus ?? t.status)),
                       );
                       const needle = daySearch.trim().toLowerCase();
-                      const filteredTransactions = day.transactions.filter((t) => {
+                      const filteredTransactions = dayTxns.filter((t) => {
                         if (dayTypeFilter !== "all" && t.category !== dayTypeFilter) {
                           return false;
                         }
@@ -374,7 +436,7 @@ export function PaymentsDayWiseLedgerTab({
                         return true;
                       });
                       const totalDocsCount = new Set(
-                        day.transactions.map((t) => t.documentNumber || t.id),
+                        dayTxns.map((t) => t.documentNumber || t.id),
                       ).size;
                       const filteredDocsCount = new Set(
                         filteredTransactions.map((t) => t.documentNumber || t.id),
@@ -683,9 +745,20 @@ export function PaymentsDayWiseLedgerTab({
       <PaginationBar
         currentPage={currentPage}
         pageSize={pageSize}
-        totalItems={days.length}
-        onPageChange={setCurrentPage}
-        onPageSizeChange={setPageSize}
+        totalItems={totalDays}
+        disabled={loading}
+        pageSizeOptions={[10, 25, 50, 100]}
+        onPageChange={(next) => {
+          if (onPageChange) onPageChange(next);
+          else setLocalPage(next);
+        }}
+        onPageSizeChange={(next) => {
+          if (onPageSizeChange) onPageSizeChange(next);
+          else {
+            setLocalPageSize(next);
+            setLocalPage(1);
+          }
+        }}
       />
 
       <Dialog open={Boolean(infoDay)} onOpenChange={(open) => !open && setInfoDay(null)}>

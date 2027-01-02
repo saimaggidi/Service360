@@ -1,7 +1,7 @@
 import { Fragment, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
-import { StatCard, StatusBadge, type StatusTone } from "@/components/data-primitives";
+import { PaginationBar, StatCard, StatusBadge, type StatusTone } from "@/components/data-primitives";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -142,11 +142,14 @@ export function SummaryPage() {
     loadingOverview,
     tabData,
     loadingTab,
+    loadingSectionIds,
+    fetchSectionPage,
     error,
     refresh,
   } = useSummary();
 
   const [expandedMap, setExpandedMap] = useState<Record<string, boolean>>({});
+  const [childPagingMap, setChildPagingMap] = useState<Record<string, { page: number; size: number }>>({});
 
   const toggleRow = (key: string) => {
     setExpandedMap((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -389,15 +392,21 @@ export function SummaryPage() {
                             const hasChildren =
                               Boolean(sec.childColumns && sec.childColumns.length > 0) &&
                               children.length > 0;
-                            const expandKey = `${sec.id}::${idx}`;
+                            const expandKey = `${sec.id}::${sec.page ?? 1}::${idx}`;
                             const isExpanded = Boolean(expandedMap[expandKey]);
+                            const childPaging = childPagingMap[expandKey] ?? { page: 1, size: 10 };
+                            const pagedChildren = children.slice(
+                              (childPaging.page - 1) * childPaging.size,
+                              childPaging.page * childPaging.size,
+                            );
+                            const serialNo = ((sec.page ?? 1) - 1) * (sec.limit ?? 10) + idx + 1;
                             const totalColSpan =
                               sec.columns.length +
                               1 +
                               (sec.childColumns && sec.childColumns.length > 0 ? 1 : 0);
 
                             return (
-                              <Fragment key={idx}>
+                              <Fragment key={expandKey}>
                                 <tr
                                   onClick={hasChildren ? () => toggleRow(expandKey) : undefined}
                                   className={cn(
@@ -407,7 +416,7 @@ export function SummaryPage() {
                                   )}
                                 >
                                   <td className="px-3.5 py-2.5 font-mono text-[11px] text-muted-foreground">
-                                    {String(idx + 1).padStart(2, "0")}
+                                    {String(serialNo).padStart(2, "0")}
                                   </td>
                                   {sec.columns.map((col) => {
                                     const rawVal = row[col.key];
@@ -460,13 +469,15 @@ export function SummaryPage() {
                                             </tr>
                                           </thead>
                                           <tbody>
-                                            {children.map((child, childIdx) => (
+                                            {pagedChildren.map((child, childIdx) => (
                                               <tr
                                                 key={childIdx}
                                                 className="border-b last:border-0 hover:bg-muted/20"
                                               >
                                                 <td className="px-2.5 py-1.5 font-mono text-[10px] text-muted-foreground">
-                                                  {String(childIdx + 1).padStart(2, "0")}
+                                                  {String(
+                                                    (childPaging.page - 1) * childPaging.size + childIdx + 1,
+                                                  ).padStart(2, "0")}
                                                 </td>
                                                 {sec.childColumns?.map((childCol) => (
                                                   <td
@@ -486,6 +497,27 @@ export function SummaryPage() {
                                             ))}
                                           </tbody>
                                         </table>
+                                        {children.length > 10 && (
+                                          <PaginationBar
+                                            compact
+                                            currentPage={childPaging.page}
+                                            pageSize={childPaging.size}
+                                            totalItems={children.length}
+                                            pageSizeOptions={[10, 25, 50, 100]}
+                                            onPageChange={(nextPage) =>
+                                              setChildPagingMap((prev) => ({
+                                                ...prev,
+                                                [expandKey]: { ...childPaging, page: nextPage },
+                                              }))
+                                            }
+                                            onPageSizeChange={(nextSize) =>
+                                              setChildPagingMap((prev) => ({
+                                                ...prev,
+                                                [expandKey]: { page: 1, size: nextSize },
+                                              }))
+                                            }
+                                          />
+                                        )}
                                       </div>
                                     </td>
                                   </tr>
@@ -496,6 +528,22 @@ export function SummaryPage() {
                         </tbody>
                       </table>
                     </div>
+                  )}
+                  {(sec.totalElements ?? sec.rows.length) > 0 && (
+                    <PaginationBar
+                      compact
+                      currentPage={sec.page ?? 1}
+                      pageSize={sec.limit ?? 10}
+                      totalItems={sec.totalElements ?? sec.rows.length}
+                      disabled={loadingTab || Boolean(loadingSectionIds[sec.id])}
+                      pageSizeOptions={[10, 25, 50, 100]}
+                      onPageChange={(nextPage) =>
+                        void fetchSectionPage(sec.id, nextPage, sec.limit ?? 10)
+                      }
+                      onPageSizeChange={(nextLimit) =>
+                        void fetchSectionPage(sec.id, 1, nextLimit)
+                      }
+                    />
                   )}
                 </CardContent>
               </Card>

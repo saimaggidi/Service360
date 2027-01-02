@@ -44,6 +44,10 @@ export interface SummaryTableSectionDto {
   columns: SummaryTableColumnDto[];
   childColumns?: SummaryTableColumnDto[];
   rows: SummaryRow[];
+  page?: number;
+  limit?: number;
+  totalElements?: number;
+  totalPages?: number;
 }
 
 export interface SummaryTabResponseDto {
@@ -58,4 +62,7 @@ export interface SummaryQueryParams {
   fromDate?: number;
   toDate?: number;
   search?: string;
+  sectionId?: string;
+  page?: number;
+  limit?: number;
 }

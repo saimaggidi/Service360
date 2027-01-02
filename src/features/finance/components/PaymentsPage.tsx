@@ -215,6 +215,8 @@ export function PaymentsPage() {
 
   const [ledger, setLedger] = useState<OrgLedgerResponse | null>(null);
   const [ledgerLoading, setLedgerLoading] = useState(false);
+  const [ledgerPage, setLedgerPage] = useState(1);
+  const [ledgerPageSize, setLedgerPageSize] = useState(25);
   const [ledgerError, setLedgerError] = useState<string | null>(null);
   const [exportingCsv, setExportingCsv] = useState(false);
 
@@ -313,6 +315,10 @@ export function PaymentsPage() {
     sortOrder,
   ]);
 
+  useEffect(() => {
+    setLedgerPage(1);
+  }, [resolvedDates.fromDate, resolvedDates.toDate, directionFilter, categoryFilter]);
+
   const loadLedger = useCallback(async () => {
     if (isCustomDateRangeInvalid) return;
     setLedgerLoading(true);
@@ -323,6 +329,9 @@ export function PaymentsPage() {
         toDate: resolvedDates.toDate,
         direction: directionFilter,
         category: categoryFilter,
+        page: ledgerPage,
+        limit: ledgerPageSize,
+        includeTransactions: false,
       });
       setLedger(res);
     } catch (err: unknown) {
@@ -338,6 +347,8 @@ export function PaymentsPage() {
     resolvedDates.toDate,
     directionFilter,
     categoryFilter,
+    ledgerPage,
+    ledgerPageSize,
   ]);
 
   const loadDues = useCallback(async () => {
@@ -708,25 +719,37 @@ export function PaymentsPage() {
           <StatCard
             label="Total Sales"
             value={
-              overview
-                ? formatInrAmount(overview.periodSales ?? overview.totalCredit)
-                : "—"
+              overviewLoading
+                ? "…"
+                : overview
+                  ? formatInrAmount(overview.periodSales ?? overview.totalCredit)
+                  : "—"
             }
             hint={
-              overview
-                ? `Products ${formatInrAmount(overview.productCollectedAmount)} · Services ${formatInrAmount(overview.serviceCollectedAmount)}${(overview.totalCoveredValueGiven ?? 0) > 0 ? ` · AMC/Warranty Covered ${formatInrAmount(overview.totalCoveredValueGiven ?? 0)}` : ""}`
-                : "Loading period sales..."
+              overviewLoading
+                ? "Updating period sales..."
+                : overview
+                  ? `Products ${formatInrAmount(overview.productCollectedAmount)} · Services ${formatInrAmount(overview.serviceCollectedAmount)}${(overview.totalCoveredValueGiven ?? 0) > 0 ? ` · AMC/Warranty Covered ${formatInrAmount(overview.totalCoveredValueGiven ?? 0)}` : ""}`
+                  : "Loading period sales..."
             }
             icon={Receipt}
             tone="primary"
           />
           <StatCard
             label="Total Collected"
-            value={overview ? formatInrAmount(overview.totalCredit) : "—"}
+            value={
+              overviewLoading
+                ? "…"
+                : overview
+                  ? formatInrAmount(overview.totalCredit)
+                  : "—"
+            }
             hint={
-              overview
-                ? `${overview.realizedCreditCount} inflows · Due cleared ${formatInrAmount(overview.dueClearedAmount)}`
-                : "Loading realized collections..."
+              overviewLoading
+                ? "Updating realized collections..."
+                : overview
+                  ? `${overview.realizedCreditCount} inflows · Due cleared ${formatInrAmount(overview.dueClearedAmount)}`
+                  : "Loading realized collections..."
             }
             icon={CheckCircle2}
             tone="success"
@@ -734,18 +757,22 @@ export function PaymentsPage() {
           <StatCard
             label="Total Due"
             value={
-              overview
-                ? formatInrAmount(overview.pendingCustomerDueAmount)
-                : "—"
+              overviewLoading
+                ? "…"
+                : overview
+                  ? formatInrAmount(overview.pendingCustomerDueAmount)
+                  : "—"
             }
             hint={
-              overview
-                ? `${overview.pendingCustomerDueCount} open · ${overview.overdueCustomerDueCount} overdue · PO payables ${formatInrAmount(overview.pendingSupplierPayableAmount)}`
-                : "Checking open dues..."
+              overviewLoading
+                ? "Checking open dues..."
+                : overview
+                  ? `${overview.pendingCustomerDueCount} open · ${overview.overdueCustomerDueCount} overdue · PO payables ${formatInrAmount(overview.pendingSupplierPayableAmount)}`
+                  : "Checking open dues..."
             }
             icon={Clock}
             tone={
-              overview && overview.pendingCustomerDueAmount > 0
+              !overviewLoading && overview && overview.pendingCustomerDueAmount > 0
                 ? "destructive"
                 : "warning"
             }
@@ -753,14 +780,18 @@ export function PaymentsPage() {
           <StatCard
             label="Total Expenses"
             value={
-              overview
-                ? formatInrAmount(overview.expensePaidAmount)
-                : "—"
+              overviewLoading
+                ? "…"
+                : overview
+                  ? formatInrAmount(overview.expensePaidAmount)
+                  : "—"
             }
             hint={
-              overview
-                ? `Stock POs ${formatInrAmount(overview.purchasePaidAmount)} · Total outflows ${formatInrAmount(overview.totalDebit)}`
-                : "Loading outflows..."
+              overviewLoading
+                ? "Updating outflows..."
+                : overview
+                  ? `Stock POs ${formatInrAmount(overview.purchasePaidAmount)} · Total outflows ${formatInrAmount(overview.totalDebit)}`
+                  : "Loading outflows..."
             }
             icon={Wallet}
             tone="warning"
@@ -1580,6 +1611,19 @@ export function PaymentsPage() {
             ledger={ledger}
             loading={ledgerLoading}
             exportingCsv={exportingCsv}
+            page={ledgerPage}
+            pageSize={ledgerPageSize}
+            onPageChange={setLedgerPage}
+            onPageSizeChange={(next) => {
+              setLedgerPageSize(next);
+              setLedgerPage(1);
+            }}
+            onLoadDayTransactions={(dateKey) =>
+              paymentsLedgerService.getDayLedgerTransactions(dateKey, {
+                direction: directionFilter,
+                category: categoryFilter,
+              })
+            }
             onExportCsv={() => void handleDownloadLedgerCsv()}
             onInspectTransaction={(tx) => setSelectedTx(tx)}
             onOpenReceipt={(recNo) => setActiveReceiptNumber(recNo)}

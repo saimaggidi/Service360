@@ -43,7 +43,9 @@ import { exportServiceSchedulePdf } from "@/features/services/utils/service-sche
 import type {
   CoverageTag,
   ServiceDueStatus,
+  ServiceScheduleCounts,
   ServiceScheduleDuePeriod,
+  ServiceScheduleFilterOptions,
   ServiceScheduleItem,
   ServiceScheduleResponse,
   ServiceScheduleTab,
@@ -126,6 +128,8 @@ export function ServiceListPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
   const [data, setData] = useState<ServiceScheduleResponse | null>(null);
+  const [counts, setCounts] = useState<ServiceScheduleCounts | null>(null);
+  const [filterOptions, setFilterOptions] = useState<ServiceScheduleFilterOptions | null>(null);
   const [missedModalRow, setMissedModalRow] = useState<ServiceScheduleItem | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
@@ -137,9 +141,8 @@ export function ServiceListPage() {
     return () => clearTimeout(timer);
   }, [searchInput]);
 
-  const buildQueryParams = useCallback(
-    (exportAll = false) => ({
-      tab: activeTab,
+  const buildFilterParams = useCallback(
+    () => ({
       search: debouncedSearch || undefined,
       zoneId: zoneId !== "all" ? zoneId : undefined,
       area: area !== "all" ? area : undefined,
@@ -150,14 +153,8 @@ export function ServiceListPage() {
       duePeriod,
       fromDate: duePeriod === "custom" && fromDate ? fromDate : undefined,
       toDate: duePeriod === "custom" && toDate ? toDate : undefined,
-      page: exportAll ? 1 : currentPage,
-      limit: exportAll ? 200 : pageSize,
-      exportAll,
-      sortBy: sortBy ?? undefined,
-      sortOrder: sortOrder ?? undefined,
     }),
     [
-      activeTab,
       debouncedSearch,
       zoneId,
       area,
@@ -168,13 +165,56 @@ export function ServiceListPage() {
       duePeriod,
       fromDate,
       toDate,
-      currentPage,
-      pageSize,
-      sortBy,
-      sortOrder,
     ],
   );
 
+  const buildQueryParams = useCallback(
+    (exportAll = false) => ({
+      ...buildFilterParams(),
+      tab: activeTab,
+      page: exportAll ? 1 : currentPage,
+      limit: exportAll ? 200 : pageSize,
+      exportAll: exportAll ? true : undefined,
+      includeMeta: exportAll ? true : false,
+      sortBy: sortBy ?? undefined,
+      sortOrder: sortOrder ?? undefined,
+    }),
+    [buildFilterParams, activeTab, currentPage, pageSize, sortBy, sortOrder],
+  );
+
+  // 1. Load filter dropdown options once on mount
+  useEffect(() => {
+    let active = true;
+    customerProductService
+      .getServiceScheduleFilterOptions()
+      .then((opts) => {
+        if (active) setFilterOptions(opts);
+      })
+      .catch(() => {
+        // Non-fatal: table list can still load
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // 2. Load separate lightweight tab counts when filters/search change (NOT on page/tab clicks)
+  useEffect(() => {
+    let active = true;
+    customerProductService
+      .getServiceScheduleCounts(buildFilterParams())
+      .then((c) => {
+        if (active) setCounts(c);
+      })
+      .catch(() => {
+        // Non-fatal
+      });
+    return () => {
+      active = false;
+    };
+  }, [buildFilterParams]);
+
+  // 3. Load only the current tab's paginated rows
   const loadSchedule = useCallback(async () => {
     setIsLoading(true);
     try {
@@ -193,10 +233,10 @@ export function ServiceListPage() {
   }, [loadSchedule]);
 
   const availableAreas = useMemo(() => {
-    const allAreas = data?.filterOptions.areas ?? [];
+    const allAreas = filterOptions?.areas ?? [];
     if (zoneId === "all") return allAreas;
     return allAreas.filter((a) => !a.zoneId || a.zoneId === zoneId);
-  }, [data?.filterOptions.areas, zoneId]);
+  }, [filterOptions?.areas, zoneId]);
 
   const activeFilterCount = useMemo(() => {
     let count = 0;
@@ -230,7 +270,7 @@ export function ServiceListPage() {
   const activeFilterChips = useMemo<ActiveFilterChipItem[]>(() => {
     const chips: ActiveFilterChipItem[] = [];
     if (zoneId !== "all") {
-      const zoneName = data?.filterOptions.zones.find((z) => z.value === zoneId)?.label ?? zoneId;
+      const zoneName = filterOptions?.zones.find((z) => z.value === zoneId)?.label ?? zoneId;
       chips.push({
         id: "zoneId",
         label: "Zone",
@@ -266,7 +306,7 @@ export function ServiceListPage() {
     }
     if (productCategoryId !== "all") {
       const pCatLabel =
-        data?.filterOptions.productCategories?.find((c) => c.value === productCategoryId)?.label ??
+        filterOptions?.productCategories?.find((c) => c.value === productCategoryId)?.label ??
         productCategoryId;
       chips.push({
         id: "productCategoryId",
@@ -280,7 +320,7 @@ export function ServiceListPage() {
     }
     if (categoryId !== "all") {
       const catName =
-        data?.filterOptions.categories.find((c) => c.value === categoryId)?.label ?? categoryId;
+        filterOptions?.categories.find((c) => c.value === categoryId)?.label ?? categoryId;
       chips.push({
         id: "categoryId",
         label: "Category",
@@ -293,7 +333,7 @@ export function ServiceListPage() {
     }
     if (customerTypeId !== "all") {
       const ctName =
-        data?.filterOptions.customerTypes.find((c) => c.value === customerTypeId)?.label ??
+        filterOptions?.customerTypes.find((c) => c.value === customerTypeId)?.label ??
         customerTypeId;
       chips.push({
         id: "customerTypeId",
@@ -347,7 +387,7 @@ export function ServiceListPage() {
     toDate,
     sortBy,
     sortOrder,
-    data?.filterOptions,
+    filterOptions,
   ]);
 
   const handleZoneChange = (val: string) => {
@@ -381,19 +421,19 @@ export function ServiceListPage() {
       if (selectedIds.size > 0) chips.push(`Selected: ${exportItems.length} item(s)`);
       if (debouncedSearch) chips.push(`Search: "${debouncedSearch}"`);
       if (zoneId !== "all") {
-        const zLabel = data?.filterOptions.zones.find((z) => z.value === zoneId)?.label ?? zoneId;
+        const zLabel = filterOptions?.zones.find((z) => z.value === zoneId)?.label ?? zoneId;
         chips.push(`Zone: ${zLabel}`);
       }
       if (area !== "all") chips.push(`Area: ${area}`);
       if (productName !== "all") chips.push(`Product: ${productName}`);
       if (categoryId !== "all") {
         const cLabel =
-          data?.filterOptions.categories.find((c) => c.value === categoryId)?.label ?? categoryId;
+          filterOptions?.categories.find((c) => c.value === categoryId)?.label ?? categoryId;
         chips.push(`Category: ${cLabel}`);
       }
       if (customerTypeId !== "all") {
         const tLabel =
-          data?.filterOptions.customerTypes.find((t) => t.value === customerTypeId)?.label ??
+          filterOptions?.customerTypes.find((t) => t.value === customerTypeId)?.label ??
           customerTypeId;
         chips.push(`Customer Type: ${tLabel}`);
       }
@@ -426,7 +466,7 @@ export function ServiceListPage() {
     });
   };
 
-  const tabCounts = data?.tabCounts ?? {
+  const tabCounts = counts ?? data?.tabCounts ?? {
     all: 0,
     amc: 0,
     warranty: 0,
@@ -651,7 +691,7 @@ export function ServiceListPage() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All Zones</SelectItem>
-                  {(data?.filterOptions.zones ?? []).map((z) => (
+                  {(filterOptions?.zones ?? []).map((z) => (
                     <SelectItem key={z.value} value={z.value}>
                       {z.label}
                     </SelectItem>
@@ -695,7 +735,7 @@ export function ServiceListPage() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All Products</SelectItem>
-                  {(data?.filterOptions.products ?? []).map((p) => (
+                  {(filterOptions?.products ?? []).map((p) => (
                     <SelectItem key={p.value} value={p.value}>
                       {p.label}
                     </SelectItem>
@@ -717,7 +757,7 @@ export function ServiceListPage() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All Product Categories</SelectItem>
-                  {(data?.filterOptions.productCategories ?? []).map((c) => (
+                  {(filterOptions?.productCategories ?? []).map((c) => (
                     <SelectItem key={c.value} value={c.value}>
                       {c.label}
                     </SelectItem>
@@ -739,7 +779,7 @@ export function ServiceListPage() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All Categories</SelectItem>
-                  {(data?.filterOptions.categories ?? []).map((c) => (
+                  {(filterOptions?.categories ?? []).map((c) => (
                     <SelectItem key={c.value} value={c.value}>
                       {c.label}
                     </SelectItem>
@@ -761,7 +801,7 @@ export function ServiceListPage() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All Customer Types</SelectItem>
-                  {(data?.filterOptions.customerTypes ?? []).map((t) => (
+                  {(filterOptions?.customerTypes ?? []).map((t) => (
                     <SelectItem key={t.value} value={t.value}>
                       {t.label}
                     </SelectItem>
@@ -1093,6 +1133,8 @@ export function ServiceListPage() {
           currentPage={currentPage}
           pageSize={pageSize}
           totalItems={totalItems}
+          disabled={isLoading}
+          pageSizeOptions={[10, 25, 50, 100]}
           onPageChange={setCurrentPage}
           onPageSizeChange={(size) => {
             setPageSize(size);

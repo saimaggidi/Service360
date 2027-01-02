@@ -236,6 +236,23 @@ export interface ServiceScheduleFilterOption {
   zoneId?: string | null;
 }
 
+export interface ServiceScheduleCounts {
+  all: number;
+  amc: number;
+  warranty: number;
+  paid: number;
+  pending: number;
+}
+
+export interface ServiceScheduleFilterOptions {
+  zones: ServiceScheduleFilterOption[];
+  areas: ServiceScheduleFilterOption[];
+  products: ServiceScheduleFilterOption[];
+  productCategories?: ServiceScheduleFilterOption[];
+  categories: ServiceScheduleFilterOption[];
+  customerTypes: ServiceScheduleFilterOption[];
+}
+
 export interface ServiceScheduleResponse {
   items: ServiceScheduleItem[];
   pagination: {
@@ -244,19 +261,6 @@ export interface ServiceScheduleResponse {
     total: number;
     totalPages: number;
   };
-  tabCounts: {
-    all: number;
-    amc: number;
-    warranty: number;
-    paid: number;
-    pending: number;
-  };
-  filterOptions: {
-    zones: ServiceScheduleFilterOption[];
-    areas: ServiceScheduleFilterOption[];
-    products: ServiceScheduleFilterOption[];
-    productCategories?: ServiceScheduleFilterOption[];
-    categories: ServiceScheduleFilterOption[];
-    customerTypes: ServiceScheduleFilterOption[];
-  };
+  tabCounts: ServiceScheduleCounts;
+  filterOptions: ServiceScheduleFilterOptions;
 }

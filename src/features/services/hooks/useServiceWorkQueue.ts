@@ -97,6 +97,7 @@ export function useServiceWorkQueue() {
   const [filters, setFilters] = useState<WorkQueueFilters>(readInitialUrlFilters);
   const [debouncedFilters, setDebouncedFilters] = useState<WorkQueueFilters>(filters);
   const [page, setPage] = useState(1);
+  const [limit, setLimitState] = useState(25);
   const [sortBy, setSortBy] = useState<WorkQueueSortBy>("default");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -197,16 +198,19 @@ export function useServiceWorkQueue() {
     }
   }, []);
 
+  const setLimit = useCallback((nextLimit: number) => {
+    setLimitState(nextLimit);
+    setPage(1);
+  }, []);
+
   const loadList = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const effectiveLimit = viewMode === "list" ? 25 : 200;
-      const effectivePage = viewMode === "list" ? page : 1;
       const res = await serviceWorkQueueService.list({
         tab,
-        page: effectivePage,
-        limit: effectiveLimit,
+        page,
+        limit,
         sortBy,
         sortOrder: sortBy === "default" ? undefined : sortOrder,
         filters: debouncedFilters,
@@ -220,11 +224,11 @@ export function useServiceWorkQueue() {
     } finally {
       setLoading(false);
     }
-  }, [tab, page, viewMode, sortBy, sortOrder, debouncedFilters]);
+  }, [tab, page, limit, sortBy, sortOrder, debouncedFilters]);
 
   useEffect(() => {
     void loadSummary();
-  }, [loadSummary, tab]);
+  }, [loadSummary]);
 
   useEffect(() => {
     void loadList();
@@ -262,6 +266,8 @@ export function useServiceWorkQueue() {
     setFilters,
     page,
     setPage,
+    limit,
+    setLimit,
     sortBy,
     sortOrder,
     toggleSort,

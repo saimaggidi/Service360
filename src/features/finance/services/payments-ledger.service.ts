@@ -7,6 +7,7 @@ import type {
   OrgPendingDueItem,
   OrgTransactionsPageResponse,
   OrgTransactionsQueryParams,
+  OrgUnifiedTransaction,
 } from "@/types/payment.types";
 
 interface OverviewApiResponse {
@@ -106,7 +107,7 @@ class PaymentsLedgerApiService {
   public async getDayWiseLedger(
     params?: OrgLedgerQueryParams,
   ): Promise<OrgLedgerResponse> {
-    const query: Record<string, string | number | undefined> = {
+    const query: Record<string, string | number | boolean | undefined> = {
       tzOffsetMinutes: params?.tzOffsetMinutes ?? getLocalTzOffsetMinutes(),
     };
     if (params?.fromDate) query.fromDate = params.fromDate;
@@ -115,6 +116,10 @@ class PaymentsLedgerApiService {
       query.direction = params.direction;
     if (params?.category && params.category !== "all")
       query.category = params.category;
+    if (params?.page !== undefined) query.page = params.page;
+    if (params?.limit !== undefined) query.limit = params.limit;
+    if (params?.includeTransactions !== undefined)
+      query.includeTransactions = params.includeTransactions;
 
     const res = await apiClient.get<LedgerApiResponse>("/api/payments/ledger", {
       params: query,
@@ -123,6 +128,25 @@ class PaymentsLedgerApiService {
       throw new Error("Invalid ledger response from server");
     }
     return res.data;
+  }
+
+  public async getDayLedgerTransactions(
+    dateKey: string,
+    params?: Pick<OrgLedgerQueryParams, "direction" | "category" | "tzOffsetMinutes">,
+  ): Promise<OrgUnifiedTransaction[]> {
+    const query: Record<string, string | number | undefined> = {
+      tzOffsetMinutes: params?.tzOffsetMinutes ?? getLocalTzOffsetMinutes(),
+    };
+    if (params?.direction && params.direction !== "all")
+      query.direction = params.direction;
+    if (params?.category && params.category !== "all")
+      query.category = params.category;
+
+    const res = await apiClient.get<{ success?: boolean; data?: OrgUnifiedTransaction[] }>(
+      `/api/payments/ledger/day/${encodeURIComponent(dateKey)}`,
+      { params: query },
+    );
+    return Array.isArray(res?.data) ? res.data : [];
   }
 
   public async listDues(

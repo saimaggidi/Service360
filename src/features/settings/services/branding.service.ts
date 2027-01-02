@@ -73,9 +73,12 @@ export function getDefaultBranding(): CompanyBranding {
   };
 }
 
+const BRANDING_CACHE_TTL_MS = 5 * 60 * 1000;
+
 class BrandingService {
   private inMemory: CompanyBranding | null = null;
   private inFlightFetch: Promise<CompanyBranding> | null = null;
+  private lastFetchedAt = 0;
   private listeners: Array<(data: CompanyBranding) => void> = [];
 
   constructor() {
@@ -83,6 +86,7 @@ class BrandingService {
       const reset = () => {
         this.inMemory = null;
         this.inFlightFetch = null;
+        this.lastFetchedAt = 0;
       };
       window.addEventListener("auth:logout", reset);
       window.addEventListener("storage-org-cache-cleared", reset);
@@ -143,7 +147,10 @@ class BrandingService {
     return updated;
   }
 
-  public async fetchBranding(): Promise<CompanyBranding> {
+  public async fetchBranding(force = false): Promise<CompanyBranding> {
+    if (!force && this.inMemory && this.lastFetchedAt > 0 && Date.now() - this.lastFetchedAt < BRANDING_CACHE_TTL_MS) {
+      return this.inMemory;
+    }
     if (this.inFlightFetch) return this.inFlightFetch;
     const current = this.getBranding();
     const canFetchBranding =
@@ -165,6 +172,7 @@ class BrandingService {
             ...getDefaultBranding(),
             ...serverData,
           };
+          this.lastFetchedAt = Date.now();
           this.notifyAll(merged);
           return merged;
         }
@@ -195,6 +203,7 @@ class BrandingService {
       ...payload,
       ...(serverData && typeof serverData === "object" ? serverData : {}),
     };
+    this.lastFetchedAt = Date.now();
     this.notifyAll(merged);
     if (typeof window !== "undefined" && merged.companyName) {
       const active = getActiveUser();

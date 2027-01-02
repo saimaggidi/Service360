@@ -1,7 +1,7 @@
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { AppShell } from "@/components/app-shell";
-import { StatCard, StatusBadge } from "@/components/data-primitives";
+import { PaginationBar, StatCard, StatusBadge } from "@/components/data-primitives";
 import {
   ActiveFilterChips,
   NextServiceDateSelector,
@@ -208,6 +208,10 @@ export function ServicesPage() {
 
   const loadStaffApprovalItems = useCallback(async () => {
     if (wq.tab !== "pending_payment") return;
+    if (wq.summary && wq.summary.tabs.pendingPayment === 0) {
+      setStaffApprovalItems([]);
+      return;
+    }
     setStaffApprovalLoading(true);
     try {
       const firstPage = await serviceWorkQueueService.list({
@@ -243,7 +247,7 @@ export function ServicesPage() {
     } finally {
       setStaffApprovalLoading(false);
     }
-  }, [wq.tab, wq.sortBy, wq.sortOrder, wq.filters]);
+  }, [wq.tab, wq.summary?.tabs.pendingPayment, wq.sortBy, wq.sortOrder, wq.filters]);
 
   useEffect(() => {
     if (wq.tab === "pending_payment" && pendingApprovalSubTab === "staff") {
@@ -539,10 +543,17 @@ export function ServicesPage() {
         ) : wq.viewMode === "cards" ? (
           <WorkQueueCardsView
             items={wq.items}
+            total={wq.total}
+            page={wq.page}
+            limit={wq.limit}
+            loading={wq.loading}
+            onPageChange={wq.setPage}
+            onLimitChange={wq.setLimit}
             onOpenSr={(item) => void handleOpenWorkQueueSr(item)}
             onAssign={(ids, mode) => setWqAssignState({ open: true, ids, mode })}
           />
         ) : wq.viewMode === "tech" ? (
+          <div className="space-y-3">
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {fieldAgents
               .filter(
@@ -603,6 +614,21 @@ export function ServicesPage() {
                 );
               })}
           </div>
+          {wq.total > 0 && (
+            <Card className="overflow-hidden border-border/70">
+              <PaginationBar
+                currentPage={wq.page}
+                pageSize={wq.limit}
+                totalItems={wq.total}
+                disabled={wq.loading}
+                pageSizeOptions={[10, 25, 50, 100]}
+                onPageChange={wq.setPage}
+                onPageSizeChange={wq.setLimit}
+                className="border-t-0 mb-0"
+              />
+            </Card>
+          )}
+          </div>
         ) : (
           <div className="space-y-3">
             {wq.tab === "pending_payment" && (
@@ -646,8 +672,11 @@ export function ServicesPage() {
                 items={wq.items}
                 total={wq.total}
                 page={wq.page}
+                limit={wq.limit}
                 totalPages={wq.totalPages}
+                loading={wq.loading}
                 onPageChange={wq.setPage}
+                onLimitChange={wq.setLimit}
                 sortBy={wq.sortBy}
                 sortOrder={wq.sortOrder}
                 onToggleSort={wq.toggleSort}
