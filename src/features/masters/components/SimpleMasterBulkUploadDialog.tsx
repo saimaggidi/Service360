@@ -21,9 +21,17 @@ import {
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { mastersService } from "@/features/masters/services/masters.service";
-import type { MasterRecord, MasterResourceKey } from "@/types/masters.types";
+import type { CreateMasterInput, MasterRecord, MasterResourceKey } from "@/types/masters.types";
 
-export type BulkMasterKey = "cust-cat" | "brand" | "prod-cat";
+export type BulkMasterKey =
+  | "cust-cat"
+  | "cust-type"
+  | "cust-tag"
+  | "lead-src"
+  | "amc"
+  | "warranty"
+  | "brand"
+  | "prod-cat";
 
 interface BulkMasterConfig {
   key: BulkMasterKey;
@@ -46,6 +54,74 @@ export const SIMPLE_MASTER_BULK_CONFIGS: Record<BulkMasterKey, BulkMasterConfig>
     sampleRows: [
       ["Residential", "Individual home customers"],
       ["Commercial", "Offices, shops and small businesses"],
+    ],
+  },
+  "cust-type": {
+    key: "cust-type",
+    resource: "customer-types",
+    title: "Customer Type",
+    filename: "customer_type_bulk_upload_template.csv",
+    includeHsn: false,
+    headers: ["Name", "Description"],
+    sampleRows: [
+      ["Individual", "B2C walk-in customer"],
+      ["Business", "B2B / GST-registered customer"],
+    ],
+  },
+  "cust-tag": {
+    key: "cust-tag",
+    resource: "customer-tags",
+    title: "Customer Tag",
+    filename: "customer_tag_bulk_upload_template.csv",
+    includeHsn: false,
+    headers: ["Name", "Description"],
+    sampleRows: [
+      ["VIP", "High-value / priority customer"],
+      ["Legacy-Servewell", "Migrated from Servewell CRM"],
+    ],
+  },
+  "lead-src": {
+    key: "lead-src",
+    resource: "lead-sources",
+    title: "Lead Source",
+    filename: "lead_source_bulk_upload_template.csv",
+    includeHsn: false,
+    headers: ["Name", "Reference Person", "Reference Phone", "Description"],
+    sampleRows: [
+      ["Direct Call", "", "", "Direct inbound customer call"],
+      ["Referral", "Ramesh", "9876543210", "Existing customer referral"],
+    ],
+  },
+  amc: {
+    key: "amc",
+    resource: "amc-plans",
+    title: "AMC Plan",
+    filename: "amc_plan_bulk_upload_template.csv",
+    includeHsn: false,
+    headers: [
+      "Name",
+      "Validity Months",
+      "Visits",
+      "Price",
+      "Coverage",
+      "Include Under Warranty",
+      "Description",
+    ],
+    sampleRows: [
+      ["1 Year AMC", "12", "3", "2500", "Both", "No", "Standard 1-year maintenance contract"],
+      ["2 Years AMC", "24", "6", "4500", "Spare Parts", "No", "Extended 2-year AMC plan"],
+    ],
+  },
+  warranty: {
+    key: "warranty",
+    resource: "warranties",
+    title: "Warranty",
+    filename: "warranty_bulk_upload_template.csv",
+    includeHsn: false,
+    headers: ["Name", "Duration", "Coverage", "Visits", "Description"],
+    sampleRows: [
+      ["1 Year Warranty", "12 Months", "Full product & defects", "2", "Standard 1-year warranty"],
+      ["2 Year Warranty", "24 Months", "Parts and labor coverage", "4", "Extended 2-year warranty"],
     ],
   },
   brand: {
@@ -75,7 +151,16 @@ export const SIMPLE_MASTER_BULK_CONFIGS: Record<BulkMasterKey, BulkMasterConfig>
 };
 
 export function isSimpleBulkMasterKey(key: string): key is BulkMasterKey {
-  return key === "cust-cat" || key === "brand" || key === "prod-cat";
+  return (
+    key === "cust-cat" ||
+    key === "cust-type" ||
+    key === "cust-tag" ||
+    key === "lead-src" ||
+    key === "amc" ||
+    key === "warranty" ||
+    key === "brand" ||
+    key === "prod-cat"
+  );
 }
 
 export function downloadSimpleMasterBulkTemplate(key: BulkMasterKey): void {
@@ -140,9 +225,33 @@ interface ParsedMasterItem {
   name: string;
   hsn: string;
   description: string;
+  referencePerson?: string;
+  referencePhone?: string;
+  validityMonths?: number;
+  visits?: number;
+  price?: number;
+  amcCoverage?: "Spare Parts" | "Labor" | "Both" | null;
+  includeUnderWarranty?: boolean;
+  duration?: string;
+  warrantyCoverage?: string;
+  extraSummary?: string;
   status: RowStatus;
   error?: string;
   include: boolean;
+}
+
+function normalizeAmcCoverage(raw: string): "Spare Parts" | "Labor" | "Both" | null | undefined {
+  const s = raw.trim().toLowerCase();
+  if (!s) return null;
+  if (s === "both" || s === "all" || s === "parts & labor" || s === "parts and labor") return "Both";
+  if (s === "spare parts" || s === "spares" || s === "parts") return "Spare Parts";
+  if (s === "labor" || s === "labour" || s === "service") return "Labor";
+  return undefined;
+}
+
+function parseBoolYesNo(raw: string): boolean {
+  const s = raw.trim().toLowerCase();
+  return s === "yes" || s === "y" || s === "true" || s === "1";
 }
 
 interface SimpleMasterBulkUploadDialogProps {
@@ -225,10 +334,37 @@ export function SimpleMasterBulkUploadDialog({
 
     const header = rows[0].map((h) => h.trim().toLowerCase().replace(/[^a-z0-9]/g, ""));
     const nameIdx = header.findIndex(
-      (h) => h === "name" || h === "brand" || h === "category" || h === "customercategory" || h === "productcategory",
+      (h) =>
+        h === "name" ||
+        h === "brand" ||
+        h === "category" ||
+        h === "customercategory" ||
+        h === "customertype" ||
+        h === "type" ||
+        h === "customertag" ||
+        h === "tag" ||
+        h === "leadsource" ||
+        h === "source" ||
+        h === "reference" ||
+        h === "amcplan" ||
+        h === "planname" ||
+        h === "plan" ||
+        h === "warranty" ||
+        h === "warrantyname" ||
+        h === "productcategory",
     );
     const hsnIdx = header.findIndex((h) => h === "hsn" || h === "hsncode");
     const descIdx = header.findIndex((h) => h === "description" || h === "desc" || h === "notes");
+    const refPersonIdx = header.findIndex((h) => h === "referenceperson" || h === "contactperson");
+    const refPhoneIdx = header.findIndex((h) => h === "referencephone" || h === "phone" || h === "mobile");
+    const validityIdx = header.findIndex((h) => h === "validitymonths" || h === "validity" || h === "months");
+    const visitsIdx = header.findIndex((h) => h === "visits" || h === "servicevisits" || h === "freevisits");
+    const priceIdx = header.findIndex((h) => h === "price" || h === "amount" || h === "rate");
+    const coverageIdx = header.findIndex((h) => h === "coverage" || h === "scope");
+    const underWarrIdx = header.findIndex(
+      (h) => h === "includeunderwarranty" || h === "underwarranty" || h === "warrantyincluded",
+    );
+    const durationIdx = header.findIndex((h) => h === "duration" || h === "period");
 
     if (nameIdx === -1) {
       toast.error('CSV must include a "Name" column header.');
@@ -284,15 +420,84 @@ export function SimpleMasterBulkUploadDialog({
         continue;
       }
 
-      seenInFile.add(norm);
-      parsed.push({
+      const item: ParsedMasterItem = {
         id: `row-${i}`,
         name,
         hsn,
         description,
         status: "new",
         include: true,
-      });
+      };
+
+      if (cfg.key === "lead-src") {
+        const referencePerson = refPersonIdx >= 0 ? (cols[refPersonIdx] ?? "").trim() : "";
+        const rawPhone = refPhoneIdx >= 0 ? (cols[refPhoneIdx] ?? "").replace(/\D/g, "") : "";
+        const referencePhone = rawPhone.length > 10 ? rawPhone.slice(-10) : rawPhone;
+        if (referencePhone && referencePhone.length !== 10) {
+          item.status = "error";
+          item.include = false;
+          item.error = `Row ${i + 1}: Reference Phone must be 10 digits`;
+        }
+        item.referencePerson = referencePerson;
+        item.referencePhone = referencePhone;
+        item.extraSummary = [referencePerson, referencePhone].filter(Boolean).join(" · ") || "—";
+      } else if (cfg.key === "amc") {
+        const rawValidity = validityIdx >= 0 ? (cols[validityIdx] ?? "").trim() : "";
+        const rawVisits = visitsIdx >= 0 ? (cols[visitsIdx] ?? "").trim() : "";
+        const rawPrice = priceIdx >= 0 ? (cols[priceIdx] ?? "").replace(/[,₹\s]/g, "").trim() : "";
+        const rawCov = coverageIdx >= 0 ? (cols[coverageIdx] ?? "").trim() : "";
+        const rawUnderWarr = underWarrIdx >= 0 ? (cols[underWarrIdx] ?? "").trim() : "";
+
+        const validityMonths = rawValidity ? Math.round(Number(rawValidity)) : 12;
+        const visits = rawVisits ? Math.round(Number(rawVisits)) : 0;
+        const price = rawPrice ? Number(rawPrice) : 0;
+        const amcCoverage = normalizeAmcCoverage(rawCov);
+        const includeUnderWarranty = parseBoolYesNo(rawUnderWarr);
+
+        const errs: string[] = [];
+        if (!Number.isFinite(validityMonths) || validityMonths < 1) errs.push("Validity Months >= 1");
+        if (!Number.isFinite(visits) || visits < 0) errs.push("Visits >= 0");
+        if (!Number.isFinite(price) || price < 0) errs.push("Price >= 0");
+        if (amcCoverage === undefined) errs.push('Coverage must be "Spare Parts", "Labor", or "Both"');
+
+        if (errs.length > 0) {
+          item.status = "error";
+          item.include = false;
+          item.error = `Row ${i + 1}: ${errs.join("; ")}`;
+        }
+        item.validityMonths = validityMonths;
+        item.visits = visits;
+        item.price = price;
+        item.amcCoverage = amcCoverage ?? null;
+        item.includeUnderWarranty = includeUnderWarranty;
+        item.extraSummary = `${validityMonths}m · ${visits} visits · ₹${price}${amcCoverage ? ` · ${amcCoverage}` : ""}`;
+      } else if (cfg.key === "warranty") {
+        const duration = durationIdx >= 0 ? (cols[durationIdx] ?? "").trim() : "";
+        const warrantyCoverage = coverageIdx >= 0 ? (cols[coverageIdx] ?? "").trim() : "";
+        const rawVisits = visitsIdx >= 0 ? (cols[visitsIdx] ?? "").trim() : "";
+        const visits = rawVisits ? Math.round(Number(rawVisits)) : undefined;
+
+        const errs: string[] = [];
+        if (duration.length > 30) errs.push("Duration max 30 chars");
+        if (warrantyCoverage.length > 50) errs.push("Coverage max 50 chars");
+        if (visits !== undefined && (!Number.isFinite(visits) || visits < 0)) errs.push("Visits >= 0");
+
+        if (errs.length > 0) {
+          item.status = "error";
+          item.include = false;
+          item.error = `Row ${i + 1}: ${errs.join("; ")}`;
+        }
+        item.duration = duration;
+        item.warrantyCoverage = warrantyCoverage;
+        item.visits = visits;
+        item.extraSummary =
+          [duration, warrantyCoverage, visits !== undefined ? `${visits} visits` : ""]
+            .filter(Boolean)
+            .join(" · ") || "—";
+      }
+
+      if (item.status === "new") seenInFile.add(norm);
+      parsed.push(item);
     }
 
     setFileName(uploadedName);
@@ -343,12 +548,26 @@ export function SimpleMasterBulkUploadDialog({
         const item = toImport[i];
         setProgressText(`Importing ${i + 1} of ${toImport.length}…`);
         try {
-          const payload = {
+          const payload: CreateMasterInput = {
             name: item.name,
             description: item.description || null,
             isActive: true,
             ...(cfg.includeHsn && item.hsn ? { hsn: item.hsn } : {}),
           };
+          if (cfg.key === "lead-src") {
+            if (item.referencePerson) payload.referencePerson = item.referencePerson;
+            if (item.referencePhone) payload.referencePhone = item.referencePhone;
+          } else if (cfg.key === "amc") {
+            payload.validityMonths = item.validityMonths ?? 12;
+            payload.visits = item.visits ?? 0;
+            payload.price = item.price ?? 0;
+            payload.coverage = item.amcCoverage ?? null;
+            payload.includeUnderWarranty = Boolean(item.includeUnderWarranty);
+          } else if (cfg.key === "warranty") {
+            if (item.duration) payload.duration = item.duration;
+            if (item.warrantyCoverage) payload.coverage = item.warrantyCoverage;
+            if (item.visits !== undefined) payload.visits = item.visits;
+          }
           await mastersService.create(cfg.resource, payload);
           createdCount++;
         } catch (err) {
@@ -493,6 +712,9 @@ export function SimpleMasterBulkUploadDialog({
                       {cfg.includeHsn && (
                         <th className="px-3 py-2 text-left font-semibold">HSN</th>
                       )}
+                      {(cfg.key === "lead-src" || cfg.key === "amc" || cfg.key === "warranty") && (
+                        <th className="px-3 py-2 text-left font-semibold">Details</th>
+                      )}
                       <th className="px-3 py-2 text-left font-semibold">Description</th>
                       <th className="px-3 py-2 text-left font-semibold">Status</th>
                     </tr>
@@ -531,6 +753,11 @@ export function SimpleMasterBulkUploadDialog({
                         {cfg.includeHsn && (
                           <td className="px-3 py-2 align-top font-mono text-muted-foreground">
                             {item.hsn || "—"}
+                          </td>
+                        )}
+                        {(cfg.key === "lead-src" || cfg.key === "amc" || cfg.key === "warranty") && (
+                          <td className="px-3 py-2 align-top text-muted-foreground whitespace-nowrap">
+                            {item.extraSummary || "—"}
                           </td>
                         )}
                         <td className="px-3 py-2 align-top text-muted-foreground">
