@@ -113,6 +113,7 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
   { pattern: "/masters", permissions: ["masters:view"] },
   { pattern: "/reports", permissions: ["reports:view"] },
   { pattern: "/audit", permissions: ["audit:view"] },
+  { pattern: "/migration", permissions: ["settings:manage"] },
   { pattern: "/settings", permissions: ["settings:manage"] },
 ];
 
@@ -216,6 +217,7 @@ export function getFirstAuthorizedRoute(
     "/masters",
     "/reports",
     "/audit",
+    "/migration",
     "/settings",
   ];
   for (const route of preferredOrder) {

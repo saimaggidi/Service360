@@ -34,7 +34,10 @@ import {
   Clock,
   CheckCircle2,
   RefreshCw,
+  Upload,
 } from "lucide-react";
+import { hasPermission } from "@/lib/permissions";
+import { AmcBulkImportDialog } from "./AmcBulkImportDialog";
 import { FilterToggleButton, FilterExpandablePanel, FilterField, ActiveFilterChips, formatFilterDateLabel, TableSortHeader, getSortChipLabel, compareSortValues, type TableSortOrder, type ActiveFilterChipItem } from "@/components/shared";
 import { amcContractService } from "@/features/contracts/services/amc-contract.service";
 import type { CustomerAmcContractItem, AmcServiceVisit } from "@/types/amc-contract.types";
@@ -101,6 +104,7 @@ export function AmcPage() {
   const [customEnd, setCustomEnd] = useState("");
   const [showFilters, setShowFilters] = useState(false);
   const [viewAMC, setViewAMC] = useState<CustomerAmcContractItem | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [renewalsPage, setRenewalsPage] = useState(1);
@@ -509,14 +513,27 @@ export function AmcPage() {
     <AppShell
       title="Annual Maintenance Contracts"
       actions={
-        <Button
-          size="sm"
-          onClick={() => router.navigate({ to: "/amc/new" })}
-          className="cursor-pointer no-print gap-1.5"
-        >
-          <Plus className="h-4 w-4" />
-          New AMC Plan
-        </Button>
+        <div className="flex items-center gap-2 no-print">
+          {hasPermission("amc:create") && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setImportOpen(true)}
+              className="cursor-pointer gap-1.5"
+            >
+              <Upload className="h-4 w-4" />
+              Import Contracts CSV
+            </Button>
+          )}
+          <Button
+            size="sm"
+            onClick={() => router.navigate({ to: "/amc/new" })}
+            className="cursor-pointer gap-1.5"
+          >
+            <Plus className="h-4 w-4" />
+            New AMC Plan
+          </Button>
+        </div>
       }
     >
       {/* Dynamic Print Stylesheet injected inline */}
@@ -1257,6 +1274,13 @@ export function AmcPage() {
           </DialogContent>
         </Dialog>
       )}
+      <AmcBulkImportDialog
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        onImported={() => {
+          window.location.reload();
+        }}
+      />
     </AppShell>
   );
 }

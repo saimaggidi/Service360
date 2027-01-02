@@ -28,6 +28,7 @@ import { Route as InventoryRouteImport } from './routes/inventory'
 import { Route as LeadsRouteImport } from './routes/leads'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MastersRouteImport } from './routes/masters'
+import { Route as MigrationRouteImport } from './routes/migration'
 import { Route as PaymentsRouteImport } from './routes/payments'
 import { Route as PerformanceRouteImport } from './routes/performance'
 import { Route as PortalSelectRouteImport } from './routes/portal-select'
@@ -209,6 +210,11 @@ const LoginRoute = LoginRouteImport.update({
 const MastersRoute = MastersRouteImport.update({
   id: '/masters',
   path: '/masters',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MigrationRoute = MigrationRouteImport.update({
+  id: '/migration',
+  path: '/migration',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PaymentsRoute = PaymentsRouteImport.update({
@@ -678,6 +684,7 @@ export interface FileRoutesByFullPath {
   '/leads': typeof LeadsRoute
   '/login': typeof LoginRoute
   '/masters': typeof MastersRoute
+  '/migration': typeof MigrationRoute
   '/payments': typeof PaymentsRoute
   '/performance': typeof PerformanceRoute
   '/portal-select': typeof PortalSelectRoute
@@ -786,6 +793,7 @@ export interface FileRoutesByTo {
   '/leads': typeof LeadsRoute
   '/login': typeof LoginRoute
   '/masters': typeof MastersRoute
+  '/migration': typeof MigrationRoute
   '/payments': typeof PaymentsRoute
   '/performance': typeof PerformanceRoute
   '/portal-select': typeof PortalSelectRoute
@@ -895,6 +903,7 @@ export interface FileRoutesById {
   '/leads': typeof LeadsRoute
   '/login': typeof LoginRoute
   '/masters': typeof MastersRoute
+  '/migration': typeof MigrationRoute
   '/payments': typeof PaymentsRoute
   '/performance': typeof PerformanceRoute
   '/portal-select': typeof PortalSelectRoute
@@ -1005,6 +1014,7 @@ export interface FileRouteTypes {
     | '/leads'
     | '/login'
     | '/masters'
+    | '/migration'
     | '/payments'
     | '/performance'
     | '/portal-select'
@@ -1113,6 +1123,7 @@ export interface FileRouteTypes {
     | '/leads'
     | '/login'
     | '/masters'
+    | '/migration'
     | '/payments'
     | '/performance'
     | '/portal-select'
@@ -1221,6 +1232,7 @@ export interface FileRouteTypes {
     | '/leads'
     | '/login'
     | '/masters'
+    | '/migration'
     | '/payments'
     | '/performance'
     | '/portal-select'
@@ -1331,6 +1343,7 @@ export interface RootRouteChildren {
   LeadsRoute: typeof LeadsRoute
   LoginRoute: typeof LoginRoute
   MastersRoute: typeof MastersRoute
+  MigrationRoute: typeof MigrationRoute
   PaymentsRoute: typeof PaymentsRoute
   PerformanceRoute: typeof PerformanceRoute
   PortalSelectRoute: typeof PortalSelectRoute
@@ -1530,6 +1543,13 @@ declare module '@tanstack/react-router' {
       path: '/masters'
       fullPath: '/masters'
       preLoaderRoute: typeof MastersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/migration': {
+      id: '/migration'
+      path: '/migration'
+      fullPath: '/migration'
+      preLoaderRoute: typeof MigrationRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/payments': {
@@ -2239,6 +2259,7 @@ const rootRouteChildren: RootRouteChildren = {
   LeadsRoute: LeadsRoute,
   LoginRoute: LoginRoute,
   MastersRoute: MastersRoute,
+  MigrationRoute: MigrationRoute,
   PaymentsRoute: PaymentsRoute,
   PerformanceRoute: PerformanceRoute,
   PortalSelectRoute: PortalSelectRoute,

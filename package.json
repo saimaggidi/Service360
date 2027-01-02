@@ -9,7 +9,7 @@
     "build": "vite build",
     "build:dev": "vite build --mode development",
     "preview": "vite preview",
-    "test": "node --test src/services/api/overview-contracts.test.ts src/services/api/token-refresh.test.ts src/features/services/utils/service-closure-calculations.test.ts src/features/services/services/service-closure-api.integration.test.ts src/features/finance/utils/payment-calculations.test.ts src/features/credit-notes/utils/credit-note-conversion.test.ts src/features/billing/utils/billing-line-items.test.ts src/features/media/media.test.ts src/features/invoice-templates/invoice-template.test.ts src/features/calendar/calendar.test.ts src/lib/barcode-label.test.ts src/lib/invoice-edit-route.test.ts src/features/staff/utils/staff-payment-submission.test.ts src/features/staff/utils/staff-attendance-mock.test.ts src/lib/route-permissions.test.ts src/lib/date-utils.test.ts src/features/reports/utils/gst-period.test.ts src/features/global-search/services/global-search.test.ts",
+    "test": "node --test src/services/api/overview-contracts.test.ts src/services/api/token-refresh.test.ts src/features/services/utils/service-closure-calculations.test.ts src/features/services/services/service-closure-api.integration.test.ts src/features/finance/utils/payment-calculations.test.ts src/features/credit-notes/utils/credit-note-conversion.test.ts src/features/billing/utils/billing-line-items.test.ts src/features/media/media.test.ts src/features/invoice-templates/invoice-template.test.ts src/features/calendar/calendar.test.ts src/lib/barcode-label.test.ts src/lib/invoice-edit-route.test.ts src/features/staff/utils/staff-payment-submission.test.ts src/features/staff/utils/staff-attendance-mock.test.ts src/lib/route-permissions.test.ts src/lib/date-utils.test.ts src/features/reports/utils/gst-period.test.ts src/features/global-search/services/global-search.test.ts src/features/migration/zip-migration.utils.test.ts",
     "lint": "eslint .",
     "format": "prettier --write ."
   },
@@ -55,6 +55,7 @@
     "input-otp": "^1.4.2",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
+    "jszip": "^3.10.2",
     "lucide-react": "^0.575.0",
     "qrcode": "^1.5.4",
     "react": "^19.2.0",

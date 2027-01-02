@@ -34,7 +34,9 @@ import {
   Loader2,
   RefreshCw,
   Sparkles,
+  Upload,
 } from "lucide-react";
+import { CustomerBulkImportDialog } from "./CustomerBulkImportDialog";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -77,6 +79,7 @@ export function CustomersPage() {
   const [customerTypeTab, setCustomerTypeTab] = useState<"registered" | "guest">("registered");
   const [convertingGuest, setConvertingGuest] = useState<CustomerApiItem | null>(null);
   const [isConverting, setIsConverting] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
 
   const [customersList, setCustomersList] = useState<CustomerApiItem[]>([]);
   const [totalElements, setTotalElements] = useState(0);
@@ -507,12 +510,23 @@ export function CustomersPage() {
           </Button>
 
           {hasPermission("customers:create") && (
-            <Button size="sm" asChild>
-              <Link to="/customers/new">
-                <Plus className="h-4 w-4 mr-1" />
-                Add Customer
-              </Link>
-            </Button>
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setImportOpen(true)}
+                className="h-9 gap-1.5 cursor-pointer"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                Import Customers CSV
+              </Button>
+              <Button size="sm" asChild>
+                <Link to="/customers/new">
+                  <Plus className="h-4 w-4 mr-1" />
+                  Add Customer
+                </Link>
+              </Button>
+            </>
           )}
         </div>
       </div>
@@ -1159,6 +1173,14 @@ export function CustomersPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <CustomerBulkImportDialog
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        onImported={() => {
+          fetchCustomers();
+          fetchStats();
+        }}
+      />
     </AppShell>
   );
 }

@@ -37,6 +37,7 @@ import { staffService } from "@/features/staff/services/staff.service";
 import { getActiveUser, hasPermission } from "@/lib/permissions";
 import { ServiceCompletionClosureModal } from "./ServiceCompletionClosureModal";
 import { CompletedServiceDetailsModal } from "./CompletedServiceDetailsModal";
+import { ServiceBulkImportDialog, type ServiceImportMode } from "./ServiceBulkImportDialog";
 import { useServiceWorkQueue } from "../hooks/useServiceWorkQueue";
 import { serviceWorkQueueService } from "../services/service-work-queue.service";
 import { canSettleOrReopenRole } from "../utils/work-queue";
@@ -80,6 +81,8 @@ import {
   UserCheck,
   CheckCircle2,
   CalendarDays,
+  CalendarClock,
+  History,
   FileText,
   Copy,
   Receipt,
@@ -163,6 +166,7 @@ export function ServicesPage() {
   const [cancellationReason, setCancellationReason] = useState<string>("");
   const [showCancelPrompt, setShowCancelPrompt] = useState<boolean>(false);
   const [showCompletePrompt, setShowCompletePrompt] = useState<boolean>(false);
+  const [importDialogMode, setImportDialogMode] = useState<ServiceImportMode | null>(null);
 
   // Work-Queue State & Modals
   const wq = useServiceWorkQueue();
@@ -427,7 +431,29 @@ export function ServicesPage() {
     <AppShell
       title="Service Management"
       actions={
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {hasPermission("services:create") && (
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setImportDialogMode("reminder")}
+                className="cursor-pointer"
+              >
+                <CalendarClock className="h-4 w-4 mr-1" />
+                Import Reminders CSV
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setImportDialogMode("history")}
+                className="cursor-pointer"
+              >
+                <History className="h-4 w-4 mr-1" />
+                Import History CSV
+              </Button>
+            </>
+          )}
           <Button
             variant="outline"
             size="sm"
@@ -1461,6 +1487,16 @@ export function ServicesPage() {
           router.navigate({ to: `/customers/${customerId}` });
         }}
         onInvoiceGenerated={() => {
+          void Promise.all([wq.refreshAll(), loadData(true)]);
+        }}
+      />
+      <ServiceBulkImportDialog
+        open={importDialogMode !== null}
+        importMode={importDialogMode ?? "reminder"}
+        onOpenChange={(open) => {
+          if (!open) setImportDialogMode(null);
+        }}
+        onImported={() => {
           void Promise.all([wq.refreshAll(), loadData(true)]);
         }}
       />
