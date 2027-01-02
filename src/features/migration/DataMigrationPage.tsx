@@ -57,6 +57,7 @@ interface BatchRow {
   amcContracts: number;
   invoices: number;
   serviceRequests: number;
+  paymentReceipts?: number;
   total: number;
   lastUpdated: number;
 }
@@ -562,6 +563,7 @@ export function DataMigrationPage() {
                       <th className="py-2 px-3 font-medium text-right">AMC</th>
                       <th className="py-2 px-3 font-medium text-right">Invoices / Dues</th>
                       <th className="py-2 px-3 font-medium text-right">Services</th>
+                      <th className="py-2 px-3 font-medium text-right">Receipts</th>
                       <th className="py-2 px-3 font-medium text-right">Total</th>
                       <th className="py-2 pl-3 font-medium text-right">Action</th>
                     </tr>
@@ -575,6 +577,7 @@ export function DataMigrationPage() {
                         <td className="py-2.5 px-3 text-right">{b.amcContracts}</td>
                         <td className="py-2.5 px-3 text-right">{b.invoices}</td>
                         <td className="py-2.5 px-3 text-right">{b.serviceRequests}</td>
+                        <td className="py-2.5 px-3 text-right">{b.paymentReceipts ?? 0}</td>
                         <td className="py-2.5 px-3 text-right font-semibold">{b.total}</td>
                         <td className="py-2.5 pl-3 text-right">
                           <Button

@@ -11,7 +11,8 @@ export type MigrationModuleKey =
   | "opening_dues"
   | "service_reminders"
   | "service_history"
-  | "historical_invoices";
+  | "historical_invoices"
+  | "payment_receipts";
 
 export interface MigrationModuleSpec {
   key: MigrationModuleKey;
@@ -67,6 +68,13 @@ export const MIGRATION_MODULE_SPECS: Record<MigrationModuleKey, MigrationModuleS
     endpoint: "/api/invoices/bulk-import",
     chunkSize: 500,
   },
+  payment_receipts: {
+    key: "payment_receipts",
+    order: 7,
+    label: "Payment Receipts",
+    endpoint: "/api/payments/receipts/bulk-import",
+    chunkSize: 250,
+  },
 };
 
 export interface DetectedMigrationFile {
@@ -106,11 +114,27 @@ export function detectMigrationModule(
     return { key: null, reason: "Upload in Masters first" };
   }
   if (
+    f.includes("04_products") ||
     f.includes("04_inventory_products") ||
+    f.includes("05_spare_parts") ||
     f.includes("05_inventory_spare_parts") ||
+    f.includes("06_services") ||
     f.includes("06_inventory_service_pricing")
   ) {
     return { key: null, reason: "Upload in Inventory → More → Bulk Upload first" };
+  }
+
+  if (f.includes("installment")) {
+    return { key: null, reason: "Installment dues file (review / import separately)" };
+  }
+
+  // 0. Payment Receipts (14_payment_receipts)
+  if (
+    f.includes("receipt") ||
+    f.includes("payment_receipt") ||
+    (hasAny("Paid Date") && hasAny("Receipt No.", "Receipt No") && hasAny("Paid Amount"))
+  ) {
+    return { key: "payment_receipts", reason: null };
   }
 
   // 1. Historical Invoices
@@ -133,7 +157,10 @@ export function detectMigrationModule(
 
   // 4. Opening Dues vs Service History (both can share Servewell Calls Report headers)
   if (hasAny("Calls Ref.", "Calls Ref", "Call Reg. Date") && hasAny("Balance Amt", "Total Amt")) {
-    if (f.includes("due") || f.includes("balance") || f.includes("11_")) {
+    if (f.includes("history") || f.includes("archive") || f.includes("10_calls") || f.includes("11_service")) {
+      return { key: "service_history", reason: null };
+    }
+    if (f.includes("due") || f.includes("balance") || f.includes("09_due")) {
       return { key: "opening_dues", reason: null };
     }
     return { key: "service_history", reason: null };
@@ -303,6 +330,24 @@ export function parseRowsForModule(
         gstRate: col(r, "GST(%)", "GST %", "GST Rate", "Tax %") || null,
         taxAmount: col(r, "GST Amount", "Tax Amount", "GST") || null,
         netTotal: col(r, "NET Total", "Grand Total", "Invoice Total") || null,
+      });
+    } else if (moduleKey === "payment_receipts") {
+      out.push({
+        rowNum,
+        externalCustomerRef:
+          col(r, "External Customer Key", "Servewell_Customer_Key", "Customer Key", "External Key") || null,
+        srNo: col(r, "Sr No.", "Sr No") || null,
+        paidDate: col(r, "Paid Date", "Payment Date", "Date") || null,
+        cardNo: col(r, "Card No.", "Card No") || null,
+        customerName: col(r, "Customer Name", "Customer Full Name", "Name") || null,
+        phone: col(r, "Phone Number", "Phone", "Mobile") || null,
+        receiptNo: col(r, "Receipt No.", "Receipt No", "Receipt Number") || null,
+        paidAmount: col(r, "Paid Amount", "Amount Paid", "Amount") || null,
+        pendingAmount: col(r, "Pending Amount", "Balance Amount", "Pending") || null,
+        gstAmount: col(r, "GST Amt.", "GST Amt", "GST Amount") || null,
+        paymentMode: col(r, "Pay Mode", "Payment Mode", "Mode") || null,
+        chequeDetails: col(r, "Cheque Details", "Cheque No", "Reference") || null,
+        comment: col(r, "Comment", "Notes", "Remark") || null,
       });
     }
   }
