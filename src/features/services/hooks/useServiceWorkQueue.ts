@@ -39,6 +39,7 @@ function readInitialUrlFilters(): WorkQueueFilters {
     priority: split("priority"),
     technicianId: split("technicianId"),
     serviceType: split("serviceType"),
+    productCategoryId: split("productCategoryId"),
     warrantyType: split("warrantyType"),
     datePreset: (sp.get("datePreset") as WorkQueueFilters["datePreset"]) || "all",
     fromDate: sp.get("fromDate") ?? "",
@@ -132,6 +133,7 @@ export function useServiceWorkQueue() {
     if (filters.priority.length) sp.set("priority", filters.priority.join(","));
     if (filters.technicianId.length) sp.set("technicianId", filters.technicianId.join(","));
     if (filters.serviceType.length) sp.set("serviceType", filters.serviceType.join(","));
+    if (filters.productCategoryId.length) sp.set("productCategoryId", filters.productCategoryId.join(","));
     if (filters.warrantyType.length) sp.set("warrantyType", filters.warrantyType.join(","));
     if (filters.datePreset !== "all") sp.set("datePreset", filters.datePreset);
     if (filters.fromDate) sp.set("fromDate", filters.fromDate);

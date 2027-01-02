@@ -117,8 +117,8 @@ export function WorkQueueCardsView({
               <div className="flex items-center gap-2 text-foreground/90">
                 <Wrench className="h-4 w-4 shrink-0 text-muted-foreground" />
                 <span className="truncate">
-                  {s.serviceCategory}
-                  {s.equipment ? ` • ${s.equipment}` : ""}
+                  {s.equipment || s.serviceCategory}
+                  {s.productCategoryName ? ` · ${s.productCategoryName}` : ""}
                   <span className="ml-1 text-xs text-muted-foreground">({s.warrantyType})</span>
                 </span>
               </div>

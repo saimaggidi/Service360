@@ -199,11 +199,11 @@ export function WorkQueueFilterBar({
           </PopoverContent>
         </Popover>
 
-        {/* Category Multi-select */}
+        {/* Product Category Multi-select */}
         <Popover>
           <PopoverTrigger asChild>
             <Button type="button" variant="outline" size="sm" className="h-8 cursor-pointer gap-1.5 text-xs">
-              Category
+              Product Category
               {filters.productCategoryId.length > 0 && (
                 <Badge variant="secondary" className="h-4 px-1 text-[10px]">
                   {filters.productCategoryId.length}
@@ -213,6 +213,20 @@ export function WorkQueueFilterBar({
           </PopoverTrigger>
           <PopoverContent className="w-56 p-2" align="start">
             <div className="max-h-56 space-y-1 overflow-y-auto">
+              <label className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-xs font-medium hover:bg-muted">
+                <input
+                  type="checkbox"
+                  checked={filters.productCategoryId.length === 0}
+                  onChange={() =>
+                    onChange((p) => ({
+                      ...p,
+                      productCategoryId: [],
+                    }))
+                  }
+                  className="h-3.5 w-3.5 accent-primary"
+                />
+                <span>All Product Categories</span>
+              </label>
               {categoryOptions.length === 0 ? (
                 <div className="px-2 py-1.5 text-xs text-muted-foreground">No categories found</div>
               ) : (
