@@ -12,7 +12,13 @@ import type {
 } from "@/types/reports.types";
 import { reportsService } from "../services/reports.service";
 
-export type ReportPeriodPreset = SalesPeriodPreset | "month_pick" | "custom" | "all";
+export type ReportPeriodPreset =
+  | SalesPeriodPreset
+  | "yesterday"
+  | "last_month"
+  | "month_pick"
+  | "custom"
+  | "all";
 
 const PINNED_STORAGE_KEY = "service360_pinned_reports";
 
@@ -44,6 +50,31 @@ function resolveReportPeriodBounds(
       label: "All",
       fromSec: 0,
       toSec: Math.floor(new Date("2099-12-31T23:59:59+05:30").getTime() / 1000),
+    };
+  }
+  if (preset === "yesterday") {
+    const todayIso = getCurrentIstDate();
+    const [y, m, d] = todayIso.split("-").map(Number);
+    const prev = new Date(Date.UTC(y, m - 1, d - 1));
+    const yIso = `${prev.getUTCFullYear()}-${String(prev.getUTCMonth() + 1).padStart(2, "0")}-${String(prev.getUTCDate()).padStart(2, "0")}`;
+    return {
+      label: "Yesterday",
+      fromSec: Math.floor(new Date(`${yIso}T00:00:00+05:30`).getTime() / 1000),
+      toSec: Math.floor(new Date(`${yIso}T23:59:59+05:30`).getTime() / 1000),
+    };
+  }
+  if (preset === "last_month") {
+    const [yStr, mStr] = getCurrentIstMonth().split("-");
+    const prevMonthEnd = new Date(Date.UTC(Number(yStr), Number(mStr) - 1, 0));
+    const year = prevMonthEnd.getUTCFullYear();
+    const month = prevMonthEnd.getUTCMonth() + 1;
+    const lastDay = prevMonthEnd.getUTCDate();
+    const startIso = `${year}-${String(month).padStart(2, "0")}-01`;
+    const endIso = `${year}-${String(month).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
+    return {
+      label: "Last Month",
+      fromSec: Math.floor(new Date(`${startIso}T00:00:00+05:30`).getTime() / 1000),
+      toSec: Math.floor(new Date(`${endIso}T23:59:59+05:30`).getTime() / 1000),
     };
   }
   if (preset === "month_pick") {
@@ -94,7 +125,7 @@ export function useReports(initialReportKey: ReportKey | null = null) {
   const [activeKey, setActiveKey] = useState<ReportKey | null>(initialReportKey);
   const [pinnedKeys, setPinnedKeys] = useState<ReportKey[]>(() => readPinnedKeys());
 
-  const [preset, setPreset] = useState<ReportPeriodPreset>("30d");
+  const [preset, setPreset] = useState<ReportPeriodPreset>("all");
   const [selectedMonth, setSelectedMonth] = useState<string>(() => getCurrentIstMonth());
   const [customFromDate, setCustomFromDate] = useState<string>(() => getCurrentIstDate());
   const [customToDate, setCustomToDate] = useState<string>(() => getCurrentIstDate());
