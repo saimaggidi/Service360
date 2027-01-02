@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "@tanstack/react-router";
+import { hasPermission } from "@/lib/permissions";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -177,20 +178,22 @@ export function ReportsPage({ initialReportKey }: { initialReportKey?: ReportKey
               <RefreshCw className={cn("mr-1.5 h-3.5 w-3.5", loadingReport && "animate-spin")} />
               Refresh
             </Button>
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => void handleExportCsv()}
-              disabled={exportingCsv || loadingReport}
-              className="h-8 cursor-pointer text-xs"
-            >
-              {exportingCsv ? (
-                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Download className="mr-1.5 h-3.5 w-3.5" />
-              )}
-              Export CSV
-            </Button>
+            {hasPermission("reports:export") && (
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => void handleExportCsv()}
+                disabled={exportingCsv || loadingReport}
+                className="h-8 cursor-pointer text-xs"
+              >
+                {exportingCsv ? (
+                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Download className="mr-1.5 h-3.5 w-3.5" />
+                )}
+                Export CSV
+              </Button>
+            )}
           </div>
         ) : undefined
       }

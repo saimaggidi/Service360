@@ -27,7 +27,9 @@ describe("zip-migration.utils", () => {
   it("distinguishes Opening Dues from Service History using filename", () => {
     const headers = ["Calls Ref.", "Call Reg. Date", "Total Amt", "Balance Amt"];
     assert.equal(detectMigrationModule("11_due_payments_and_balances.csv", headers).key, "opening_dues");
+    assert.equal(detectMigrationModule("09_due_payments.csv", headers).key, "opening_dues");
     assert.equal(detectMigrationModule("10_service_history_calls_archive.csv", headers).key, "service_history");
+    assert.equal(detectMigrationModule("11_service_history_part1.csv", headers).key, "service_history");
   });
 
   it("detects Service Reminders CSV", () => {
@@ -48,6 +50,16 @@ describe("zip-migration.utils", () => {
     const q = detectMigrationModule("09_review_quarantine_and_anomalies.csv", ["Reason"]);
     assert.equal(q.key, null);
     assert.ok(q.reason?.includes("Review"));
+  });
+
+  it("detects Payment Receipts and flags Installment Dues", () => {
+    assert.equal(
+      detectMigrationModule("14_payment_receipts_pilot.csv", ["Paid Date", "Receipt No.", "Paid Amount"]).key,
+      "payment_receipts",
+    );
+    const inst = detectMigrationModule("15_installment_dues.csv", ["Customer Name", "Amount"]);
+    assert.equal(inst.key, null);
+    assert.ok(inst.reason?.toLowerCase().includes("installment"));
   });
 
   it("keeps multi-line historical invoices together when chunking", () => {

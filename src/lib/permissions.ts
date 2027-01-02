@@ -73,6 +73,7 @@ export type PermissionKey =
   | "masters:create"
   | "masters:edit"
   | "reports:view"
+  | "reports:export"
   | "audit:view"
   | "notifications:view"
   | "settings:manage";

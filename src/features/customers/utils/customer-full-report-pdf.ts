@@ -335,10 +335,13 @@ export function downloadCustomerFullReportPdf(report: CustomerFullReportDto): vo
 
   // --- Section 6: Complete Transaction Ledger ---
   y = sectionHeader(`6. Complete Financial Transaction Ledger (${report.transactions.length})`, y);
+  const ledgerTotalBilled = report.transactions.reduce((sum, t) => sum + Number(t.debit || 0), 0);
+  const ledgerTotalPaid = report.transactions.reduce((sum, t) => sum + Number(t.credit || 0), 0);
+  const closingBalance = Math.round((ledgerTotalBilled - ledgerTotalPaid) * 100) / 100;
   autoTable(doc, {
     startY: y,
     margin: { left: margin, right: margin },
-    head: [["Date", "Ref #", "Type", "Description", "Mode", "Debit (Billed)", "Credit (Paid)", "Balance", "Status"]],
+    head: [["Date", "Ref #", "Type", "Description", "Mode", "Billed (Dr)", "Paid (Cr)", "Running Balance", "Invoice Status"]],
     body:
       report.transactions.length === 0
         ? [["—", "No financial transactions recorded.", "", "", "", "", "", "", ""]]
@@ -353,8 +356,29 @@ export function downloadCustomerFullReportPdf(report: CustomerFullReportDto): vo
             money(t.runningBalance),
             t.status,
           ]),
+    foot:
+      report.transactions.length === 0
+        ? undefined
+        : [[
+            "",
+            "",
+            "",
+            "TOTAL",
+            "",
+            money(ledgerTotalBilled),
+            money(ledgerTotalPaid),
+            closingBalance > 0 ? `${money(closingBalance)} Due` : money(closingBalance),
+            "",
+          ]],
     headStyles: commonHeadStyles,
     bodyStyles: commonBodyStyles,
+    footStyles: {
+      fillColor: [241, 245, 249],
+      textColor: [15, 23, 42],
+      fontStyle: "bold",
+      fontSize: 7.5,
+      halign: "right",
+    },
     alternateRowStyles: { fillColor: BG_LIGHT },
     columnStyles: {
       5: { halign: "right", textColor: ROSE },

@@ -4,6 +4,7 @@ import { useRouter, useRouterState } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import { getTransactionEditRoute } from "@/lib/invoice-edit-route";
 import { getActiveUser } from "@/lib/permissions";
+import { PaymentReceiptsBulkImportDialog } from "./PaymentReceiptsBulkImportDialog";
 import { usePersistedViewState } from "@/lib/navigation-history";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -231,6 +232,7 @@ export function PaymentsPage() {
   const [collectDueItem, setCollectDueItem] =
     useState<OrgPendingDueItem | null>(null);
   const [expenseDrawerOpen, setExpenseDrawerOpen] = useState(false);
+  const [receiptsImportOpen, setReceiptsImportOpen] = useState(false);
   const [viewingServiceInvoiceRequest, setViewingServiceInvoiceRequest] =
     useState<CustomerServiceRequest | null>(null);
 
@@ -655,6 +657,18 @@ export function PaymentsPage() {
               <SelectItem value="custom">Custom Range</SelectItem>
             </SelectContent>
           </Select>
+
+          {hasPermission("payments:collect") && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setReceiptsImportOpen(true)}
+              className="h-9 gap-1.5 text-xs font-semibold cursor-pointer"
+            >
+              <Receipt className="h-3.5 w-3.5" />
+              Import Payment Receipts CSV
+            </Button>
+          )}
 
           <Button
             variant="outline"
@@ -1640,6 +1654,11 @@ export function PaymentsPage() {
         onOpenChange={setExpenseDrawerOpen}
         onSubmitClaim={handleSaveExpense}
         defaultSubmittedBy={currentUser?.name || "Administrator"}
+      />
+      <PaymentReceiptsBulkImportDialog
+        open={receiptsImportOpen}
+        onOpenChange={setReceiptsImportOpen}
+        onImported={refreshAll}
       />
     </AppShell>
   );
